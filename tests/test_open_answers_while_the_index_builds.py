@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -115,3 +116,98 @@ def test_the_index_is_the_real_list_and_is_kept(monkeypatch: Any) -> None:
     assert [entry.name for entry in first] == ["chrome", "notepad"]
     assert second is first, "the second question walked again instead of reading the index"
     assert walks == 1
+
+
+def test_two_waiters_share_one_build_and_cancelling_one_does_not_cancel_it(monkeypatch: Any) -> None:
+    import threading
+    from contextlib import suppress
+
+    release = threading.Event()
+    scans: list[int] = []
+
+    def scan() -> list[launcher.AppEntry]:
+        scans.append(1)
+        assert release.wait(5), "the test did not let the scanner finish"
+        return [CHROME]
+
+    monkeypatch.setattr(opening, "_cache", {})
+    monkeypatch.setattr(launcher, "scan", scan)
+    session = a_session_with_no_index()
+
+    async def wait() -> None:
+        one = asyncio.create_task(session.app_index_built())
+        two = asyncio.create_task(session.app_index_built())
+        try:
+            await asyncio.sleep(0)
+            one.cancel()
+            with suppress(asyncio.CancelledError):
+                await one
+        finally:
+            release.set()
+        assert await asyncio.wait_for(two, 5) == [CHROME]
+        assert await session.app_index_built() == [CHROME]
+        assert scans == [1]
+
+    asyncio.run(wait())
+
+
+def test_open_task_is_visible_before_the_app_scan_finishes(monkeypatch: Any, tmp_path: Path) -> None:
+    import threading
+
+    from websockets.asyncio.server import serve
+
+    from drishti.config import Config
+    from drishti.harness import Harness
+    from drishti.server import Hub
+
+    release = threading.Event()
+    entered = threading.Event()
+    original_init = Session.__init__
+
+    def windows_resolution(session: Session, *args: Any, **kwargs: Any) -> None:
+        original_init(session, *args, **kwargs)
+        session.opens_resolve = True
+
+    def slow_scan() -> list[launcher.AppEntry]:
+        entered.set()
+        assert release.wait(10), "the test did not let the scanner finish"
+        return [launcher.AppEntry("Notepad", "notepad.exe")]
+
+    monkeypatch.setattr(Session, "__init__", windows_resolution)
+    monkeypatch.setattr(opening, "_cache", {})
+    monkeypatch.setattr(launcher, "scan", slow_scan)
+
+    async def run() -> None:
+        hub = Hub(Config(provider="fake:demo", done_needs_change=False, data_dir=str(tmp_path)))
+        async with serve(hub.websocket, "127.0.0.1", 0, max_size=8 << 20, origins=[None]) as server:
+            port = server.sockets[0].getsockname()[1]
+            harness = Harness(f"ws://127.0.0.1:{port}/v1/session", mode="dry-run")
+            await harness.open()
+            try:
+                await harness.frame()
+                await harness.say("open Notepad")
+                await harness.pump(seconds=3, stop_when=lambda r: bool(r.tasks))
+                assert harness.result.tasks, "the task was held behind housekeeping"
+                assert harness.result.tasks[-1]["title"] == "open Notepad"
+                assert harness.result.tasks[-1]["state"] == "active"
+                assert not harness.result.commands, "the open was dispatched before resolving the name"
+                assert await asyncio.to_thread(entered.wait, 3)
+                release.set()
+                await harness.pump(seconds=5, stop_when=lambda r: bool(r.commands))
+                assert [cmd["line"] for cmd in harness.result.commands] == ['open "notepad.exe"']
+                await harness.pump(seconds=5, stop_when=lambda r: bool(r.done_titles))
+                assert harness.result.done_titles == ["open Notepad"]
+            finally:
+                release.set()
+                await harness.close()
+
+    asyncio.run(run())
+
+
+def test_a_spelled_out_address_needs_no_installed_app_index(monkeypatch: Any) -> None:
+    def no_scan(**kwargs: Any) -> Any:
+        raise AssertionError("an explicit URL must not scan for installed apps")
+
+    monkeypatch.setattr(opening, "app_index", no_scan)
+    session = a_session_with_no_index()
+    assert session.open_target("https://example.org/") == "https://example.org/"

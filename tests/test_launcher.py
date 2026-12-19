@@ -97,3 +97,28 @@ def test_the_index_on_this_machine_can_be_scanned() -> None:
 
     entries = scan()  # desktop entries on Linux, Start Menu and registry on Windows
     assert isinstance(entries, list)
+
+
+def test_windows_files_are_walked_once_and_nested_aliases_do_not_duplicate_work(tmp_path, monkeypatch) -> None:
+    from pathlib import Path
+
+    from drishti import launcher
+
+    top = tmp_path / "Program Files"
+    nested = top / "Suite"
+    nested.mkdir(parents=True)
+    for name in ("Notes.lnk", "Notes.EXE", "Help.url", "Pack.appref-ms", "ignore.txt"):
+        (nested / name).touch()
+    (nested / "Folder.exe").mkdir()
+    missing = tmp_path / "missing"
+    walks: list[tuple[Path, bool]] = []
+    walk = launcher.os.walk
+
+    def counted(folder: Path, *, followlinks: bool):
+        walks.append((folder, followlinks))
+        return walk(folder, followlinks=followlinks)
+
+    monkeypatch.setattr(launcher.os, "walk", counted)
+    entries = launcher._windows_file_entries((str(nested), str(top), str(nested / ".."), str(missing)))
+    assert walks == [(top.resolve(), False)]
+    assert [Path(entry.target).name for entry in entries] == ["Notes.lnk", "Notes.EXE", "Help.url", "Pack.appref-ms"]

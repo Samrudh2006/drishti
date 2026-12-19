@@ -17,6 +17,8 @@ import difflib
 import os
 import re
 import sys
+import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -182,21 +184,43 @@ _WINDOWS_ROOTS = (
 )
 
 
-def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
-    """Everything installed that can be opened: shortcuts, App Paths, install roots.
+_LAUNCH_SUFFIXES = (".lnk", ".exe", ".url", ".appref-ms")
 
-    Unexecuted on the build box: this is the Windows half.
-    """
-    entries: list[AppEntry] = []
-    if sys.platform != "win32":
-        return entries
-    for root in _WINDOWS_ROOTS:
-        folder = Path(os.path.expandvars(root))
-        if not folder.is_dir():
+
+def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
+    """Walk each configured tree once, omitting aliases and already covered subtrees."""
+    candidates: dict[Path, None] = {}
+    for root in roots:
+        try:
+            folder = Path(os.path.expandvars(root)).resolve(strict=True)
+            if folder.is_dir():
+                candidates[folder] = None
+        except (OSError, RuntimeError):
             continue
-        for pattern in ("*.lnk", "*.exe", "*.url", "*.appref-ms"):
-            for path in folder.rglob(pattern):
-                entries.append(AppEntry(name=path.stem, target=str(path), source="start-menu"))
+    folders = [folder for folder in candidates if not any(parent in candidates for parent in folder.parents)]
+    entries: list[AppEntry] = []
+    for folder in folders:
+        by_suffix: dict[str, list[Path]] = {suffix: [] for suffix in _LAUNCH_SUFFIXES}
+        for directory, _subdirs, files in os.walk(folder, followlinks=False):
+            for name in files:
+                suffix = os.path.splitext(name)[1].lower()
+                if suffix in by_suffix:
+                    path = Path(directory) / name
+                    with suppress(OSError):
+                        if path.is_file():
+                            by_suffix[suffix].append(path)
+        # Preserve the old extension priority for the dedupe tie-breaker.
+        for paths in by_suffix.values():
+            entries.extend(AppEntry(name=path.stem, target=str(path), source="start-menu") for path in paths)
+    return entries
+
+
+def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
+    """Everything installed that can be opened: shortcuts, App Paths, install roots."""
+    if sys.platform != "win32":
+        return []
+    started = time.monotonic()
+    entries = _windows_file_entries(_WINDOWS_ROOTS)
     try:
         import winreg
 
@@ -229,7 +253,10 @@ def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
                 continue
     except Exception:
         pass
-    return _dedupe(entries)
+    result = _dedupe(entries)
+    print(f"app-index: cold Windows scan {time.monotonic() - started:.3f}s, {len(result)} entries",
+          file=sys.stderr, flush=True)
+    return result
 
 
 def _dedupe(entries: list[AppEntry]) -> list[AppEntry]:

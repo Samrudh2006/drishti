@@ -41,6 +41,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -630,13 +631,16 @@ APP_CACHE_SECONDS = 24 * 60 * 60
 _cache: dict[str, object] = {"apps": None, "built_at": 0.0}
 
 
-def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now: float | None = None) -> list[AppEntry]:
-    """The apps on this machine, cached for a day in memory and on disk.
+_INDEX_LOCK = threading.Lock()
 
-    Scanning Program Files takes a second or two, and it is the first thing "open
-    chrome" would pay. A day-old list is good enough for an app that was installed
-    yesterday, and `refresh=True` is the answer when it is not.
-    """
+
+def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now: float | None = None) -> list[AppEntry]:
+    """Return the day-cached index; concurrent cold callers share one real scan."""
+    with _INDEX_LOCK:
+        return _app_index(data_dir=data_dir, refresh=refresh, now=now)
+
+
+def _app_index(*, data_dir: str | Path | None, refresh: bool, now: float | None) -> list[AppEntry]:
     stamp = time.time() if now is None else now
     cached = _cache.get("apps")
     built_at: object = _cache.get("built_at") or 0

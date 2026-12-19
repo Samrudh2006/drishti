@@ -559,6 +559,7 @@ class Session:
         # the next thing he says is the answer.
         self.pending_close: Any = None
         self._apps: list[Any] | None = None
+        self._app_index_job: asyncio.Task[Any] | None = None
         self._media: Any = None
         self.request_pointer: dict[str, float] | None = None  # {x, y} global points sent with the current request
         self.telemetry = None  # also set by the bench for planner runs
@@ -2767,29 +2768,31 @@ class Session:
             self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None)
         return self._apps
 
-    async def app_index_built(self) -> Any:
-        """The same index, built off the event loop when it is not cached yet.
+    def _start_app_index(self) -> asyncio.Task[Any]:
+        """Start the cache lookup/build once, off-loop, without making the caller wait."""
+        lookup = getattr(self, "_app_index_job", None)
+        if lookup is None or lookup.done():
+            lookup = asyncio.create_task(self._build_app_index(), name="installed-app-index")
+            # A disconnect can cancel the waiter but must not cancel work shared
+            # with another request. Read an exception even if no waiter remains.
+            lookup.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+            self._app_index_job = lookup
+        return lookup
 
-        Building it is a filesystem walk (src/drishti/launcher.py): the install
-        roots, then the Start Menu and the App Paths key. On a machine with a large
-        Program Files that walk takes seconds, and on the loop thread it stops the
-        session answering for exactly that long. The client's keepalive does not
-        care why the loop is not turning: the socket closed with 1011, the run
-        ended, and the transcript had no traceback to say what had happened.
-
-        Off the loop the walk still costs its seconds, and the session answers
-        while it runs. `app_index` stays the plain read for callers that already
-        have the list; every path that can reach a cold cache from the loop asks
-        here first.
-        """
-        if self._apps is not None:
-            return self._apps
+    async def _build_app_index(self) -> Any:
         from drishti import opening
 
-        self._apps = await asyncio.to_thread(
-            opening.app_index, data_dir=getattr(self.cfg, "data_dir", None) or None
-        )
-        return self._apps
+        started = time.monotonic()
+        apps = await asyncio.to_thread(opening.app_index, data_dir=getattr(self.cfg, "data_dir", None) or None)
+        self._apps = apps
+        log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
+        return apps
+
+    async def app_index_built(self) -> Any:
+        """Wait only in paths that need to resolve a named installed app."""
+        if self._apps is not None:
+            return self._apps
+        return await asyncio.shield(self._start_app_index())
 
     def open_target(self, name: str) -> str:
         """The concrete thing to open for a spoken name (src/drishti/opening.py).
@@ -2801,8 +2804,12 @@ class Session:
         """
         from drishti import opening
         from drishti.instant import InstantError
+        from drishti.open_links import instant_link
 
-        opened = opening.resolve(name, apps=self.app_index())
+        # An explicit link has no installed-app dependency. Keep the same resolver
+        # and link validation as a named open, but don't wait for Program Files.
+        apps = () if instant_link(opening.bare(name)) else self.app_index()
+        opened = opening.resolve(name, apps=apps)
         self.open_said = opened.said
         if not opened.ok or opened.target is None:
             raise InstantError(opened.said)
@@ -2860,8 +2867,25 @@ class Session:
         # not "unverified" (which says it acted and nothing watched it) and it is
         # certainly not "done".
         ended = ""
+        started = time.monotonic()
+        blocked_on_index = False
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
+                resolve_open = getattr(intent, "kind", "") == "open" and self.opens_resolve
+                waiting_for_apps = False
+                if resolve_open:
+                    from drishti import opening
+                    from drishti.open_links import instant_link
+
+                    waiting_for_apps = not instant_link(opening.bare(intent.text)) and self._apps is None
+                    if waiting_for_apps:
+                        self.tasks.note("Looking up installed apps to resolve this name.", t.id)
+                # Publish before a frame or a cold app scan can delay dispatch.
+                # The active row says we're working, not that a line has gone out.
+                await self.publish_tasks()
+                published = time.monotonic() - started
+                if waiting_for_apps:
+                    self._start_app_index()
                 await self.fresh()
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
@@ -2871,22 +2895,25 @@ class Session:
                 # family, and the numbered family refuses in words.
                 store = getattr(self, "elements", None)
                 table = store.for_frame(frame.width, frame.height) if store is not None else None
-                # An open resolves its name against the installed apps, and that list is
-                # a walk. `instant.plan` asks for it synchronously, through
-                # `open_target`; building it here means that call reads a cache instead
-                # of walking the disk on the loop thread while the client waits.
-                if getattr(intent, "kind", "") == "open" and self.opens_resolve:
+                index_wait = 0.0
+                if waiting_for_apps:
+                    wait_started = time.monotonic()
+                    blocked_on_index = True
                     await self.app_index_built()
+                    blocked_on_index = False
+                    index_wait = time.monotonic() - wait_started
                 lines = instant.plan(
                     intent,
                     frame.width,
                     frame.height,
                     self.pointer_px(frame),
                     table,
-                    opener=(self.open_target if getattr(intent, "kind", "") == "open" and self.opens_resolve else None),
+                    opener=self.open_target if resolve_open else None,
                 )
                 b = self.brain(decider=decider, model=NoModel())
-                await self.publish_tasks()
+                if resolve_open:
+                    log(f"instant open: task published at {published:.3f}s, app-index wait {index_wait:.3f}s, "
+                        f"dispatch at {time.monotonic() - started:.3f}s")
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
             spoken = getattr(self, "open_said", "")
@@ -2914,7 +2941,10 @@ class Session:
             self.tasks.note(str(exc), t.id)
             await self.emit("error", code="instant", message=str(exc))
         except TimeoutError:
-            message = "Task exceeded its time limit"
+            message = (
+                "Looking up installed apps exceeded the task time limit. No app was opened."
+                if blocked_on_index else "Task exceeded its time limit"
+            )
             self.stopped.add(t.id)
             ended = "stopped"
             self.tasks.note(message, t.id)
