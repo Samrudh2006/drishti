@@ -151,7 +151,11 @@ markers = [
     "macos: needs a macOS machine",
 ]
 testpaths = ["tests"]
-addopts = "-q"
+# `-rf` names every failure in the summary. A job that prints "22 failed" and no names is
+# a job that hides its own failures: on 20 December the Windows lane reached the end of the
+# suite for the first time and nobody could say which 22 they were, because the invocation
+# asked for no failure list. The count is a value; the names are the evidence.
+addopts = "-q -rf"
 # Import from the source tree, so a clean checkout runs the suite without an
 # editable install. `tests` is a package, so its modules import siblings by
 # full name under any runner, not only when the working directory is on the path.
