@@ -3,6 +3,15 @@
 Listen-only: the hooks always call CallNextHookEx and never modify or block
 events. Our own injected events carry OUR_TAG in dwExtraInfo and are ignored
 by the shared UserInputMonitor.handle logic.
+
+The two hook procedures do one thing: copy what they were handed into a queue and return.
+Everything that follows from an event - counting it, remembering the time, turning two
+Escapes into a stop - happens in the pump below, after Windows has the machine back. A
+low-level hook runs on every keyboard and mouse event in the system, inside the input
+path: a fault there takes the process down, and a slow callback stalls input for
+everybody. So nothing in a hook procedure may call anything, and the only two calls it
+makes are the ones the hook contract requires - the pass-through, and the wake that tells
+this thread's pump there is something to drain.
 """
 
 from __future__ import annotations
@@ -10,6 +19,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import threading
+from collections import deque
 from ctypes import wintypes
 from typing import Any
 
@@ -19,6 +29,12 @@ WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
 
 WM_QUIT = 0x0012
+
+# A thread message of our own: the wake a hook procedure posts so the pump, which is
+# parked in GetMessageW, comes back and drains what was collected. Nothing Windows
+# interprets, and nothing that can fail: PostThreadMessageW answers FALSE for a thread
+# that has gone, which is an answer rather than a fault.
+WM_DRAIN = 0x8000
 
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
@@ -120,14 +136,35 @@ def _api() -> tuple[Any, Any]:
     return user32, kernel32
 
 
-def run_hook(monitor: Any) -> None:
+def drain(monitor: Any, pending: "deque[tuple[str, int | None, bool]]") -> int:
+    """Hand everything the hooks collected to the monitor, off the hook's stack.
+
+    The events are in the order the hooks saw them, so two Escapes a moment apart are
+    still two Escapes a moment apart. One event the monitor refuses does not stop the
+    rest: an event that raises here is an event nobody can act on, not a reason to stop
+    reading the person's keyboard.
+    """
+    delivered = 0
+    while pending:
+        kind, keycode, tagged = pending.popleft()
+        delivered += 1
+        try:
+            monitor.handle(kind, keycode, tagged)
+        except Exception:
+            continue
+    return delivered
+
+
+def run_hook(monitor: Any, api: tuple[Any, Any] | None = None) -> None:
     """Install both hooks on the calling thread and pump messages until stopped."""
-    user32, kernel32 = _api()
+    user32, kernel32 = api if api is not None else _api()
     msg = wintypes.MSG()
     # Create this thread's message queue before another thread can post WM_QUIT.
     user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
 
     escape_down = False
+    pending: deque[tuple[str, int | None, bool]] = deque()
+    thread_id = int(kernel32.GetCurrentThreadId())
 
     def keyboard_proc(n_code: int, wparam: int, lparam: int) -> Any:
         nonlocal escape_down
@@ -143,7 +180,8 @@ def run_hook(monitor: Any) -> None:
                         repeated_escape, escape_down = escape_down, True
                 if parsed and not repeated_escape:
                     kind, keycode, tagged = parsed
-                    monitor.handle(kind, keycode, tagged)
+                    pending.append((kind, keycode, tagged))
+                    user32.PostThreadMessageW(thread_id, WM_DRAIN, 0, 0)
             except Exception:
                 pass
         return user32.CallNextHookEx(None, n_code, wparam, lparam)
@@ -154,7 +192,8 @@ def run_hook(monitor: Any) -> None:
                 parsed = mouse_event(int(wparam), MSLLHOOKSTRUCT.from_address(int(lparam)))
                 if parsed:
                     kind, tagged = parsed
-                    monitor.handle(kind, None, tagged)
+                    pending.append((kind, None, tagged))
+                    user32.PostThreadMessageW(thread_id, WM_DRAIN, 0, 0)
             except Exception:
                 pass
         return user32.CallNextHookEx(None, n_code, wparam, lparam)
@@ -182,6 +221,9 @@ def run_hook(monitor: Any) -> None:
             ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
             if ret == -1:
                 raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
+            # Everything collected since the last turn of this loop, including the events
+            # that came with the quit: the person who pressed Escape twice meant it.
+            drain(monitor, pending)
             if ret == 0:
                 break
     finally:

@@ -237,8 +237,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # test below fails if a line is left behind for a site that has been fixed: the list is
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
-    ("src/drishti/act/interrupt_win.py", "keyboard_proc", "run_hook"),
-    ("src/drishti/act/interrupt_win.py", "mouse_proc", "run_hook"),
     ("src/drishti/client/hotkey.py", "_callback", "KeyboardHook"),
     ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
     ("src/drishti/pill/win.py", "_default_proc", "PillWindow"),
