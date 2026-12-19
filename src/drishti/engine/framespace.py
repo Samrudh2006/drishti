@@ -99,7 +99,11 @@ def to_screen(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
     asks `convert` directly.
     """
     screen_x, screen_y = convert(x, y, space_from=FRAME, space_to=SCREEN, frame=frame, display=display)
-    if display is None or scale_for(frame, display) is None:
+    scale = scale_for(frame, display)
+    if scale is None or scale == (1.0, 1.0):
+        # Nothing moved, so there is nothing to clamp: a point on the right or
+        # bottom edge is a real pixel, and clamping an identity conversion moves a
+        # click on that edge one pixel inward.
         return screen_x, screen_y
     display_w = int(display.width_pt)
     display_h = int(display.height_pt)

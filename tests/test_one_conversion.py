@@ -109,3 +109,22 @@ def test_numbers_already_in_the_target_space_come_back_unchanged() -> None:
     assert doubled == (1208, 352), "a 2x conversion of a page-space box"
     page = (1520, 855)
     assert (min(doubled[0], page[0] - 1), min(doubled[1], page[1] - 1)) != (604, 176)
+
+
+def test_clamping_happens_only_when_the_conversion_moved_the_point() -> None:
+    """A point on the edge is a real pixel; only a scaled point can overshoot.
+
+    The old conversion returned early when the scale was 1.0 and never clamped, so
+    an identity was an identity. A shared conversion that clamped every path turned
+    (640, 360) on a 640x360 fixture into (639, 359) - one pixel in from the edge,
+    which is the kind of fault a fixture-sized test exists to catch.
+    """
+    small = frame(640, 360)
+    d = display(640.0, 360.0)
+    assert to_screen(640, 360, small, d) == (640, 360), "no scale, nothing to clamp"
+    assert to_screen(0, 0, small, d) == (0, 0)
+    # With a 2x scale the same numbers are frame space, and the far edge is past it.
+    big = frame()
+    full = display()
+    assert to_screen(960, 540, big, full) == (1919, 1079), "a scaled point clamps"
+    assert to_screen(1920, 1080, big, full) == (1919, 1079), "and one past the edge clamps"
