@@ -184,6 +184,36 @@ def test_a_row_with_no_cell_is_refused_rather_than_guessed(tmp_path: Path) -> No
     assert "Chrome" not in answer.said
 
 
+GRIDLESS = """<!doctype html>
+<html><body>
+<input id="t-name-box" aria-label="Name Box">
+<p>the grid is still coming</p>
+</body></html>
+"""
+
+
+def test_a_page_with_no_grid_is_refused_for_that_reason(tmp_path: Path) -> None:
+    """A missing grid is not "the row did not land".
+
+    Reading a grid that was not there either raised inside the provider or came back as
+    "the row was typed but the page does not show it", which names the wrong cause for a
+    grid the page never had.
+    """
+    from drishti.browser import cdp
+
+    if not cdp.available():
+        pytest.skip("no Chrome on this machine")
+    chrome, page = _page(tmp_path, GRIDLESS)
+    try:
+        answer = web_sheet.append_rows("file:///ignored", [["one"]], first_cell="A2", page=page)
+        assert not answer.ok
+        assert "no grid" in answer.said
+        assert "does not show it" not in answer.said
+    finally:
+        page.close()
+        chrome.close()
+
+
 def test_no_rows_is_a_refusal_not_an_empty_success() -> None:
     assert not web_sheet.append_rows("file:///ignored", [], first_cell="A2").ok
 

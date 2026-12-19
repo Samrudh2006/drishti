@@ -109,9 +109,17 @@ def append_rows(
         page.focus(name_box)
         page.type_text(name_box, target)
         _press(page, "Enter", 13)
+        # The grid is waited for on its own terms: a page can have its cell box before its
+        # grid, and reading a missing grid raised inside the provider, or came back as
+        # "the row was typed but the page does not show it" - a wrong cause told
+        # confidently about a grid that was never there.
+        if _wait_for_box(page, grid) is None:
+            return Answer.refused(
+                "the page has no grid to put the row in, so it is not a spreadsheet this can write to"
+            )
         page.focus(grid)
         page.send("Input.insertText", {"text": text})
-        shown = str(page.evaluate(f"document.querySelector({grid!r}).textContent") or "")
+        shown = str(page.evaluate(f"(() => {{ const g = document.querySelector({grid!r}); return g ? g.textContent : ''; }})()") or "")
         first = str(rows[0][0]) if rows and rows[0] else ""
         if first and first not in shown:
             return Answer.refused(
