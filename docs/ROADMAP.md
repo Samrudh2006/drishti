@@ -55,9 +55,9 @@ client side needs a Windows or macOS run.
 **Done when** an interrupted reply resumes after the interruption instead of losing the
 words, and the protocol document, the brain and the client all carry the same two events.
 
-**The test that fails without it.** `tests/test_voice_out_stop.py`: a reply of three
-sentences, a person declared after the first — assert a stop is sent, the remaining two are
-queued and then spoken, and that no audio is dropped.
+**The test that fails without it.** A reply of three sentences with a person declared
+after the first: a stop is sent, the remaining two are queued and then spoken, and no audio
+is dropped.
 
 ### A3. Turn-taking has never been measured — S
 
@@ -72,8 +72,8 @@ never end. Publish it beside the speech table with the machine and the date.
 
 **Done when** the harness prints a table, and the table is in `evals/` with its method.
 
-**The test that fails without it.** `tests/test_endpoint_bench.py`: the four hard cases must
-end, none may cut off early, and the report must name every case it could not run.
+**The test that fails without it.** The four hard cases must end, none may cut off early,
+and the report must name every case it could not run.
 
 ### A4. A confirmation has never been answered by a person — S
 
@@ -87,9 +87,8 @@ recorded. This does not replace a person; it makes the path carry an answer end 
 **Done when** the lane shows a yes that ran, a no that did not, and silence that refused,
 each with the sentence the person would have seen.
 
-**The test that fails without it.** `tests/test_confirmation_answered.py`: three answers,
-three outcomes, and a fourth case where the answer arrives after the deadline and must not
-run the line.
+**The test that fails without it.** Three answers, three outcomes, and a fourth case where
+the answer arrives after the deadline and must not run the line.
 
 ## B. What a stranger can check
 
