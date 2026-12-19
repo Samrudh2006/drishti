@@ -23,6 +23,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Sequence, cast
 
+# `CoInitializeEx` models, for `sys.coinit_flags`: the single-threaded apartment is what UI
+# Automation and the clipboard need, and it is not zero.
+COINIT_MULTITHREADED = 0x0
+COINIT_APARTMENTTHREADED = 0x2
+
 if TYPE_CHECKING:
     from drishti.client.app import ClientReport
 
@@ -1045,12 +1050,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     # `comtypes`' own documented knob, read before it defaults to a single-threaded
     # apartment, so the model is ours rather than whatever a plugin left behind.
     if sys.platform == "win32":
-        sys.coinit_flags = 0  # COINIT_APARTMENTTHREADED
+        # `sys.coinit_flags` is what `comtypes` passes to `CoInitializeEx` at import, and the
+        # value must match the apartment this thread is already in or the call is refused with
+        # `RPC_E_CHANGED_MODE` (`0x80010106`) and the import raises. It used to be `0` with the
+        # comment "COINIT_APARTMENTTHREADED", which is wrong: `0` is `COINIT_MULTITHREADED`,
+        # and the single-threaded apartment - what UI Automation and the clipboard want, and
+        # what `client/desktop.py` asks for - is `0x2`. Asking for one model here and the other
+        # there is a process that cannot start, whichever of the two runs second.
+        #
+        # So the model is read, not assumed: whatever this thread already is, `comtypes` is
+        # told to join it. A thread with no apartment gets the single-threaded one, which is
+        # what the rest of the client expects.
+        from drishti.client import comthread
+
+        already = comthread.apartment_state()
+        sys.coinit_flags = COINIT_MULTITHREADED if already == "MTA" else COINIT_APARTMENTTHREADED
+        if already not in ("none",):
+            # Said once, on stderr, because the process that dies inside this import never
+            # reaches the exit line: this is the only place the state can be seen from.
+            print(
+                f"[drishti] this thread was already in the {already} apartment; "
+                "comtypes will be asked to join it",
+                file=sys.stderr,
+                flush=True,
+            )
         # Which thread opens the apartment is the fact this whole question turns on, and it
         # is not visible from a stack. The watcher records it and the process says so at
         # exit; a job that aborts and one that does not can then be compared by thread name.
-        from drishti.client import comthread
-
         comthread.watch()
         try:
             import comtypes  # noqa: F401 - imported for the side effect, on this thread
