@@ -529,14 +529,47 @@ class Page:
             pass
 
 
+# How long a fresh tab is given to finish loading before the caller reads it anyway.
+# A page that never finishes is not a reason to hang: the caller's own wait, or its
+# refusal, is the answer then.
+LOAD_S = 10.0
+
+
+def wait_loaded(page: Any, seconds: float = LOAD_S) -> bool:
+    """Wait until the page says its document has finished loading.
+
+    The tab is created with its address, and the browser answers with a WebSocket before
+    the document is parsed. Reading straight away is how "the page has no cell box" came
+    to mean "the page is not loaded yet" - the same fault three times in one night, in the
+    Docs body, the Sheets cell box and the brain's listening line. One wait here covers
+    every caller instead of each one guessing.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            state = str(page.evaluate("document.readyState") or "")
+        except Exception:
+            state = ""
+        if state == "complete":
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
 def open_page(url: str = "about:blank", *, chrome: Chrome | None = None, headless: bool = True) -> tuple[Chrome, Page]:
     """Launch (or reuse) a browser and open one page in it.
 
     Headless by default, because automation wants a browser nobody has to look
     at. `headless=False` is for showing a person what is happening.
+
+    The page has finished loading by the time this returns, or the cap has passed: see
+    `wait_loaded`.
     """
     browser = chrome or Chrome.launch(headless=headless)
-    return browser, Page(browser.page_ws_url(url))
+    page = Page(browser.page_ws_url(url))
+    wait_loaded(page)
+    return browser, page
 
 
 def available() -> bool:
