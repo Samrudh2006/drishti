@@ -79,6 +79,7 @@ NOT_OURS = {
     "docs/favicon-snippet.html": "the brand bundle's own file, named as coming from it",
     "src/build2.py": "named as living in the brand project, not this tree",
     "src/vendored/cli.py": "named as deleted since the vendored client went",
+    "src/vendored": "named in README.md, docs/ENGINE-MAP.md and docs/SCORECARD.md as a path that is gone",
 }
 
 
