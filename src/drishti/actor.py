@@ -1161,16 +1161,33 @@ class DesktopActor:
     def _visible_titles(self) -> list[tuple[int, str]]:  # pragma: no cover - Windows only
         """Every visible top-level window with a title, whoever owns it.
 
-        One question to the helper, which is where the enumeration lives: `EnumWindows`
-        followed by a name read is the pair that faulted in this process, and asking per
-        handle would put the enumeration back here and pay a round trip for each window.
+        The enumeration stays here and the names are asked of the helper. The callback
+        only collects handles - doing anything else inside `EnumWindows` is what the
+        callback-shape check forbids, because a window dying mid-enumeration faults
+        inside the native call where no `except` can see it - and the names come back
+        from the helper in one round trip rather than one per handle.
         """
         from .structure.reader import windows_now
 
+        user32 = self._user32()
+        found: list[tuple[int, str]] = []
+        winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
+        callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        handles: list[int] = []
+
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(callback(collect), 0)
         try:
-            return [(int(window.hwnd), str(window.title)) for window in windows_now() if window.title]
-        except Exception:  # a list of names is never worth the run
-            return []
+            titles = {int(window.hwnd): str(window.title) for window in windows_now()}
+        except Exception:  # a name is never worth the run
+            titles = {}
+        for hwnd in handles:
+            if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+                found.append((int(hwnd), titles.get(int(hwnd), "")))
+        return found
 
     def elements_now(self) -> list[Any]:  # pragma: no cover - the screen
         """The controls on screen now, as the reader sees them.
