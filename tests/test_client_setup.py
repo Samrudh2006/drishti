@@ -456,17 +456,16 @@ def test_a_server_stopped_with_a_request_in_flight_answers_it_and_leaves_no_thre
     reading from its socket, because the handler threads were daemons that nothing joined.
 
     This is that shape, made deterministic. The handler holds the request open for a
-    moment; stop() is called while it is in flight. Two assertions decide it: when stop()
-    returns, the request has been answered rather than cut off, and no server thread is
-    still running. The old code returned from stop() while the handler was still holding
-    the connection, so both failed.
+    moment; stop() is called while it is in flight. At return the handler must have
+    sent the response and no server thread may still be running. The separate test
+    client still needs to be joined before inspecting what it read.
     """
     import threading
-    import time
     from http.server import BaseHTTPRequestHandler
 
     holding = threading.Event()
     entered = threading.Event()
+    sent = threading.Event()
 
     class Slow(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
@@ -477,6 +476,7 @@ def test_a_server_stopped_with_a_request_in_flight_answers_it_and_leaves_no_thre
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            sent.set()
 
         def log_message(self, *_args: Any) -> None:
             return None
@@ -488,22 +488,24 @@ def test_a_server_stopped_with_a_request_in_flight_answers_it_and_leaves_no_thre
 
     client = threading.Thread(target=lambda: answer.append(get(url)), name="test-client")
     client.start()
-    assert entered.wait(5.0), "the request never reached the handler"
-
-    # The request is answered 0.6 s from now; stop() is called straight away.
     timer = threading.Timer(0.6, holding.set)
-    timer.start()
-    began = time.monotonic()
-    page.stop()
-    took = time.monotonic() - began
-    timer.cancel()
-
-    assert answer and answer[0][0] == 200 and answer[0][1] == "answered", (
-        f"stop() returned after {took:.2f}s with the request unanswered: {answer}"
-    )
-    left = [thread.name for thread in threading.enumerate() if thread.name.startswith("drishti-setup")]
-    assert not left, f"a server thread outlived the stop: {left}"
-    client.join(5.0)
+    try:
+        assert entered.wait(5.0), "the request never reached the handler"
+        # The request is answered 0.6 s from now; stop() is called straight away.
+        timer.start()
+        page.stop()
+        assert sent.is_set(), "stop() returned before the in-flight handler sent its answer"
+        left = [thread.name for thread in threading.enumerate() if thread.name.startswith("drishti-setup")]
+        assert not left, f"a server thread outlived the stop: {left}"
+    finally:
+        holding.set()
+        page.stop()
+        timer.cancel()
+        if timer.ident is not None:
+            timer.join(5.0)
+        client.join(5.0)
+    assert not client.is_alive(), "the test client did not finish reading the server response"
+    assert answer == [(200, "answered")], answer
 
 
 def test_answering_a_request_does_not_make_a_thread() -> None:
