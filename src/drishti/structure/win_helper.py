@@ -76,14 +76,12 @@ def _write(answers: BinaryIO, payload: dict[str, Any]) -> None:
 def _crash(kind: str) -> None:
     """Die the way a broken native call dies. Only a test asks for this.
 
-    `ctypes.memset` at address 1 is a real fault and not a raised error: on Windows it
-    is 0xc0000005, elsewhere it is SIGSEGV. The point of the test that sets this is that
-    the parent cannot catch it, because that is the fault this process exists to contain.
+    Use CPython's deliberate native-fault test primitive. On Windows ctypes
+    catches a fault at a foreign-function boundary and can translate it into
+    an OSError; the helper must instead die in native code, outside that boundary.
     """
     if kind == "access-violation":
-        import ctypes
-
-        ctypes.memset(1, 0, 8)
+        faulthandler._read_null()  # type: ignore[attr-defined]  # CPython's own crash test
         return  # pragma: no cover - the line above does not return
     os._exit(3)
 

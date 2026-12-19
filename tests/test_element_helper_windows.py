@@ -101,18 +101,30 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
     from drishti.structure.reader_process import ProcessReader, ReaderDied
     from drishti.structure.win_helper import FAULT_ENV
 
+    import subprocess
+
     deaths: list[dict[str, object]] = []
-    reader = ProcessReader(on_death=deaths.append)
+    count = 0
+
+    def spawn(*args, **kwargs):
+        nonlocal count
+        count += 1
+        env = {**os.environ, **(kwargs.pop("env", None) or {})}
+        env.pop(FAULT_ENV, None)
+        if count == 2:
+            env[FAULT_ENV] = "access-violation"
+        return subprocess.Popen(*args, env=env, **kwargs)
+
+    reader = ProcessReader(on_death=deaths.append, spawn=spawn)
     try:
         found = reader.read(reader.window(TITLE))
         assert found, "the probe window produced no elements before the fault"
 
-        os.environ[FAULT_ENV] = "access-violation"
-        try:
-            with pytest.raises(ReaderDied) as died:
-                reader.read(reader.window(TITLE))
-        finally:
-            os.environ.pop(FAULT_ENV, None)
+        # Only a new subprocess can inherit the fault setting. Deliberately
+        # replace the healthy child, then let the same reader recover by itself.
+        reader.close()
+        with pytest.raises(ReaderDied) as died:
+            reader.read(reader.window(TITLE))
         assert died.value.exit_code in (0xC0000005, -1073741819), died.value.exit_code
         assert "access violation" in str(died.value)
         assert deaths and deaths[0]["exit_code"] == died.value.exit_code
@@ -121,5 +133,6 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
         again = reader.read(reader.window(TITLE))
         assert again, "the read after the death returned nothing"
         assert any(element.name == "Save" for element in again), [e.name for e in again]
+        assert reader.starts == 3, "expected the original, faulted and recovered helpers"
     finally:
         reader.close()

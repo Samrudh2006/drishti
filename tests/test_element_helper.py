@@ -257,7 +257,7 @@ def test_the_helper_answers_ping_and_refuses_what_it_does_not_know() -> None:
     assert lines[1]["ok"] is False and "no 'no-such-thing'" in lines[1]["message"]
 
 
-def test_the_fault_seam_kills_the_helper_itself(tmp_path: Path) -> None:
+def test_the_fault_seam_kills_the_helper_itself() -> None:
     """The seam a test uses to fault the real helper: it must be a real death.
 
     Run as the module a parent starts, with the seam set, and check the process ended the
@@ -279,10 +279,13 @@ def test_the_fault_seam_kills_the_helper_itself(tmp_path: Path) -> None:
         timeout=60,
     )
     assert completed.returncode != 0, "the seam did not fault the helper"
+    assert completed.stdout == b"", "a faulted read must not return a table"
     if sys.platform == "win32":
-        assert completed.returncode in (0xC0000005, -1073741819)
+        assert completed.returncode in (0xC0000005, -1073741819), completed.stderr
+        assert b"Windows fatal exception: access violation" in completed.stderr
     else:
         assert completed.returncode == -11, f"expected SIGSEGV, got {completed.returncode}"
+        assert b"Fatal Python error: Segmentation fault" in completed.stderr
 
 
 def test_the_seam_is_off_unless_it_is_set(tmp_path: Path) -> None:
