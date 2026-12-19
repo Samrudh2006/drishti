@@ -312,6 +312,15 @@ class ProcessReader:
         hwnd = answer.get("hwnd")
         return int(hwnd) if hwnd else None
 
+    def invoke(self, name: str, title_contains: str = "") -> tuple[bool, str]:
+        """Ask the named control to press itself, through the helper that can reach it.
+
+        The call lives in the helper for the same reason the walk does: a provider that
+        faults takes a process down, and this one must survive it.
+        """
+        answer = self._ask("invoke", name=str(name), title=str(title_contains))
+        return bool(answer.get("invoked")), str(answer.get("why") or "")
+
     def focused_value(self) -> str | None:
         """What the focused control holds, or None when it cannot say."""
         answer = self._ask("focused_value")

@@ -548,6 +548,59 @@ def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int 
     return reader.read(reader.window(title_contains))
 
 
+def invoke(control: Any) -> tuple[bool, str]:
+    """Ask a control to press itself, the way an accessibility client does.
+
+    `InvokePattern` is the call a control publishes for exactly this: no pointer, no keys,
+    no injected events, nothing taken from the person. Returns whether it was invoked, and
+    why not when it was not - a control that publishes no pattern is an answer, not a fault.
+    """
+    try:
+        pattern = control.GetInvokePattern()
+    except Exception as exc:
+        return False, f"the control publishes no invoke pattern ({type(exc).__name__}: {exc})"
+    if pattern is None:
+        return False, "the control publishes no invoke pattern"
+    try:
+        pattern.Invoke()
+    except Exception as exc:
+        return False, f"the control refused the invoke ({type(exc).__name__}: {exc})"
+    return True, ""
+
+
+def invoke_named(auto: Any, name: str, *, title_contains: str = "") -> tuple[bool, str]:
+    """Invoke the first control in a window whose name is `name`, by its own pattern.
+
+    The walk is the reader's own, so the control found here is the control the table
+    named. A window with no such control is an answer, and the caller falls back to the
+    pointer or refuses - it never guesses which control was meant.
+    """
+    wanted = (name or "").strip().casefold()
+    if not wanted:
+        return False, "no name was given"
+    reader = UiaReader(auto)
+    try:
+        root = reader.window(title_contains)
+    except UiaUnavailable as exc:
+        return False, str(exc)
+    queue: list[Any] = [root]
+    seen = 0
+    while queue and seen < MAX_ELEMENTS:
+        control = queue.pop(0)
+        seen += 1
+        try:
+            current = str(_prop(control, "Name", "CachedName", "", use_cache=False) or "").strip()
+        except Exception:
+            current = ""
+        if current.casefold() == wanted:
+            return invoke(control)
+        try:
+            queue.extend(list(control.GetChildren() or []))
+        except Exception:
+            continue
+    return False, f"no control named {name!r} in the window"
+
+
 def merge_children(elements: Iterable[Element]) -> list[Element]:
     """Drop depth indentation past the first level so a deep tree still reads."""
     merged: list[Element] = []

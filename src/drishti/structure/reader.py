@@ -40,6 +40,22 @@ class ReaderUnavailable(RuntimeError):
     """No element reader exists for this desktop."""
 
 
+def invoke_named(name: str, *, title_contains: str = "") -> tuple[bool, str]:
+    """Ask a control to press itself, on whichever desktop this is.
+
+    Windows answers through the helper that already walks windows. Linux has the AT-SPI
+    action interface, which is not wired here yet: it says so rather than pretending, and
+    the caller falls back to the pointer or refuses.
+    """
+    if sys.platform == "win32":
+        reader = shared_reader()
+        invoke = getattr(reader, "invoke", None)
+        if invoke is None:  # a test's fake reader, or an in-process reader
+            return False, "this reader cannot invoke a control"
+        return invoke(name, title_contains)
+    return False, "pressing a control by its own action is not wired on this desktop"
+
+
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int | None = None) -> list[Element]:
     """The focused window's elements, from whichever reader this desktop has.
 

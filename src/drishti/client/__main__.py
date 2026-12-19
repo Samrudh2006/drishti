@@ -834,13 +834,40 @@ def click_by_name(args: argparse.Namespace) -> int:
     if not element.enabled:
         print(f"check: fail, {element.label()!r} is disabled, so nothing was clicked", flush=True)
         return trouble.EXIT_CLICK_MISSED
-    # Where the pointer is before the click, so the trace shows it moved to the
-    # coordinates printed above rather than merely reporting them.
+    # Where the pointer is before anything, so a path that never moves it can say so and
+    # a path that does can show where it was.
     try:
         before = pointer.pointer()
     except Exception:
         before = None
     print(f"click-name: pointer before {before}", flush=True)
+    # The control's own press first. InvokePattern is what a control publishes for exactly
+    # this: no pointer, no keys, no injected events, nothing taken from the person - and it
+    # is the mechanism the element the table named already carries. Only a control that
+    # publishes no pattern falls through to the pointer, and then the answer says the
+    # pointer moved.
+    invoked, why = False, ""
+    try:
+        from drishti.structure.reader import invoke_named
+
+        invoked, why = invoke_named(element.name)
+    except Exception as exc:
+        why = f"{type(exc).__name__}: {exc}"
+    if invoked:
+        try:
+            still = pointer.pointer()
+        except Exception:
+            still = None
+        print(f"click-name: {element.label()!r} was invoked through its own pattern, not clicked", flush=True)
+        if still is not None and before is not None and still != before:
+            print(f"check: fail, the control was invoked and the pointer moved from {before} to {still}", flush=True)
+            return trouble.EXIT_CLICK_MISSED
+        print(
+            f"check: pass, {element.label()!r} was asked to press itself and the pointer stayed at {still}",
+            flush=True,
+        )
+        return trouble.EXIT_OK
+    print(f"click-name: no invoke pattern ({why}), so the press goes through the pointer", flush=True)
     try:
         _click_at(x, y)
     except Exception as exc:

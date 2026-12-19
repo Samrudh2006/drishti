@@ -213,6 +213,16 @@ def _focused_value() -> dict[str, Any]:
     return {"ok": True, "v": VERSION, "value": _focused_value_here()}
 
 
+def _invoke(request: dict[str, Any]) -> dict[str, Any]:
+    """Ask a control to press itself, in the process that already walks windows."""
+    from .uia_win import invoke_named
+
+    title = str(request.get("title") or "")
+    name = str(request.get("name") or "")
+    invoked, why = invoke_named(None, name, title_contains=title)
+    return {"ok": True, "v": VERSION, "invoked": bool(invoked), "why": why}
+
+
 def _ping() -> dict[str, Any]:
     return {
         "ok": True,
@@ -226,6 +236,8 @@ def _ping() -> dict[str, Any]:
 def _answer(op: str, request: dict[str, Any]) -> dict[str, Any]:
     if op == "ping":
         return _ping()
+    if op == "invoke":
+        return _invoke(request)
     if op == "windows":
         return _windows()
     if op == "read":
