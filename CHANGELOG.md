@@ -4,6 +4,19 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **The protocol document is written in our words.** 47 descriptions - the document's
+  own and every payload and property that had one - were upstream's prose. They are
+  rewritten against what the code does, and three of them were false: `started` on a
+  command result said "the brain's spoken-turn clock stops here" and no brain code reads
+  it (the client sends it now, and the turn is still timed from the acknowledgement);
+  `ax.query` said an answer without a target holds "the frontmost app's elements" and
+  neither client in this tree does that (the Rust one answers empty, the Python one does
+  not answer at all); and `AnswerInsert` named an error code, `insert`, that the document
+  never defines, though the brain does send it. Two `x-draw` sentences said "TODO: not
+  implemented" and "this Mac"; they say what the Windows and Linux clients do instead.
+  `AXElement.help`, `.ancestor` and `.dialog` now say they are carried and left empty by
+  the readers we have, so the record does not claim a field we never populate.
+
 - **The protocol document is generated now, and it says two events it used to leave
   out.** `protocol/drishti-protocol.v1.json` was upstream's text under our name: 48
   payload definitions, every one of them hand-maintained beside a Rust crate that

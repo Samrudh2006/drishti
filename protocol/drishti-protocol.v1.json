@@ -2,7 +2,7 @@
   "$defs": {
     "AXElement": {
       "additionalProperties": false,
-      "description": "One element of the target app. Secure (password) fields and everything under them are never listed.",
+      "description": "One row of an element table: a control or a piece of content in the target app, with the names and the rectangle the client read for it. Secure text fields and everything under them are never listed.",
       "examples": [
         {
           "enabled": false,
@@ -17,11 +17,11 @@
       ],
       "properties": {
         "ancestor": {
-          "description": "For an element with no name: its nearest named ancestor (not a window).",
+          "description": "For an element with no name of its own: its nearest named ancestor, not counting the window.",
           "type": "string"
         },
         "dialog": {
-          "description": "The title and text of the sheet, dialog or alert the element sits in.",
+          "description": "The title and text of the sheet, dialog or alert the element sits in, when the client can read one. Carried for a reader that fills it: the Windows and Linux readers leave it empty today.",
           "type": "string"
         },
         "enabled": {
@@ -31,7 +31,7 @@
           "type": "integer"
         },
         "help": {
-          "description": "AX help text (tooltip).",
+          "description": "The element's help text, when the client has it apart from its name. Carried for a reader that fills it: the Windows reader folds help text into label and leaves this empty today.",
           "type": "string"
         },
         "id": {
@@ -79,7 +79,7 @@
     },
     "AXElements": {
       "additionalProperties": false,
-      "description": "Only from a client bound to one target app (pid plus start time).",
+      "description": "The table that arrives with a frame. Sent only by a client bound to one app instance, because a table is only ever about one target.",
       "examples": [
         {
           "elements": [
@@ -141,7 +141,7 @@
     },
     "AXQuery": {
       "additionalProperties": false,
-      "description": "Only sent to clients whose session.create capabilities include ax.query. The answer holds only the bound target app's elements, or the frontmost app's in a session without a target.",
+      "description": "Read the target's element table again. Sent only to a client that advertises ax.query; a client with no bound target has nothing to read and answers with an empty list.",
       "examples": [
         {
           "query_id": "ax_1"
@@ -229,7 +229,7 @@
     },
     "AnswerInsert": {
       "additionalProperties": false,
-      "description": "Type an answer into the focused field: one type line through the safety gate in the session's mode. Whitespace is collapsed and Unicode control and format characters are removed. A run that does not end ok sends error code insert.",
+      "description": "Type the answer the brain composed into the focused field. The text is one line: whitespace is collapsed and control and format characters are removed. When the insertion does not run, the brain reports it as an error event with code insert.",
       "examples": [
         {
           "text": "The meeting is at 3 pm."
@@ -252,7 +252,7 @@
       ]
     },
     "BrainEnvelope": {
-      "description": "The brain always fills id, session and ts.",
+      "description": "The envelope a brain frame must have: id, session and ts are always filled, unlike a client frame's.",
       "required": [
         "type",
         "id",
@@ -263,7 +263,7 @@
     },
     "ClientState": {
       "additionalProperties": false,
-      "description": "Sent on change. With a target app, frontmost_app is the target's name or null: another app's name is never sent.",
+      "description": "Sent when what the client holds changes. With a target app, frontmost_app is that app's name or null; another app's name is never sent.",
       "examples": [
         {
           "frontmost_app": null,
@@ -277,7 +277,7 @@
       "properties": {
         "ax_focus": {
           "additionalProperties": false,
-          "description": "The focused element of the target app (the frontmost app without a target): what Space or Return would press. title is its name (title, description, placeholder, help, else its nearest named ancestor); context is the title and text of the dialog around it. Never a value.",
+          "description": "The focused element of the target app, or of the frontmost app in a session without a target: what Space or Return would press. title is its name - its title, description, placeholder or help, else its nearest named ancestor - and context is the title and text of the dialog around it. Never a value.",
           "properties": {
             "after_cmd": {
               "description": "cmd_id of the last command the client had run when it read this focus; the brain ignores a focus read that a later focus-moving command may have made stale.",
@@ -354,7 +354,7 @@
     },
     "ClockReport": {
       "additionalProperties": false,
-      "description": "The six clocks of one command, in ms. null when a clock was not measured.",
+      "description": "One command's latency in milliseconds, one field per stage. A stage that was not measured is null.",
       "examples": [
         {
           "app": null,
@@ -436,7 +436,7 @@
       ],
       "properties": {
         "at": {
-          "description": "Client clock (the session ts clock) when the OS event was posted.",
+          "description": "Client clock, on the same clock as the frame timestamps, when the OS event was posted.",
           "type": "number"
         },
         "cmd_id": {
@@ -452,7 +452,7 @@
           "type": "boolean"
         },
         "started": {
-          "description": "Client wall clock (seconds) when this client began to carry the line out. The brain's spoken-turn clock stops here.",
+          "description": "Client clock when the client began to carry the line out. The client sends it; the brain does not read it yet, so a spoken turn is still timed from the acknowledgement.",
           "type": "number"
         }
       },
@@ -563,7 +563,7 @@
           "type": "string"
         },
         "unavailable": {
-          "description": "The desktop client could not show its confirmation window.",
+          "description": "The client could not show a confirmation window, so the person was never asked. Unavailable is not a yes.",
           "type": "boolean"
         }
       },
@@ -580,7 +580,7 @@
     },
     "ConfirmRequest": {
       "additionalProperties": false,
-      "description": "A client without UI answers from its policy; the default is deny. A timeout is a denial.",
+      "description": "A line needs a yes before it runs. A client without a window answers from its own policy, and the default is to deny; a question that times out is a denial.",
       "examples": [
         {
           "cmd_id": "0004",
@@ -660,7 +660,7 @@
           "type": "number"
         },
         "line": {
-          "description": "Exact command line for a client that binds the question to a dispatch.",
+          "description": "The exact command line, for a client that binds the question to the dispatch it will run.",
           "type": "string"
         },
         "summary": {
@@ -695,7 +695,7 @@
           "type": "string"
         },
         "unavailable": {
-          "description": "This client could not show the lines, so the person was never asked.",
+          "description": "The client could not show the disclosure lines, so the person was never asked. Unavailable is not a yes.",
           "type": "boolean"
         }
       },
@@ -712,7 +712,7 @@
     },
     "ConsentRequest": {
       "additionalProperties": false,
-      "description": "May this session look at the screen. Asked once per set of recipients, before the first frame; the brain keeps the answer. A client that cannot show the lines answers unavailable, and a question that is not answered is not a yes.",
+      "description": "May this session look at the screen. Asked once per set of recipients, before the first frame; a different set asks again. A question that is never answered is not a yes.",
       "examples": [
         {
           "consent_id": "consent:6f2a1c9b0d4e8a31",
@@ -728,7 +728,7 @@
           "type": "string"
         },
         "key": {
-          "description": "The recipient set this question is about, as the brain names it. A different set asks again.",
+          "description": "The recipient set the question is about, as the brain names it.",
           "type": "string"
         },
         "lines": {
@@ -808,7 +808,7 @@
     },
     "DrawEvent": {
       "additionalProperties": false,
-      "description": "Something happened to the model's drawings that it did not do: the user cleared them (Esc, menu) or dismissed one, a drawing moved with its window or element (look again before clicking), or the user paused or resumed drawing. The brain turns it into one feedback line for the planner. ids are the drawings' @ids, when they had one. Only from clients with the draw capability. TODO: Windows and Linux.",
+      "description": "Something happened to the drawings that the brain did not do: the user cleared or dismissed them, a drawing moved with its window or element, or the user paused or resumed drawing. ids are the drawings' @ids where they had one. Sent only by a client that advertises the draw capability, which the Windows and Linux clients do not.",
       "examples": [
         {
           "by": "user",
@@ -916,7 +916,7 @@
           "then": {
             "properties": {
               "data": {
-                "$ref": "#/$defs/InputAudioEnd"
+                "$ref": "#/$defs/Empty"
               }
             }
           }
@@ -1632,7 +1632,7 @@
       ],
       "properties": {
         "captured": {
-          "description": "When the frame's pixels were captured, on the same client clock as the frame's ts and a command result's at (never later than ts). The brain counts a frame captured after an input's at as showing that input, even when it arrives before the acknowledgement, and never one captured before. Without it the brain counts frames that arrive after the acknowledgement.",
+          "description": "When the frame's pixels were captured, on the same client clock as ts and a command result's at, and never later than ts. A frame captured after a line's at shows that line's effect even when it arrives before the acknowledgement; one captured before it does not. Without this field the brain can only go by arrival.",
           "type": "number"
         },
         "changed_rect": {
@@ -1734,7 +1734,7 @@
     },
     "InputAudioEnd": {
       "additionalProperties": false,
-      "description": "The push-to-talk release. speech_end is when the person stopped talking, on the client's wall clock in seconds, so a spoken turn is timed from the end of the utterance and not from the brain's receipt of the last block. Optional: a client that leaves it out is timed from receipt, which is the same number only when the audio was already on the socket.",
+      "description": "The push-to-talk release. speech_end is when the person stopped talking, on the client's wall clock in seconds, so a spoken turn is timed from the end of the speech rather than from the brain receiving the last block. A client that leaves it out is timed from receipt.",
       "examples": [
         {
           "seq": 41,
@@ -1747,7 +1747,7 @@
           "type": "integer"
         },
         "speech_end": {
-          "description": "Client wall clock (seconds) when the utterance ended.",
+          "description": "Client wall clock, in seconds, when the utterance ended.",
           "type": "number"
         }
       },
@@ -1819,11 +1819,11 @@
       ],
       "properties": {
         "replay": {
-          "description": "true: a History replay. The title may be model text, so the task starts with origin model and is never remembered. Absent or false: typed by the user.",
+          "description": "true: a History replay. The title may be model text, so the task starts with origin model and is never remembered. Absent or false: the person typed it.",
           "type": "boolean"
         },
         "routine_only": {
-          "description": "Explicit Run button. Reject if the named routine is absent. Never treat the name as a new planner prompt.",
+          "description": "The explicit Run button. The text names a routine: a client must reject a name it has no routine for, and the brain must never treat the name as a new prompt.",
           "type": "boolean"
         },
         "text": {
@@ -1924,7 +1924,7 @@
           ]
         },
         "speak": {
-          "description": "Play the live model's voice. Spoken replies are opt-in: anything but true keeps it silent (transcripts still arrive).",
+          "description": "Speak the live model's replies. Off unless it is true; transcripts arrive either way.",
           "type": [
             "boolean",
             "null"
@@ -2017,7 +2017,7 @@
     },
     "MemorySet": {
       "additionalProperties": false,
-      "description": "The user's local memory (recent tasks, stated preferences) as planner context. The brain keeps it in the session only, adds it to the planner prompt, and leaves it out of run logs. Empty clears it.",
+      "description": "The user's memory as the client holds it: recent tasks and stated preferences, for the planner's context. The brain keeps it for the session, fences it as untrusted data in the prompt, and leaves it out of run logs. An empty text clears it.",
       "examples": [
         {
           "text": "Stated preferences: I use Arc"
@@ -2080,7 +2080,7 @@
     },
     "RoutineStep": {
       "additionalProperties": false,
-      "description": "Resolve a role and label in the live table. A type step uses a one-based word in the original request, never an arbitrary command or a field value. A plan step hands off to the normal planner.",
+      "description": "One step of a saved routine. press, focus and type resolve a role and a label in the live table; a type step names a one-based word in the original request, never a command or a field value; plan hands the request back to the planner.",
       "oneOf": [
         {
           "maxProperties": 1,
@@ -2151,7 +2151,7 @@
     },
     "RoutinesSet": {
       "additionalProperties": false,
-      "description": "Opt-in only. Replace this session's in-memory routines after session.created advertises support. An empty list clears them. This message never starts a task.",
+      "description": "Replace this session's routines. Only after session.created says routines are accepted, and it never starts a task. An empty list clears them.",
       "examples": [
         {
           "routines": []
@@ -2260,7 +2260,7 @@
         },
         "target": {
           "additionalProperties": false,
-          "description": "Only on `computer.safety.started` for a line that acts at a point: where it will act, in pixels of frame `frame_seq`, so the overlay can fly there while the gate decides. Feedback only: nothing is posted until `computer.commands` brings the line, and a blocked line never comes.",
+          "description": "Only on computer.safety.started, for a line that acts at a point: where it will act, in pixels of frame frame_seq, so an overlay can show it while the gate decides. Feedback only: nothing is posted until computer.commands carries the line.",
           "properties": {
             "display": {
               "$ref": "#/$defs/DisplayId"
@@ -2279,7 +2279,7 @@
           "type": "object"
         },
         "withdrawn": {
-          "description": "Only on a second `computer.safety.finished` for a line that sent a `target` but was not sent after all (blocked, declined, stale target, repeat guard, stopped): the overlay goes back from that target.",
+          "description": "Only on a second computer.safety.finished for a line that sent a target and then was not sent after all - blocked, declined, stale, repeated or stopped - so the overlay goes back.",
           "type": "boolean"
         }
       },
@@ -2318,7 +2318,7 @@
     },
     "SelectionRead": {
       "additionalProperties": false,
-      "description": "Only sent to clients whose session.create capabilities include selection.read. Asks for the text selected right now in the app input goes to, with the app and window it came from. A client with nothing selected answers with a null text, which is not an error.",
+      "description": "Ask for the text selected right now in the app input goes to. Sent only to a client that advertises selection.read. A client with nothing selected answers with a null text, which is not an error.",
       "examples": [
         {
           "query_id": "sel_1"
@@ -2341,7 +2341,7 @@
     },
     "SelectionReplace": {
       "additionalProperties": false,
-      "description": "Replace the current selection with `text`, but only while the selection is still the text in `expect`. A client that finds anything else selected answers ok=false and changes nothing: a selection the person moved is never overwritten.",
+      "description": "Replace the selection with text, but only while the selection is still expect. A client that finds anything else selected answers ok=false and changes nothing.",
       "examples": [
         {
           "expect": "hey can u send it asap",
@@ -2376,7 +2376,7 @@
     },
     "SelectionReplaced": {
       "additionalProperties": false,
-      "description": "Whether the replacement was made. False with a reason when the selection was not the expected text any more, when the app refused the edit, or when the client cannot write into the selection.",
+      "description": "Whether the replacement was made. False, with a reason, when the selection was no longer the expected text, when the app refused the edit, or when the client cannot write into a selection.",
       "examples": [
         {
           "ok": false,
@@ -2412,7 +2412,7 @@
     },
     "SelectionResult": {
       "additionalProperties": false,
-      "description": "The selected text, or null when nothing is selected. `app` and `window` are what the text came from, so a replacement can be refused when the selection has moved since it was read.",
+      "description": "The selected text, or null when nothing is selected. app and window say where it came from, so a replacement can be refused when the selection has moved since it was read.",
       "examples": [
         {
           "app": "Notepad",
@@ -2465,7 +2465,7 @@
     },
     "SessionCreate": {
       "additionalProperties": false,
-      "description": "First event of every session. capture \"screen\" (the default) sends the full display; \"app\" (Private mode) only target_app's windows. Without capture, a client that names target_app is treated as \"app\" (older clients). confirmations false: the brain never asks for confirmation (deny rules still apply). app_notes false: the user's per-app notes are never sent to the model in this session. Guide explains and points, never acts.",
+      "description": "The first event of a session. capture is screen (the whole display) or app (Private mode: only target_app's windows). confirmations false means the brain never asks for a confirmation, though deny rules still apply. app_notes false keeps the user's per-app notes out of the model's context for this session. guide explains and points and never acts.",
       "examples": [
         {
           "capabilities": [
@@ -2550,7 +2550,7 @@
           "type": "array"
         },
         "platform": {
-          "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS.",
+          "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent, the brain assumes its own OS.",
           "enum": [
             "macos",
             "windows",
@@ -2611,7 +2611,7 @@
           "type": "string"
         },
         "voice_local": {
-          "description": "speech-to-text runs on this Mac (whisper-local); Live is refused",
+          "description": "Speech-to-text runs on this machine, so Live is refused.",
           "type": "boolean"
         }
       },
@@ -2687,7 +2687,7 @@
           ]
         },
         "origin": {
-          "description": "user: typed, spoken or re-activated in the app; model: added by the model, delegated by the Live model or started by an MCP client; re-activation keeps the origin. Memory keeps only user tasks.",
+          "description": "user: typed, spoken or re-activated in the app; model: added by the model, delegated by a Live turn, or started by an MCP client. Re-activation keeps the origin. Only user tasks are remembered.",
           "enum": [
             "user",
             "model"
@@ -2695,7 +2695,7 @@
         },
         "routine": {
           "$ref": "#/$defs/RoutinePlan",
-          "description": "A candidate for the user to review and explicitly save, only on successful user tasks."
+          "description": "A candidate for the person to review and explicitly save. Only on a user task that succeeded."
         },
         "state": {
           "enum": [
@@ -2744,7 +2744,7 @@
       ],
       "properties": {
         "ax_only": {
-          "description": "Only with an element line that took the safety gate's fast path: act through AX only. If the element refuses AX focus, refuse the line with `ax_focus_failed` instead of clicking or typing at its centre; the brain checks it the normal way and sends it again without this flag.",
+          "description": "Only with an element line that took the safety gate's fast path: act through the accessibility API only. If the element refuses accessibility focus, refuse the line with ax_focus_failed instead of clicking or typing at its centre; the brain checks it again and sends it without this flag.",
           "type": "boolean"
         },
         "cmd_id": {
@@ -2773,7 +2773,7 @@
         },
         "image": {
           "additionalProperties": false,
-          "description": "Only with a `copy X Y W H` line: that region of frame `frame_seq`, cut by the brain, for the client to put on the clipboard.",
+          "description": "Only with a copy X Y W H line: that region of frame frame_seq, cut by the brain, for the client to put on the clipboard.",
           "properties": {
             "height": {
               "minimum": 1,
@@ -2805,7 +2805,7 @@
           ]
         },
         "native_focus_id": {
-          "description": "For type, the exact focused text field report the brain used. The reporting client refuses if focus no longer matches.",
+          "description": "For a type line, the exact focused-field report the brain planned against. The client refuses the line if focus no longer matches.",
           "type": "string"
         },
         "seq": {
@@ -2844,7 +2844,7 @@
   "$id": "urn:drishti:protocol:v1",
   "$ref": "#/$defs/Envelope",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One WebSocket per session. Text frames carry one JSON envelope each and validate against this schema. Binary frames carry media (see x-media). Every client (macOS, Windows, Linux) and the brain are checked against this file by tests.",
+  "description": "The contract between a Drishti client and the brain: one WebSocket per session, one JSON envelope per text frame, one media packet per binary frame. The schema is generated from the Rust types in clients/protocol and checked against them, so a payload here and a payload there cannot disagree.",
   "title": "Drishti client-brain protocol v1",
   "x-capabilities": [
     "ax.query",
@@ -2903,8 +2903,8 @@
     },
     "user": "One Esc clears every drawing (draw.event cleared); Esc twice still stops everything. A click on a drawing's outline, label or close button dismisses it; its context menu erases it or every drawing in its window. Drawings on a window or element follow it when it moves (draw.event moved).",
     "x-todo": {
-      "linux": "TODO: not implemented; same as Windows.",
-      "windows": "TODO: not implemented; the Windows client does not send draw, so it only gets point and the v1 lines (which it acknowledges as no input)."
+      "linux": "Not implemented yet: the Windows and Linux clients do not draw.",
+      "windows": "Not implemented yet: a client that does not send draw only receives point and the v1 lines, which it acknowledges as carrying no input."
     }
   },
   "x-endpoint": {
