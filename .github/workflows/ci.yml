@@ -232,6 +232,12 @@ jobs:
         # -v, not -q: on 19 December the suite reached 50 percent, printed 61 more tests,
         # then said nothing for twenty-two minutes until this cap ended it, and a log of
         # dots cannot say which test stopped. The name in the last line is the whole point.
+        # The brain the harness starts writes its own stderr into this job's log. With
+        # DRISHTI_FAULT_DUMP set it writes every thread's stack 30 seconds in, repeating,
+        # so a test where the loop stops answering says what it was doing instead of only
+        # that it stopped. Unset, the variable changes nothing.
+        env:
+          DRISHTI_FAULT_DUMP: "1"
         run: pytest -v -rs --ignore=tests/test_client_setup.py
       - name: the client pieces that need a real desktop
         run: pytest -q -m windows -v -rs
