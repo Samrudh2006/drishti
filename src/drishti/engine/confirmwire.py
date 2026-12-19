@@ -121,6 +121,14 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         _, evidence, _ = read_answer(reply)
         if evidence is not None:
             print(f"confirmation: the answer was {evidence.sentence()}", file=sys.stderr, flush=True)
+    # What kind of answer this was, told to the gate so the lock it keeps can record
+    # how the person answered: an attested desktop click, a remote answer, or nothing.
+    # The gate reads these once and clears them (`engine/safety.py`).
+    from .answered import verdict as judge
+
+    _, _, kind = judge(reply, confirm_id=key, require=question.require)
+    session.last_answer_how = kind
+    session.last_confirm_id = key
     if approved and before is not None and after is not None:
         if after.runtime_id != before.runtime_id or after.focus_id != before.focus_id:
             approved, why = False, "the control or focus changed while I was asking"

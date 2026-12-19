@@ -2,7 +2,8 @@
 
 Four numbers, measured on a real Windows desktop by
 `scripts/ci/measure_latency.py` in `.github/workflows/latency.yml`, and printed
-by that run. Nothing here is typed in by hand: both tables are the ones the
+by that run. A fifth set, from a Linux machine, is further down under "The instant
+lane, on Linux" - a different script, a different machine, and named as such. Nothing here is typed in by hand: both tables are the ones the
 script prints, and the same tables are in the run's job summary.
 
 | what | p50 | p95 | n |
@@ -86,6 +87,65 @@ why these are not a claim about your laptop.
   appends its own name to a file; the figure is how many did. Three names that
   match nothing must click nothing, and did. This measures the reader, the
   matcher and the click. It does not measure a model.
+
+## The instant lane, on Linux
+
+A second set of numbers, from a second machine and a second script:
+`scripts/ci/measure_instant.py`, on a Linux container with an X server (Xvfb), no
+Windows and no model. It measures the fast path a person feels most often - a phrase
+the grammar answers without asking a model - from the words in hand to the pixels
+moving, plus one capture on its own.
+
+| what | p50 | p95 | n |
+|---|---|---|---|
+| capture, one frame through the ladder | 6.3 ms | 6.7 ms | 30 |
+| scroll: phrase in hand -> input posted | 0.9 ms | 3.0 ms | 30 |
+| scroll: phrase in hand -> pixels moved | 11.5 ms | 27.0 ms | 30 |
+| chord: phrase in hand -> input posted | 51.2 ms | 52.2 ms | 30 |
+| chord: phrase in hand -> pixels moved | 58.5 ms | 61.6 ms | 30 |
+
+The parts, each measured on its own call:
+
+| the parts | p50 | p95 | n |
+|---|---|---|---|
+| scroll: match the phrase, plan the line, parse it | 0.2 ms | 0.3 ms | 30 |
+| scroll: the safety gate | 0.4 ms | 0.8 ms | 30 |
+| scroll: the actor turning the line into input | 0.2 ms | 2.4 ms | 30 |
+| scroll: input posted -> the first frame that differs | 9.9 ms | 24.9 ms | 30 |
+| chord: the same three, in order | 0.2 / 0.5 / 50.2 ms | 0.3 / 0.9 / 51.2 ms | 30 |
+
+Measured 2026-12-19 on a Linux container, kernel 7.3.4, x86_64, one core of an
+Intel Xeon Platinum 8375C at 2.90 GHz, 1993 MB RAM, a 1280x800 Xvfb screen,
+Python 3.12.16, at commit `8e97aa5` plus the change that added the script. The
+phrases were `scroll down` and `press ctrl+k`, against a Tk window with a long
+list and one chord that repaints a band. The pointer sat at 640,400. Each sample
+was one phrase: the clock started as the phrase was handed to `drishti.instant`
+and stopped at the first captured frame that differed from the frame before it.
+
+Two facts in that table are worth reading before quoting it:
+
+- **The chord is 50 ms of a fixed wait.** `KEY_SETTLE_S` in `actor.py` is 0.05 s,
+  slept after the keys are posted so the toolkit has applied them before the next
+  line runs. 50.2 ms of the 51.2 ms is that sleep, not the machine. The scroll
+  path has no such wait, which is the whole difference between the two rows.
+- **The first grab costs 36.7 ms and is not in the table.** It opens the capture
+  backend's X connection, which the product pays once at startup. It is printed by
+  the script and left out of the 30 samples for the same reason the capture-to-plan
+  samples above leave out their two warm-ups.
+
+What this run cannot say, said rather than estimated:
+
+- **The Windows rungs were not measured.** WGC, PrintWindow, BitBlt and DXGI are
+  ctypes calls into Windows; on Linux they report unavailable and the ladder falls
+  to its floor, which is `mss`. The 6.3 ms is the floor rung on this machine, not
+  the Windows ladder. `windows_rungs_measured` is false in the record. Run the
+  script on Windows for those.
+- **The wire is not in it.** The gate and the actor are in one process here; a
+  packaged client is a separate process and the line crosses a WebSocket. These are
+  the floor of that wait, not the packaged product's number.
+- **No model is in it.** The instant lane answers from code, which is the point of
+  it. A planned line is a different wait, and it is the one under "The wait a person
+  actually has" below, still not measured.
 
 ## The six clocks, named
 

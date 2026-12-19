@@ -116,3 +116,45 @@ def test_an_unknown_verb_is_refused_by_the_shared_grammar() -> None:
             actor.run({"line": "teleport 1 2"})
     finally:
         actor.close()
+
+
+def test_a_chord_reaches_the_window_that_has_focus() -> None:
+    """`press ctrl+k` is the one verb the Linux actor used to refuse.
+
+    Windows builds one SendInput array for a chord; here the same events are posted
+    one at a time through XTest, so the order - modifiers down, the key, everything
+    up - is the whole contract. This is the proof that the order is right: the app's
+    own binding fires.
+    """
+    tk = pytest.importorskip("tkinter")
+    actor = _actor()
+    root = tk.Tk()
+    root.geometry("420x260+120+90")
+    hits: list[str] = []
+    root.bind_all("<Control-k>", lambda event: hits.append("ctrl+k"))
+    try:
+        root.update()
+        root.focus_force()
+        root.update()
+        assert actor.run({"line": "press ctrl+k"})["did"] == "pressed ctrl+k"
+        for _ in range(100):
+            root.update()
+            if hits:
+                break
+            time.sleep(0.02)
+        assert hits == ["ctrl+k"]
+    finally:
+        root.destroy()
+        actor.close()
+
+
+def test_a_chord_with_an_unknown_key_posts_nothing() -> None:
+    """The check runs before the first event, so no modifier is left held down."""
+    from drishti.actor import Unsupported
+
+    actor = _actor()
+    try:
+        with pytest.raises(Unsupported, match="nosuchkey"):
+            actor.run({"line": "press ctrl+nosuchkey"})
+    finally:
+        actor.close()

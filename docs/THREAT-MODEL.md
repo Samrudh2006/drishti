@@ -158,16 +158,39 @@ it prints is checked against the disk and printed as gone when it is gone, and a
 record never wrote is answered with "nothing" rather than with the nearest line that
 looks like it.
 
+## A yes no plan can write
+
+Two locks stand between a commitment-class line - a send, a spend, a delete, a Return
+that submits a field - and the machine. The first is the question: the gate stops the
+line and the pill asks, and `engine/answered.py` decides whether the reply is a person's
+answer or a shape that only looks like one. The second is `engine/personlock.py`: a
+commitment-class line leaves the gate only with a token that the answer minted, for that
+exact line, and one answer is spent by one line.
+
+The second lock exists because the first decides whether *a question* was answered, and
+not whether anything else could have produced an "allow". A token is minted in one place
+- the moment an answer arrives that `answered.verdict` has already judged - and the gate
+refuses a commitment line that reaches "allow" from anywhere else: a preference, a
+per-app level, a decider that answered safe, or a sentence on the screen claiming the
+person already agreed. The grammar a model writes has no verb for answering a question
+(`VERBS` in `engine/commands.py`), so there is no line a plan can emit that mints one.
+`tests/test_model_cannot_approve.py` holds each of those sentences to the behaviour: a
+yes with no person behind it mints nothing, a yes for one line does not cover another, a
+replayed yes is spent, and a field's answer stands for that field in that task and
+nowhere else.
+
+What this is not: the lock runs in the brain's process, so it is not a boundary against
+code execution inside the brain, a patched build, or a client that lies about its own
+input. It is a boundary against the model's output, which is everything a model controls.
+A truly out-of-process attestation - a separate signed channel, or an OS-level secure
+prompt the brain cannot draw or answer - is the platform feature this does not have.
+
 ## What the tests do not show
 
 These are claims this document makes, or that a reader would reasonably take from
 it, that no test demonstrates. They are listed here rather than left to be inferred,
 because a threat model read as a guarantee is worse than no threat model.
 
-- **A model's claim of approval is refused.** The document says a model's statement
-  that the person approved is not accepted. No test shows a model asserting approval
-  and the gate refusing it; the confirmations are bound to a client reply by
-  construction, and that construction is what the tests check.
 - **An authenticated phone is limited to its granted operations.** The tunnel tests
   show that no route serves without auth, that only a desktop approval issues the
   cookie, and that revoke invalidates it. They do not show a per-operation grant

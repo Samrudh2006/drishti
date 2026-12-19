@@ -143,7 +143,13 @@ class WireGate(SafetyGate):
         return super().mouse_held(set(held) | self.reported_held())
 
     async def ask(self, cmd: Any, verdict: Any) -> bool:
-        return await confirmwire.ask(self.s, cmd, verdict, self.held)
+        approved = await confirmwire.ask(self.s, cmd, verdict, self.held)
+        # How the person answered rides to the gate with the yes: the lock it keeps
+        # (`engine/personlock.py`) mints authority only from an answer that says a
+        # person gave it, and a yes that says nothing mints nothing.
+        self.confirm_how = getattr(self.s, "last_answer_how", "none") or "none"
+        self.confirm_id = getattr(self.s, "last_confirm_id", "") or ""
+        return approved
 
     async def finalize(self, cmd: Any, v: Any) -> Any:
         v = self.ordered_verdict(cmd, v)

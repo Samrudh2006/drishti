@@ -41,7 +41,7 @@ from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from drishti.platforms import resolve_platform
 
-from . import appperms, committing, gate_rules as rules, tiers, windows_shell
+from . import appperms, committing, gate_rules as rules, personlock, tiers, windows_shell
 from .commands import (
     Command,
     command_element,
@@ -321,6 +321,17 @@ class SafetyGate:
         # safety feature that ships off protects nobody.
         self.permissions = permissions
         self.tier_layer = tier_layer
+        # The lock a person's answer opens (`engine/personlock.py`). The gate asks;
+        # this is what makes the answer an authority that a plan cannot forge. One
+        # lock per gate, cleared with the task, so a yes never outlives the task it
+        # was given in.
+        self.person = personlock.PersonLock()
+        # What kind of answer the last question got, set by whoever received it
+        # (`confirmwire` says attested, remote or nothing; the terminal hook says
+        # terminal). Read once per question and reset, so a stale value can never be
+        # the reason a later line was allowed.
+        self.confirm_how = personlock.TERMINAL
+        self.confirm_id = ""
 
     # -- what an action can cost ---------------------------------------------
     def tier_of(
@@ -629,6 +640,7 @@ class SafetyGate:
         self.task_epoch += 1
         self._asked_commits.clear()
         self.typed_field = ""
+        self.person.clear()
 
     def _ask_once(self, commitment: committing.Commitment) -> bool:
         """Whether this question was already answered for this field in this task."""
@@ -922,8 +934,25 @@ class SafetyGate:
         return verdict
 
     async def finalize(self, cmd: Command, verdict: Verdict) -> Verdict:
-        """Ask the user, in command order, and remember what is held down."""
+        """Ask the user, in command order, and remember what is held down.
+
+        Two locks, not one. The question is the first: a line the gate will not allow
+        on its own stops here until a person answers. The second is `personlock`: a
+        commitment-class line leaves this method only with a token that the answer
+        minted for this exact line. So a line that reaches "allow" from anywhere else
+        - a preference, a per-app level, a decider that answered safe, or a sentence
+        on the screen saying the person already agreed - is refused here rather than
+        carried out. The lock sits beside the question, not instead of it: it never
+        lets through anything the question refused.
+        """
         verdict = self.ordered_verdict(cmd, verdict)
+        needs = self.person.needs(
+            cmd,
+            field=self.typed_field,
+            keys=self.held_keys(()),
+            irreversible=verdict.tier == tiers.IRREVERSIBLE,
+        )
+        scope = personlock.scope_of(needs, self.typed_field, self.task_epoch)
         if verdict.action == "confirm" and self.live:
             approved = False
             if self.confirm is not None:
@@ -931,17 +960,41 @@ class SafetyGate:
                     approved = await self.confirm(cmd, verdict)
                 except Exception:
                     approved = False
+            # How the answer came in, and which question it was: the hook that
+            # received it says so, and both are consumed here so that a later line
+            # cannot inherit them.
+            how, self.confirm_how = self.confirm_how, personlock.TERMINAL
+            confirm_id, self.confirm_id = self.confirm_id, ""
+            if approved and needs is not None:
+                if self.person.mint(cmd, how=how, confirm_id=confirm_id, scope=scope) is None:
+                    # A hook said yes without saying that a person answered. That is
+                    # the shape a model's own sentence takes, so it is not an answer
+                    # and the line does not run.
+                    approved = False
+                    verdict.action = "deny"
+                    verdict.reason = "nothing shows a person answered that, so nothing was done"
             # These two sentences are read by a person in the pill, so they say what
             # happened to the action, not which internal state it landed in.
             if approved:
                 verdict.action, verdict.reason = "allow", verdict.reason + " - you confirmed it"
-            elif verdict.confirmation_unavailable:
-                why = verdict.reason.rstrip(".")
-                context = f"{why[:1].upper()}{why[1:]}. " if why else ""
+            elif verdict.action != "deny":
+                if verdict.confirmation_unavailable:
+                    why = verdict.reason.rstrip(".")
+                    context = f"{why[:1].upper()}{why[1:]}. " if why else ""
+                    verdict.action = "deny"
+                    verdict.reason = f"{context}{verdict.confirmation_unavailable} Nothing was done."
+                else:
+                    verdict.action, verdict.reason = "deny", verdict.reason + " - you did not confirm it, so nothing was done"
+        if verdict.action == "allow" and needs is not None:
+            # The second lock, for a line that was allowed without being asked (the
+            # ask-once Return in a field, an app set to act freely, a soft question a
+            # preference skipped). It still needs the person's answer for this line
+            # or field, and no other source of "allow" can stand in for it.
+            if self.person.take(cmd, scope=scope) is None:
                 verdict.action = "deny"
-                verdict.reason = f"{context}{verdict.confirmation_unavailable} Nothing was done."
-            else:
-                verdict.action, verdict.reason = "deny", verdict.reason + " - you did not confirm it, so nothing was done"
+                verdict.reason = (
+                    f"{verdict.reason.rstrip('.')}. It needed your answer and nothing here shows one, so nothing was done."
+                )
         if verdict.action != "deny":
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])

@@ -174,6 +174,38 @@ class LinuxActor(DesktopActor):
         self._key_up(name)
         time.sleep(KEY_SETTLE_S)
 
+    def _chord(self, keys: list[str]) -> None:
+        """Press a combination: the modifiers down, the key, then everything up.
+
+        Windows builds one SendInput array for this. Here the same events are posted
+        one at a time through XTest, so the order is the whole contract. Every name is
+        checked before anything is posted: a chord that failed half way would leave
+        Control held down and the next line would type into whatever shortcut that
+        makes, which is worse than a refusal.
+        """
+        names = [canonical_key(key) for key in keys]
+        modifiers = [name for name in names if name in MODIFIERS]
+        mains = [name for name in names if name not in MODIFIERS]
+        if not mains:
+            raise Unsupported(
+                f"press {'+'.join(keys)} names only modifiers; hold one and press another key with it"
+            )
+        for name in names:
+            try:
+                self.input._keycode(self._linux_key(name))
+            except ValueError as exc:
+                raise Unsupported(str(exc)) from None
+        for name in modifiers:
+            self._key_down(name)
+        try:
+            for name in mains:
+                self._key_down(name)
+                self._key_up(name)
+        finally:
+            for name in reversed(modifiers):
+                self._key_up(name)
+        time.sleep(KEY_SETTLE_S)
+
     def _key_down(self, key: str) -> None:
         self.input.post(OSEvent(kind="key_down", key=self._linux_key(key)))
 
