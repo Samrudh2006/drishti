@@ -1,10 +1,21 @@
-//! `--private NAME` to one app instance (pid plus /proc start time).
+//! `--private NAME` to one running app instance, as a pid and a start time.
 //!
-//! Candidates are the processes that own a top-level window (X11) or an
-//! AT-SPI application (both sessions). NAME matches the process name
-//! (/proc/PID/comm), its executable's file name, its X11 WM_CLASS or its
-//! AT-SPI application name, case-insensitively; `pid:N` names one process.
-//! More than one instance is refused: the user must pick one.
+//! Private mode binds capture and input to an *instance*, not to a name: the
+//! pair (pid, start time) is what stops a recycled pid from quietly becoming a
+//! different program halfway through a session. This module is the step
+//! between what the user typed and that pair, and it is pure - the caller
+//! supplies the candidates - so the rule is testable without an X server or an
+//! accessibility bus.
+//!
+//! A candidate is one instance with every name it answers to: the process name
+//! (/proc/PID/comm), the executable's file name, the X11 WM_CLASS, the AT-SPI
+//! application name. The same instance can arrive more than once, because a
+//! window list and an accessibility tree are walked separately, which is what
+//! `merge` is for.
+//!
+//! The answer is one instance or an error. Two Firefox windows are two
+//! instances and the user has to say which one; taking the first would be the
+//! client guessing at the only thing in this flow it must not guess.
 
 use freefall_client_core::privacy::TargetBinding;
 
@@ -14,57 +25,89 @@ pub struct Candidate {
     pub names: Vec<String>,
 }
 
-pub fn resolve(query: &str, candidates: &[Candidate]) -> Result<TargetBinding, String> {
-    let q = query.trim();
-    if q.is_empty() {
+/// What the user asked for: one process by number, or a name to look up.
+#[derive(Debug, PartialEq)]
+enum Query<'a> {
+    Pid(u32),
+    Name(&'a str),
+}
+
+fn parse(query: &str) -> Result<Query<'_>, String> {
+    let asked = query.trim();
+    if asked.is_empty() {
         return Err("--private needs an app name".into());
     }
-    let mut hits: Vec<TargetBinding> = Vec::new();
-    if let Some(pid) = q.strip_prefix("pid:") {
-        let pid: u32 = pid.parse().map_err(|_| "pid:N needs a number")?;
-        hits.extend(candidates.iter().filter(|c| c.binding.pid == pid).map(|c| c.binding));
-    } else {
-        let q = q.to_lowercase();
-        hits.extend(
+    match asked.strip_prefix("pid:") {
+        Some(number) => number
+            .parse()
+            .map(Query::Pid)
+            .map_err(|_| "pid:N needs a number".to_string()),
+        None => Ok(Query::Name(asked)),
+    }
+}
+
+impl Candidate {
+    /// Whole-name, case-insensitive: "fire" must not select "firefox", and
+    /// "GEdit" must select the instance whose process name is "gedit".
+    fn answers_to(&self, name: &str) -> bool {
+        self.names
+            .iter()
+            .any(|candidate| candidate.trim().to_lowercase() == name)
+    }
+}
+
+/// The one instance the user named, or why there is not exactly one.
+pub fn resolve(query: &str, candidates: &[Candidate]) -> Result<TargetBinding, String> {
+    let asked = query.trim();
+    let mut hits: Vec<TargetBinding> = match parse(query)? {
+        Query::Pid(pid) => candidates
+            .iter()
+            .filter(|c| c.binding.pid == pid)
+            .map(|c| c.binding)
+            .collect(),
+        Query::Name(name) => {
+            let name = name.to_lowercase();
             candidates
                 .iter()
-                .filter(|c| c.names.iter().any(|n| n.trim().to_lowercase() == q))
-                .map(|c| c.binding),
-        );
-    }
-    hits.dedup();
+                .filter(|c| c.answers_to(&name))
+                .map(|c| c.binding)
+                .collect()
+        }
+    };
     hits.sort_by_key(|b| (b.pid, b.start_time));
     hits.dedup();
     match hits.as_slice() {
         [one] => Ok(*one),
         [] => Err(format!(
-            "--private {q}: no app with a window or accessibility tree has that name"
+            "--private {asked}: no app with a window or accessibility tree has that name"
         )),
-        many => Err(format!(
-            "--private {q}: {} running instances; pick one with --private pid:N ({})",
-            many.len(),
-            many.iter().map(|b| b.pid.to_string()).collect::<Vec<_>>().join(", ")
+        several => Err(format!(
+            "--private {asked}: {} running instances; pick one with --private pid:N ({})",
+            several.len(),
+            several.iter().map(|b| b.pid.to_string()).collect::<Vec<_>>().join(", ")
         )),
     }
 }
 
-/// Merge candidates of the same instance, keeping every name.
+/// Candidates of the same instance become one, keeping every name they brought.
+///
+/// Stable on (pid, start time), so the first walk to see an instance decides
+/// where it sits and the names keep the order they were found in - which is the
+/// order a person reads them in a message.
 pub fn merge(mut list: Vec<Candidate>) -> Vec<Candidate> {
-    let mut out: Vec<Candidate> = Vec::new();
     list.sort_by_key(|c| (c.binding.pid, c.binding.start_time));
-    for c in list {
-        match out.last_mut() {
-            Some(last) if last.binding == c.binding => {
-                for n in c.names {
-                    if !last.names.contains(&n) {
-                        last.names.push(n);
-                    }
-                }
-            }
-            _ => out.push(c),
+    list.dedup_by(|later, kept| {
+        if kept.binding != later.binding {
+            return false;
         }
-    }
-    out
+        for name in later.names.drain(..) {
+            if !kept.names.contains(&name) {
+                kept.names.push(name);
+            }
+        }
+        true
+    });
+    list
 }
 
 #[cfg(test)]
@@ -82,15 +125,26 @@ mod tests {
     }
 
     #[test]
-    fn resolves_one_instance_and_refuses_ambiguity() {
+    fn one_instance_and_its_names_are_merged() {
         let list = merge(vec![
             c(10, &["gedit"]),
             c(10, &["org.gnome.gedit", "gedit"]),
             c(20, &["firefox"]),
             c(30, &["firefox"]),
         ]);
-        assert_eq!(list.len(), 3);
+        assert_eq!(list.len(), 3, "two walks over one instance are one instance");
         assert_eq!(list[0].names, vec!["gedit", "org.gnome.gedit"]);
+        assert_eq!(list[1].binding.pid, 20);
+        assert_eq!(list[2].binding.pid, 30);
+    }
+
+    #[test]
+    fn a_name_resolves_to_one_instance() {
+        let list = merge(vec![
+            c(10, &["gedit"]),
+            c(10, &["org.gnome.gedit"]),
+            c(20, &["firefox"]),
+        ]);
         assert_eq!(
             resolve("GEdit", &list),
             Ok(TargetBinding {
@@ -99,11 +153,30 @@ mod tests {
             })
         );
         assert_eq!(resolve("org.gnome.gedit", &list).unwrap().pid, 10);
-        assert!(resolve("firefox", &list).unwrap_err().contains("2 running instances"));
+        assert_eq!(resolve("  firefox  ", &list).unwrap().pid, 20);
+    }
+
+    #[test]
+    fn a_name_that_matches_two_instances_is_refused_by_number() {
+        let list = merge(vec![c(20, &["firefox"]), c(30, &["firefox"])]);
+        let err = resolve("firefox", &list).unwrap_err();
+        assert!(err.contains("2 running instances"), "{err}");
+        assert!(err.contains("20, 30"), "the message lists the pids to pick from: {err}");
         assert_eq!(resolve("pid:30", &list).unwrap().pid, 30);
+    }
+
+    #[test]
+    fn a_name_is_matched_whole() {
+        let list = merge(vec![c(20, &["firefox"])]);
+        assert!(resolve("fire", &list).is_err(), "a prefix is not a name");
+        assert!(resolve("firefoxes", &list).is_err());
+    }
+
+    #[test]
+    fn a_pid_that_is_missing_or_not_a_number_is_refused() {
+        let list = merge(vec![c(20, &["firefox"])]);
         assert!(resolve("pid:99", &list).is_err());
-        assert!(resolve("pid:x", &list).is_err());
-        assert!(resolve("vim", &list).is_err());
-        assert!(resolve(" ", &list).is_err());
+        assert_eq!(resolve("pid:x", &list).unwrap_err(), "pid:N needs a number");
+        assert_eq!(resolve(" ", &list).unwrap_err(), "--private needs an app name");
     }
 }
