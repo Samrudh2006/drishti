@@ -4,6 +4,14 @@ Every row is measured against the live repository at github.com/Samrudh2006/dris
 and each row that depends on a commit names the commit and the date it was read at.
 This pass read the tree at **4777288** (0.1.9) on **2026-12-19**; rows re-measured
 since say so in the cell, so a stale number can be spotted without re-deriving anything.
+
+**Staleness, said once here instead of in twenty-nine cells.** The head of `main`
+on 2026-12-19 is `671855e`, not `4777288`, and the tree has moved under every row that
+names 4777288, `d5eef51` or `4f4b30d`. Those numbers are what was read at the commit they
+name and are not claims about today's head; re-deriving them is a separate pass and this
+file says so rather than quietly reading current. A5 was the one row that changed for a
+reason other than code - branch protection was set after its first reading - and it now
+carries the rule id and the required-check list instead of the old `protected: false`.
 Where a number was produced elsewhere and could not be re-derived from this box, the
 cell says whose read it is and at which commit, and the row keeps that number rather
 than a fresher-looking one nobody measured. The evidence column names the command, the
@@ -21,7 +29,7 @@ number.
 | A2 | Licence and notice | **pass** | `LICENSE` MIT, `NOTICE` 1831 B, `pyproject.toml` `license = {file = "LICENSE"}`. The newest published release, v0.1.4, carries **two** assets - `Drishti-0.1.4-setup.exe` and its `.sha256` - and no portable zip: the tag before it published a zip, this one publishes the installer alone. `LICENSE` and `NOTICE` reach a person inside the installer's payload folder, which `packaging/drishti-installer.iss` names on its first line, not as release assets. `docs/ATTRIBUTION.md` is in neither: it lives in the repository |
 | A3 | Contribution rules | **pass** | `CONTRIBUTING.md` on main, naming the gate and what a patch has to carry |
 | A4 | Issue and PR templates | **pass**, 4 files | `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `config.yml` and `.github/PULL_REQUEST_TEMPLATE.md`, all present at 4777288 |
-| A5 | Branch protection on main | **fail** | `GET /branches/main` -> `"protected": false` at 4f4b30d; it needs repo admin, so it is reported, not fixed. Nothing since has changed it, and nothing in the tree can |
+| A5 | Branch protection on main | **pass** | rule **88075746** on `main`: required checks `linux (3.11)`, `linux (3.12)`, `linux (3.13)`, `macos` and `wheel`; force pushes and deletions blocked. A push to main reports it on its own way out - `remote: - 5 of 5 required status checks are expected` - which is the five above. The pull-request requirement is deliberately off: the flow is a direct push through `scripts/land_main.py`, which refuses while `ci` on main is running. The earlier reading in this row - `protected: false` at 4f4b30d - predates the rule and is kept here only as the reason the row once failed |
 | A6 | OpenSSF Scorecard | **part**, 5.3, measured | `api.securityscorecards.dev/projects/github.com/Samrudh2006/drishti` read 2026-12-19T02:04:22Z against **4777288**: score **5.3**, scorecard v5.7.0. The checks below 5, and whether each is a real gap: `Code-Review` 0 (0 of 30 approved changesets, inherent to one author), `Maintained` 0 (created within 90 days, resolves with age), `CII-Best-Practices` 0 (no OpenSSF badge, a real gap), `Signed-Releases` 0 (no signatures or provenance, a real gap), `Fuzzing` 0 (not fuzzed, a real gap), `Pinned-Dependencies` 0 (actions pinned by tag, not SHA, a real gap, and it fell from 1), `Security-Policy` 4 (policy file found, partial), `Contributors` 3 (one organisation, inherent), `Vulnerabilities` 7 (3 advisories, reconciled in C6). `CI-Tests` -1 (no pull request found) and `Packaging` -1 (no packaging workflow detected) are not scored, and `Branch-Protection` now returns -1 with an internal error rather than a 0, so the same fact as A5 is no longer counted against the score |
 
 ## CI and quality gates
@@ -102,7 +110,7 @@ number.
 
 - **pass (32):** A1, A2, A3, A4, B1, B2, B3, B4, C1, C2, C3, C5, C6, D1, D5, E1, E2, E3, E4, E5, E6, F1, F2, F3, G1, G2, G3, H1, H2, H3, H4, H5
 - **part (7):** A6, B6, C4, F4, F5, G4, G5
-- **fail (3):** A5, B5, B7
+- **fail (2):** B5, B7
 - **unmeasured (3):** D2, D3, D4
 
 Forty-five rows: the forty the plan asked for in eight groups of five, plus five
@@ -137,9 +145,10 @@ revert is what proves it: take the line out and two of the tests go red again.
   c80efd9, 8f76be6, 3b85430 and 6e6065c, and the run for the current head was
   still going when this was read. A green `ci` on main, once, is the whole of what
   this row needs, and the run that does it has to finish without being superseded.
-- **A5 branch protection** needs repository admin: require the `ci` check on
-  `main` and no force pushes. It is a switch, not code.
-- **B7 and A5 are the last two fails that are ours to fix.** B7 waits for an empty
+- **A5 branch protection** was a switch, not code, and it has been thrown: rule
+  **88075746** requires the five checks above and blocks force pushes and deletions.
+  The row reads pass; the pull-request requirement is off on purpose.
+- **B7 is the last fail that is ours to fix.** B5 waits on the Windows lane. B7 waits for an empty
   queue, because a 263-file reformat in the middle of the night's work would
   collide with everyone; it has grown by 91 files since it was last measured.
 - **D2 to D4** need a runner that will run the suite twice inside one window and
