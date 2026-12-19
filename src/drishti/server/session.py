@@ -325,6 +325,27 @@ class _PlanWaiting:
     error: str | None = None
 
 
+class _Accept:
+    """One instruction, from the moment the brain takes it to the moment it is a task.
+
+    The accept path has exactly two honest ends: a task in the store, or a sentence
+    saying the instruction was not taken. `taken` is called at each of them. The third
+    end is the one this exists for: a Stop cancels the answer that is mid-accept, the
+    worker that awaited it swallows the cancellation, and the instruction was gone with
+    nothing said - the person saw their message go and nothing happened.
+    """
+
+    __slots__ = ("text", "done")
+
+    def __init__(self, text: Any) -> None:
+        self.text = str(text or "")
+        self.done = False
+
+    def taken(self) -> None:
+        """This instruction has become a task, or been answered in words."""
+        self.done = True
+
+
 def _window_key(window: Any) -> str:
     """Which window a cached element list belongs to.
 
@@ -1637,9 +1658,44 @@ class Session:
         *,
         speech_end: float | None = None,
     ) -> Any:
-        """user=True only for tasks the user started in the app (typed, spoken,
+        """Take one instruction: it becomes a task, or a sentence says why it did not.
+
+        user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
-        remember them. Live delegation, MCP clients and model-added tasks are not."""
+        remember them. Live delegation, MCP clients and model-added tasks are not.
+
+        This is the one place an instruction is admitted, and so the one place a
+        cancellation of that admission is answered. Everything that can end the attempt
+        before the task exists - a Stop while the screen question is open, a
+        cancellation while the app index is scanned for a close - leaves through here
+        with a sentence that names the instruction. Dropping one in silence is the
+        failure this guard is for, and it holds for an await added later inside `_start`
+        without that await having to know about it.
+        """
+        accept = _Accept(text)
+        try:
+            return await self._start(accept, text, mode, provider, decider, key, user, speech_end=speech_end)
+        except asyncio.CancelledError:
+            # Cancelled before either end: the instruction is read and is not going to
+            # run, and it says so by name. After the commit the task exists, and a Stop
+            # ends it - a sentence saying it was never started would be false.
+            if not accept.done:
+                await self.not_taken(accept.text)
+            raise
+
+    async def _start(
+        self,
+        accept: _Accept,
+        text: Any,
+        mode: Any = None,
+        provider: Any = None,
+        decider: Any = None,
+        key: Any = None,
+        user: Any = False,
+        *,
+        speech_end: float | None = None,
+    ) -> Any:
+        """The accept path itself. `start` owns the guarantee, this owns the work."""
         # A pause is a standing answer, and a spoken or typed task is still a
         # request: the gate is here as well as in `call`, because the voice, the
         # typed box and a re-activated task all arrive without going through it.
@@ -1659,6 +1715,7 @@ class Session:
             answered = self.answer_offer(text)
             if answered is not None:
                 await self.emit("say", text=answered)
+                accept.taken()
                 return None
         if self.turn_busy() and key is None:
             from drishti.tasks import split_tasks
@@ -1670,6 +1727,7 @@ class Session:
             beside, behind = self._partition(asked)
             rows = self._launch_parallel(beside, user=user)
             made = [self.add_task(goal) for goal in behind]
+            accept.taken()
             await self.publish_tasks()
             if made:
                 return self.describe(made[0])
@@ -1684,6 +1742,7 @@ class Session:
         if user and key is None and provider is None:
             saved = self.automation_request(text)
             if saved is not None:
+                accept.taken()
                 await self.publish_tasks()
                 return saved
         # Several asks in one breath: the ones the direct lanes answer run together,
@@ -1702,6 +1761,7 @@ class Session:
             if beside:
                 rows = self._launch_parallel(beside, user=user)
                 if not behind:
+                    accept.taken()
                     await self.publish_tasks()
                     return self.describe(rows[0])
                 text = behind[0]
@@ -1726,18 +1786,22 @@ class Session:
             if self.opens_resolve and self.pending_close is not None:
                 answer = self.close_answer(text)
                 if answer is not None:
+                    accept.taken()
                     return answer
             command = await self.close_command(text)
             if command is not None:
+                accept.taken()
                 return self.start_close(text, command, mode, user=user)
             command = self.media_command(text)
             if command is not None:
+                accept.taken()
                 return self.start_media(text, command, mode, user=user)
             # A picture in a paint app: the figure and its coordinates are decided in
             # code (src/drishti/paint.py), because a planner that guessed where a
             # donkey's ear goes draws a scribble.
             request = self.paint_request(text)
             if request is not None:
+                accept.taken()
                 return self.start_paint(text, request, mode, user=user)
             # Browser shortcuts need the app input goes to: the target, else
             # the app the client reports in front (None when it does not say).
@@ -1747,6 +1811,7 @@ class Session:
                 text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
             )
             if intent is not None:
+                accept.taken()
                 return self.start_instant(text, intent, mode, decider, user=user)
         adaptive = bool(getattr(self.cfg, "adaptive_chains", None))
         if adaptive:
@@ -1776,6 +1841,9 @@ class Session:
             self.mode = previous
             raise
         t = self.tasks.activate(key) if key else self._enqueue(text, goals=goals or None)
+        # Past this line the instruction is a task in the store: a Stop from here ends
+        # it rather than losing it, and the run that carries it out owns what happens.
+        accept.taken()
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
         if user:
@@ -3309,6 +3377,23 @@ class Session:
         self.mode = "dry-run"
         await self.label("Revoked")
 
+    async def not_taken(self, text: str, why: str = "you stopped before it began") -> None:
+        """Say that an instruction was read and is not going to run.
+
+        It names the instruction, because "Stopped before the task started" cannot tell
+        a person which of the things they asked for was the one that was dropped. A
+        session with no client to speak through keeps the fact on stderr rather than
+        losing it, and a sentence that cannot be sent never turns the drop into a crash.
+        """
+        sentence = f'I did not start "{text}": {why}.'
+        log(f"not taken ({why}): {text!r}")
+        if self.ws is None:
+            return
+        try:
+            await self.emit("say", text=sentence)
+        except Exception as exc:  # noqa: BLE001 - a sentence must never end a session
+            log(f"could not say that an instruction was not taken ({type(exc).__name__}): {sentence}")
+
     async def stop(self, notify: Any = True) -> Any:
         self.stopping = True
         try:
@@ -3321,6 +3406,10 @@ class Session:
                 cancelled += self.live.cancel_tools()
             self.fresh_after = self.clock.now()
             awaiting_consent = any(info["kind"] == "consent.request" for info in self.pending_detail.values())
+            # The answer about to be cancelled names the instruction it was carrying
+            # (`not_taken`), so the generic line below is only for a question nothing
+            # here owns - a call from the phone, or a bench.
+            named_by_the_answer = self.wire_answer is not None and not self.wire_answer.done()
             for job in (self.wire_answer, self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()
@@ -3341,7 +3430,7 @@ class Session:
             self.stopping = False
         if notify:
             await self.label("Paused")
-            if awaiting_consent:
+            if awaiting_consent and not named_by_the_answer:
                 await self.emit("say", text="Stopped before the task started.")
             await self.publish_tasks()
 
