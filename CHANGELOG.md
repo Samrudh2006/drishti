@@ -4,6 +4,29 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **A pixel click on a control that has a name is refused, and the journal says how
+  every line aimed.** "Acts by name" was a prompt preference plus a refusal for a bad
+  element number: nothing counted element lines against coordinate lines, and nothing
+  stopped a click at pixels that landed on a button the table already numbered. Now the
+  loop writes `by: name|pixel` on each journal line from the decision itself, so
+  `drishti journal` prints the count out of the record rather than out of the line text;
+  and a `click`/`double` at a pixel whose point is on a control the role table says can
+  be clicked, in a table the client can resolve, is refused with the number in the
+  sentence (`the point (320, 20) is on button "Save", which is #2 in the table`). Four
+  cases keep it honest: `move`/`drag`/`scroll` have no name form, a client that cannot
+  act on elements is not asked to, a table with no id is not enough, and a pane, cell,
+  document or terminal is not a control to name. No production number exists yet - the
+  counter starts at the first run after this lands - and the repo's own fixtures are not
+  reported as one.
+- **The element path has a platform.** The session read a tree only when the client was
+  on Windows, so `structure/atspi_linux.py` was written, tested, and called by nothing;
+  and the Python client never sent `ax.elements`, so a brain that is not on the client's
+  machine had no table at all. Now the session reads through `structure.reader` on
+  Windows (UI Automation) and Linux (AT-SPI), the client pushes the table it reads beside
+  its frames (at most once a second, `unchanged: true` when the tree is the same, nothing
+  at all when the reader fails), and the two cases with no table say so where the planner
+  reads it: a brain on another machine cannot read the client's tree, and a desktop with
+  no reader has none - an empty table must not read as "this screen has no controls".
 - **An element line says what changed, and is counted.** The accessibility seam reported
   how an element was acted on (`ax-press`, `ax-focus`, `ax-insert`) and nothing about
   whether it changed: a press that did nothing and one that opened a dialog read the same.

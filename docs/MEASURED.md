@@ -13,6 +13,14 @@ script prints, and the same tables are in the run's job summary.
 | capture to plan | 46.7 ms | 78.7 ms | 10 |
 | by-name targeting | 20 of 20 | - | 20 |
 
+The by-name row is the client's own `--click-name` path: it says a name resolves to the
+right control, not that the engine's planner used names. The engine now records how each
+line aimed (`by: name` or `by: pixel` on every journal line, counted by `engine/naming.py`
+and printed by `drishti journal`), so the engine's own share is a number anyone can read
+back from their own machine. There is no figure for it here yet: the counter starts with
+the first run after it lands, and a number copied from the test fixtures would describe how
+the team writes plans, not what the product did on a screen.
+
 The typing row above is the record of run #5 and is not a claim about this
 commit. Run #5 measured it on a build whose two fixed waits had become polls;
 `type_text()` in `src/drishti/client/win_input.py` now types the line and sleeps
