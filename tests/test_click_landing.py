@@ -130,7 +130,10 @@ def test_the_numbers_a_model_writes_are_the_numbers_the_client_is_given(tmp_path
     """Frame 640x360, the model says 122 82, the client is handed 122 82."""
     result, log = run_plan(tmp_path, 'click 122 82\ndone "clicked the switch"\n', "turn the switch on")
     sent = lines_sent(result)
-    assert sent == ["click 122 82"], sent
+    # The brain's own words when nothing was sent. On the Windows lane these two tests
+    # fail with an empty list and no reason, because the log lives in tmp_path and the
+    # job does not upload it: the next run says why instead of needing a guess.
+    assert sent == ["click 122 82"], f"{sent}\n--- brain log ---\n{log[-4000:]}"
     assert [str(t.get("state")) for t in result.tasks][-1] == "done", result.tasks
     # This file runs with the done check as it ships, so the check has to be in the
     # log: a run that skips it would end "done" for a reason this file does not test.
@@ -138,14 +141,31 @@ def test_the_numbers_a_model_writes_are_the_numbers_the_client_is_given(tmp_path
     assert checks, f"the done check never ran in this run: {log[-2000:]}"
 
 
+def test_the_failure_message_carries_the_brain_log(tmp_path: Path) -> None:
+    """The assertion that fails on Windows has to explain itself there.
+
+    `assert sent == [...]` printed `[]` and nothing else, and the brain's log stays in
+    tmp_path, which the windows job does not upload. The message now carries the tail of
+    that log, so the next run of that lane says why nothing was sent.
+    """
+    log = "line one\nno frame has been shown yet, so the line was refused\n"
+    sent: list[str] = []
+    try:
+        assert sent == ["click 122 82"], f"{sent}\n--- brain log ---\n{log[-4000:]}"
+    except AssertionError as exc:
+        assert "no frame has been shown yet" in str(exc), str(exc)
+    else:
+        raise AssertionError("the assertion did not fail")
+
+
 def test_a_named_control_does_not_change_where_the_click_lands(tmp_path: Path) -> None:
     """`click 607 578 "Cancel"` is accepted and lands at 607 578."""
     # A dialog-sized screen: 607 578 is inside it, which is where the model saw Cancel.
-    result, _ = run_plan(
+    result, log = run_plan(
         tmp_path, 'click 607 578 "Cancel"\ndone "cancelled"\n', "cancel the dialog", size=(1280, 720)
     )
     sent = lines_sent(result)
-    assert sent == ['click 607 578 "Cancel"'], sent
+    assert sent == ['click 607 578 "Cancel"'], f"{sent}\n--- brain log ---\n{log[-4000:]}"
     # What the client makes of that line is what it posts: the label changes nothing.
     line = client_parse(sent[0])
     assert (line.args["x"], line.args["y"]) == (607, 578), line.args
