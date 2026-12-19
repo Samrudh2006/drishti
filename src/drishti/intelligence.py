@@ -71,6 +71,10 @@ def roots(data_dir: str | Path = "") -> list[Path]:
     bundle = getattr(sys, "_MEIPASS", "")
     if bundle:
         found.append(Path(bundle) / "skills")
+    # An installed build gets the library through the wheel's data-files, which land
+    # under the environment's prefix rather than beside the package. Without this line
+    # `drishti skills` listed nothing in a build that shipped all twenty-five.
+    found.append(Path(sys.prefix) / "skills")
     found.append(Path.cwd() / "skills")
     out: list[Path] = []
     seen: set[str] = set()
