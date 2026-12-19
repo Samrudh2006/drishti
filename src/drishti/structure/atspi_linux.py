@@ -146,7 +146,13 @@ def active_window() -> tuple[int, str]:
             candidates.append(int(published[0]))
         candidates.append(int(display.focused()))
         for window in candidates:
-            if not window:
+            # 0 is None and 1 is PointerRoot, X's two answers for "no window": a
+            # display with no window manager has published nothing and answers
+            # XGetInputFocus with PointerRoot. Asking either one for a title is a
+            # BadWindow X error, and ctypes' Xlib ends the process on an X error rather
+            # than raising it, so a session without a window manager died here - the
+            # whole brain, at the first instruction - instead of reading its tree.
+            if window < 2:
                 continue
             title = display.title(window)
             if title:
