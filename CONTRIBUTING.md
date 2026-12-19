@@ -81,6 +81,47 @@ forward, not skipped.
 
 Nothing is pushed from a working copy that has not run the gate.
 
+## What the last few nights taught us
+
+Nine rules, each one paid for by a bug that shipped or nearly did. They are
+short on purpose: a rule nobody can remember is a rule nobody applies.
+
+**Landing.**
+- One push per completed `ci` run, never while one is in flight. A push to
+  `main` queues behind the previous run rather than replacing it, so pushing
+  faster costs time rather than saving it.
+- `scripts/land_main.py` leaves `HEAD` on `main`, so a `git commit --amend`
+  after a landing edits a commit that is already published. Branch first.
+- Never land on top of a red without reading it. A superseded run is a
+  different thing: its head is no longer `main`, and a red on it is a red on
+  code nobody is shipping.
+
+**Tests and diagnostics.**
+- A diagnostic must never be able to fail the thing it observes. A fault
+  dump, a log line and a check that exists to report something are worth
+  nothing if they are the reason the report is missing.
+- Any claim of the form "X is generated from Y" or "X is kept in sync with Y"
+  is checked by running the thing that does it, once, before the claim goes in
+  a commit or a report. If it cannot be run, the claim says "unverified".
+- A pacing or timing assertion is a statement about the machine as much as
+  about the code. If it goes red on a head older than the bound's rewrite, it
+  is not a fault - check the formula before reporting it.
+- Ask every interface the question its answers do not cover. The capture
+  backends were each tested for what they return and none was asked whether
+  its pixels were current, so a stale stream could not be caught by any number
+  of cases.
+- Test sequences, not only verbs. Every actor test drove one command and
+  checked its events, so `type` was tested and `type`-then-`type` was not -
+  and the fault only exists between two commands.
+- Test the success side of a matrix of failures. An error matrix that starts
+  every row from an error cannot see a stream that ends cleanly carrying
+  nothing, which is how a truncated reply reached a caller as silence.
+
+**Names.**
+- A rename that is not exercised by the thing that launches it has not
+  happened. Two launchers ran a module name that no longer existed and nobody
+  had run either of them.
+
 ## Documentation is code
 
 - Every claim in `README.md` and `docs/` has to be true of the tree. The README
