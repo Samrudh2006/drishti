@@ -26,7 +26,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, cast
+from typing import Any, Callable, Sequence, cast
 
 from . import selection as selection_client
 from . import trouble
@@ -49,6 +49,10 @@ FRAME_HEADER = ">BdI"
 FRAME_KIND = 1
 AUDIO_KIND = 2
 DONE_STATES = ("done", "stopped", "failed", "error", "planned")
+# What counts as "that task is over" for the next sentence of a script. `unverified`
+# belongs here and not in DONE_STATES: the run acted and nothing watched it, which is
+# an ending for the person waiting to speak, but not a success a client should exit on.
+FINISHED_STATES = (*DONE_STATES, "unverified")
 
 
 def _click_point(line: str) -> tuple[int, int] | None:
@@ -181,6 +185,7 @@ class Client:
         client_name: str = CLIENT_NAME,
         seconds: float | None = 30.0,
         utterance: str = "",
+        then: Sequence[str] = (),
         exit_when_done: bool = False,
         display: tuple[int, int] = (1920, 1080),
         frames: str | Path | None = None,
@@ -241,6 +246,17 @@ class Client:
         self.client_name = client_name
         self.seconds = seconds
         self.utterance = utterance
+        # What to say after the utterance, in order, each one sent when the task the
+        # one before it started has ended. This is a conversation and not a burst of
+        # instructions: the second sentence is only a follow-up if the first has been
+        # answered, so it waits for the answer instead of going out on a timer.
+        self.then = [str(text) for text in then if str(text).strip()]
+        self._cued: set[int] = set()  # task ids a sentence of the script was sent after
+        # Where the report stood when the last sentence went out: the next sentence is
+        # sent when what that one started has ended, or, for a sentence that was talk
+        # rather than a task, when it has been answered.
+        self._cue_tasks = 0
+        self._cue_said = 0
         self.exit_when_done = exit_when_done
         # Only a desktop entry point provides a person to ask. Clients that run
         # unattended still refuse instead of becoming an approval mechanism.
@@ -907,7 +923,7 @@ class Client:
                 frames = asyncio.create_task(self._capture_frames())
                 await asyncio.sleep(0.2)  # the first frame before the words
             if self.utterance:
-                await self.say(self.utterance)
+                await self._say(self.utterance)
             try:
                 if self.seconds is None:
                     # No clock and no wait_for: the loop ends when the brain closes the
@@ -1104,6 +1120,7 @@ class Client:
                 self.report.closed = "the brain closed the session"
                 return
             await self._handle(event)
+            await self.say_next()
             if self.exit_when_done and self._settled():
                 # The brain marks the task finished as the last line goes out, and
                 # the line after it can still be in flight. Give the socket a beat
@@ -1139,6 +1156,41 @@ class Client:
 
     def _settled(self) -> bool:
         return bool(self.report.tasks) and str(self.report.tasks[-1].get("state")) in DONE_STATES
+
+    async def _say(self, text: str) -> None:
+        """Say one sentence of the script, and mark where the session stood."""
+        self._cue_tasks = len(self.report.tasks)
+        self._cue_said = len(self.report.said)
+        await self.say(text)
+
+    async def say_next(self) -> None:
+        """Say the next sentence of a script, once the one before it has been answered.
+
+        A run given one sentence never comes here. A run given several is a
+        conversation: the second is sent when the task the first started has reached an
+        end, because "and what did you just write?" asked while the first task is still
+        planning is a different question. A sentence that was talk rather than a task
+        creates no task to wait for, so it is answered instead - the reply is the cue.
+        Each task cues at most one sentence, so several updates for one task do not spend
+        the script on it.
+        """
+        if not self.then:
+            return
+        since = self.report.tasks[self._cue_tasks :]
+        if since:
+            newest = since[-1]
+            if str(newest.get("state")) not in FINISHED_STATES:
+                return
+            key = int(newest.get("task_id", -1))
+            if key in self._cued:
+                return
+            self._cued.add(key)
+        elif len(self.report.said) <= self._cue_said:
+            # No task yet and nothing said yet: either a task is about to be admitted
+            # or a conversation is being answered. Both arrive within a beat, and the
+            # next event decides which.
+            return
+        await self._say(self.then.pop(0))
 
     async def _next(self) -> dict[str, Any] | None:
         while True:

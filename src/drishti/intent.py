@@ -11,6 +11,7 @@ Four kinds and one honest non-answer:
 * `instruction` - do this
 * `question`    - answer this, never act on it
 * `aside`       - thinking aloud, or talking to someone else
+* `greeting`    - hello, thanks, a name for the person you are talking to
 * `dictation`   - text to keep, not an action
 * `uncertain`   - say so and ask, do not guess
 """
@@ -20,7 +21,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-KINDS = ("instruction", "question", "aside", "dictation", "uncertain")
+KINDS = ("instruction", "question", "aside", "greeting", "dictation", "uncertain")
 
 # Imperatives that start a task, in the three ways this user talks.
 _IMPERATIVES = (
@@ -87,6 +88,43 @@ _IMPERATIVES = (
     "minimize",
     "try",
     "retry",
+    "read",
+    "look",
+    "listen",
+    "watch",
+    "say",
+    "speak",
+    "fill",
+    "select",
+    "hover",
+    "drag",
+    "drop",
+    "enter",
+    "submit",
+    "skip",
+    "shuffle",
+    "repeat",
+    "loop",
+    "mute",
+    "unmute",
+    "increase",
+    "decrease",
+    "print",
+    "attach",
+    "insert",
+    "replace",
+    "sort",
+    "filter",
+    "rename",
+    "launch",
+    "quit",
+    "toggle",
+    "enable",
+    "disable",
+    "resize",
+    "restore",
+    "fullscreen",
+    "screenshot",
     "undo",
     "redo",
     "correct",
@@ -401,6 +439,7 @@ _TELUGU_QUESTION_WORDS = (
     "undi",
     "untundi",
     "chestunnav",
+    "chestunnava",
     "chestunnaru",
     "chesav",
     "ayyindi",
@@ -436,6 +475,69 @@ _ASIDE_WORDS = (
     "thanks",
     "thank you",
 )
+# Hello, thanks, and the words two Telugu friends open with. They are the shortest
+# utterances a person says to an assistant and the ones a command grammar has no place
+# for: "arey mawa" is not an instruction and must not become a task. Matched as whole
+# words, never as substrings - "no" inside "Notepad" once made "open Notepad" read as
+# thinking aloud, which is the one misreading that loses the product.
+_GREETING_WORDS = (
+    "hi",
+    "hello",
+    "hey",
+    "yo",
+    "hii",
+    "hai",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "good night",
+    "bye",
+    "goodbye",
+    "see you",
+    "namaste",
+    "namaskaram",
+    "namaskara",
+    "thanks",
+    "thank you",
+    "thankyou",
+    "thx",
+    "arey",
+    "are",
+    "rey",
+    "ra",
+    "mawa",
+    "mowa",
+    "bro",
+    "dude",
+    "machan",
+    "నమస్కారం",
+    "హాయ్",
+    "नमस्ते",
+    "धन्यवाद",
+)
+# Words that make a question one about Drishti rather than about the screen. "What are
+# you doing" and "what did you just write" are answered from the session's own record;
+# "what does this error say" is not, and still goes to the planner that can read it.
+_ABOUT_ME = (
+    "you",
+    "your",
+    "yourself",
+    "ur",
+    "nuvvu",
+    "nuv",
+    "meeru",
+    "neevu",
+    # Telugu puts the subject in the verb's ending, so these carry "you" without a
+    # separate word: "em chestunnav" is "what are you doing".
+    "chestunnav",
+    "chestunnava",
+    "chestunnaru",
+    "chesav",
+    "unnav",
+)
+# Words people put in front of an instruction that are not part of it. Skipped before
+# the first word is read as the verb, so "ok open notepad" is still work.
+_LEADING_FILLERS = ("ok", "okay", "so", "now", "then", "and", "hey", "mawa", "arey", "ra", "please")
 _DICTATION_WORDS = (
     "note this",
     "note down",
@@ -540,13 +642,62 @@ def refusal_word(text: str) -> str:
 def _starts_imperative(words: list[str], lowered: str) -> bool:
     if not words:
         return False
-    first = words[0]
+    start = 0
+    while start < len(words) - 1 and words[start] in _LEADING_FILLERS:
+        start += 1
+    first = words[start]
     if first in _IMPERATIVES:
+        return True
+    # "do that again" and "do it" are work; "does it work" and "did it work" are
+    # questions, and only the demonstrative forms are taken as instructions here.
+    if first == "do" and start + 1 < len(words) and words[start + 1] in ("that", "this", "it"):
         return True
     if _telugu_imperative(first) or first in _HINDI_IMPERATIVES:
         return True
     # Telugu and Tenglish put the verb last: "chrome open chey", "స్క్రీన్ షాట్ తీసుకో".
     return any(_telugu_imperative(word) or word in _HINDI_IMPERATIVES for word in words)
+
+
+def _has_phrase(text: str, phrases: tuple[str, ...]) -> bool:
+    """Whether one of these phrases is in `text` as whole words.
+
+    Substring matching is what made "open Notepad" read as thinking aloud: the aside
+    list holds "no", and "no" is inside "Notepad". A word boundary is the difference
+    between a classifier that can be trusted with a task and one that cannot.
+    """
+    for phrase in phrases:
+        if re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text):
+            return True
+    return False
+
+
+def _is_greeting(words: list[str], text: str) -> bool:
+    """Whether the whole utterance is hello, thanks or a name for the person.
+
+    Every word has to be one of them: "arey mawa" and "hi mawa" are greetings, and
+    "open the file mawa" is not, because a greeting with work in it is work.
+    """
+    if not words:
+        return False
+    cleaned = text.strip().lower().strip(" .!,?")
+    if cleaned in _GREETING_WORDS:
+        return True
+    # The phrase forms ("good morning", "thank you") are two words, so the utterance is
+    # a greeting when what is left after removing them is nothing.
+    rest = cleaned
+    for phrase in sorted(_GREETING_WORDS, key=len, reverse=True):
+        rest = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ", rest)
+    return not rest.strip(" .!,?")
+
+
+def about_the_assistant(text: str) -> bool:
+    """Whether a question is about Drishti rather than about what is on the screen.
+
+    "What are you doing" and "what did you just write" are answered from the session's
+    own record. "What does this error say" is a question about the screen and belongs
+    to the planner, which can read it - answering it from a sentence would be a guess.
+    """
+    return _has_phrase(text.lower(), _ABOUT_ME)
 
 
 def classify(text: str) -> Intent:
@@ -575,6 +726,11 @@ def classify(text: str) -> Intent:
         return Intent("dictation", 0.9, language, "it asks to keep text", clarify)
 
     if words and words[0] in _QUESTION_STARTS:
+        # "do that again" and "do it" are work, and "does it work" is a question: only
+        # the demonstrative forms are taken as instructions, and only here, before the
+        # question-word list sends every "do ..." down the question path.
+        if words[0] == "do" and len(words) > 1 and words[1] in ("that", "this", "it"):
+            return Intent("instruction", 0.85, language, "it asks for the same thing again", clarify)
         return Intent("question", 0.85, language, f"it starts with {words[0]!r}", clarify)
 
     if any(script in raw for script in _QUESTION_SCRIPT):
@@ -593,22 +749,21 @@ def classify(text: str) -> Intent:
     if media is not None and getattr(media, "action", "") != "now":
         return Intent("instruction", 0.9, language, "it is a media command", clarify)
 
+    # A greeting before an aside and before an imperative: "thanks" and "arey mawa" are
+    # the shortest things a person says, and neither is a task.
+    if _is_greeting(words, raw):
+        return Intent("greeting", 0.9, language, "it is a greeting or an address", clarify)
+
+    # An imperative outranks an aside. "ok open notepad" starts with a filler and is
+    # still work, and the old order sent it down the aside path.
+    if _starts_imperative(words, lowered):
+        return Intent("instruction", 0.85, language, "it starts with an imperative verb", clarify)
+
     if len(words) <= 4 and lowered.strip(" .!,") in _ASIDE_WORDS:
         return Intent("aside", 0.8, language, "it is a short filler phrase", clarify)
 
-    if any(phrase in lowered for phrase in _ASIDE_WORDS) and len(words) <= 6:
+    if _has_phrase(lowered, _ASIDE_WORDS) and len(words) <= 6:
         return Intent("aside", 0.6, language, "it is thinking aloud", clarify)
-
-    negation = _negated(words)
-    if negation:
-        # Before the imperative check: "chrome open chey vaddu" starts with an imperative
-        # and is a refusal, and so is a negative ending over a positive stem.
-        return Intent(
-            "aside", 0.9, language, f"it is a refusal: {negation!r} negates the request", clarify
-        )
-
-    if _starts_imperative(words, lowered):
-        return Intent("instruction", 0.85, language, "it starts with an imperative verb", clarify)
 
     if len(words) >= 25:
         return Intent("dictation", 0.6, language, "it is long and has no imperative", clarify)
@@ -620,6 +775,37 @@ def classify(text: str) -> Intent:
 def should_act(intent: Intent) -> bool:
     """Only a confident instruction is acted on."""
     return intent.kind == "instruction" and intent.confidence >= 0.6
+
+
+def is_conversation(what: Intent, text: str = "") -> bool:
+    """Whether this utterance is answered as talk rather than run as a task.
+
+    A greeting, thinking aloud, and a question about Drishti itself are conversation.
+    A question about the screen is not: the planner can read the screen and answer it,
+    and answering it from a sentence would be a guess about something nobody looked at.
+    Doubt is never conversation - `uncertain` falls through to the task path - because
+    an instruction answered with chat is the misreading that costs the product, and ten
+    of those the other way cost far less.
+    """
+    if what.kind in ("greeting", "aside"):
+        return True
+    return what.kind == "question" and about_the_assistant(text or "")
+
+
+def lane(text: str) -> str:
+    """Which of the three outcomes an utterance takes: task, conversation, sentence.
+
+    One function so the session, a test and a report cannot disagree about the
+    boundary: `task` is work that is admitted, `conversation` is answered as talk, and
+    `sentence` is text that is not acted on and says so. There is no fourth value, and
+    no utterance ends in silence.
+    """
+    what = classify(text)
+    if is_conversation(what, text):
+        return "conversation"
+    if what.kind == "dictation":
+        return "sentence"
+    return "task"
 
 
 def refusal(intent: Intent) -> str:

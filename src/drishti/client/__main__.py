@@ -77,6 +77,14 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     # one, and keeping the two apart is the whole rule.
     parser.add_argument("--mode", default=None, choices=("dry-run", "background", "drive", "guide"))
     parser.add_argument("--utterance", default="", help="say this instead of waiting for the microphone")
+    parser.add_argument(
+        "--then",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="say TEXT after the task the previous sentence started has ended (repeatable): the sentences "
+        "are one conversation, so a follow-up is planned with what was said before it",
+    )
     parser.add_argument("--frames", default="", help="a picture to send as the screen, for a box with no capture")
     parser.add_argument("--seconds", type=float, default=None, help="how long to stay open")
     parser.add_argument(
@@ -863,6 +871,7 @@ def check_instruction(args: argparse.Namespace) -> int:
         platform=_platform(),
         seconds=args.seconds if args.seconds is not None else 30.0,
         utterance=args.check_instruction,
+        then=args.then,
         # A check runs on the same client as a person does, so it takes the same
         # picture argument. It used to be dropped here, which made `--frames` work for
         # a normal run and silently do nothing for a check.
@@ -1313,6 +1322,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         platform=_platform(),
         seconds=lifetime(args, installed=_is_installed()),
         utterance=args.utterance,
+        then=args.then,
         desktop_confirmations=not getattr(args, "unattended", False),
         report_windows_focus=True,
         frames=args.frames or None,
