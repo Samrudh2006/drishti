@@ -19,6 +19,7 @@ Three rules this module keeps:
 from __future__ import annotations
 
 import ctypes
+import importlib
 import os
 import subprocess
 import sys
@@ -1383,10 +1384,37 @@ class DesktopActor:
         return True
 
     def _title(self, hwnd: int) -> str:
-        length = self._user32().GetWindowTextLengthW(hwnd)
-        buffer = ctypes.create_unicode_buffer(length + 1)
-        self._user32().GetWindowTextW(hwnd, buffer, length + 1)
-        return buffer.value
+        """The window's name, read the way that cannot fault on a handle that has gone.
+
+        `GetWindowTextW` dereferences the handle inside the call, so a window that dies
+        between the length read and the text read faults - an access violation, which is
+        not an exception and which no guard in front of it can prevent. `win_windows` was
+        moved off that call for exactly this; this is the same fix in the last place it
+        was still live. A window that has gone costs its name, not the process.
+        """
+        from .structure.uia_win import UiaReader
+
+        return UiaReader.window_name(hwnd, self._auto_for_titles())
+
+    def _auto_for_titles(self) -> Any:
+        """The UI Automation client, made once and kept, or None where it is not here.
+
+        Titles are asked for often and this is not worth a fresh client each time; a
+        machine without the client gets None, and a window with no name is a window with
+        no name rather than an exception out of a logging path.
+        """
+        cached = getattr(self, "_titles_auto", False)
+        if cached is not False:
+            return cached
+        try:
+            # By name, not by an import statement: the client is an optional extra, and a
+            # static import of something that is not installed needs a suppression that
+            # would then hide a real one.
+            client: Any = importlib.import_module("uiautomation")
+        except Exception:
+            client = None
+        self._titles_auto = client
+        return client
 
     def _window_of(self, exe: str) -> int:
         """The visible top-level window whose process is running `exe`, if any."""

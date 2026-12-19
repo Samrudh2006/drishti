@@ -201,6 +201,25 @@ class UiaReader:
             return element
         raise UiaUnavailable(f"no window title contains {title_contains!r}")
 
+    # -- one window's name -------------------------------------------------
+
+    @staticmethod
+    def window_name(hwnd: int, auto: Any = None) -> str:
+        """A window's name, asked of UI Automation rather than of the window.
+
+        `GetWindowTextW` and `SendMessageTimeoutW` both fault in this process when the
+        handle has gone - an access violation, which no `except` sees - and the Windows
+        lane aborted inside the second of those twice. UI Automation answers a dead window
+        with an error instead, so a window that has gone costs its name and not the run.
+        """
+        if auto is None:
+            return ""
+        try:
+            element = auto.ControlFromHandle(hwnd)
+            return str(getattr(element, "CurrentName", "") or "")
+        except Exception:
+            return ""
+
     # -- the walk ----------------------------------------------------------
 
     def read(self, root: Any = None) -> list[Element]:
