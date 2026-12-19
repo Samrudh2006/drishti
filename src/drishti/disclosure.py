@@ -71,6 +71,13 @@ ROLES: dict[str, tuple[str, str]] = {
     # to it instead of the planner. It runs on this machine, and the hosted planner
     # stays behind it, which is why it is not a second address line of its own.
     "local_llm": ("this machine", "the screen and the words you said, when it answers instead of the planner"),
+    # Two switches that decide *where* the screen may go rather than where it goes:
+    # offline refuses every hosted service, and local_when_no_key lets a model on
+    # this machine answer when the named provider has no key. Neither is an address,
+    # so neither is a line of its own; both are named here because a cloned repo may
+    # not flip them and a person reading the disclosure should know they exist.
+    "offline": ("this machine", ""),
+    "local_when_no_key": ("this machine", ""),
 }
 
 # The fields whose value is an address, so the only ones that can be a destination.
@@ -87,7 +94,17 @@ ADDRESS_FIELDS = ("provider", "decider", "live_provider", "grounder", "stt", "st
 # service above.
 SURFACES: dict[str, tuple[str, ...]] = {
     "capture": ("display",),
-    "planner": ("provider", "local_llm", "app_notes", "lessons", "skills", "reasoning_effort"),
+    "planner": (
+        "provider",
+        "local_llm",
+        "app_notes",
+        "lessons",
+        "skills",
+        "reasoning_effort",
+        # The two switches that decide whether the hosted planner is used at all.
+        "offline",
+        "local_when_no_key",
+    ),
     "safety check": (
         "decider",
         "risk_check",

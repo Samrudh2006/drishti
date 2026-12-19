@@ -90,3 +90,16 @@ def test_a_config_with_no_model_says_nothing_leaves() -> None:
     for field in ADDRESS_FIELDS:
         setattr(config, field, "")
     assert "nothing" in text(config)
+
+
+def test_the_two_switches_that_decide_where_the_screen_goes_are_not_destinations() -> None:
+    """`offline` and `local_when_no_key` decide a destination; neither is one.
+
+    Both are in the protected list because a cloned repository may not flip them, and
+    the offline work added them after the disclosure was last walked. A field that
+    changes where the screen goes and is named nowhere is exactly the drift the role
+    check exists to catch, so each says "this machine" and neither is an address.
+    """
+    for field in ("offline", "local_when_no_key"):
+        assert ROLES[field] == ("this machine", ""), (field, ROLES.get(field))
+        assert field not in ADDRESS_FIELDS, field
