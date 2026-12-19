@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-from .commands import Command, element_names
+from .commands import Command, NAME_KEYS
 from .committing import security_dialog
+from .gate_rules import KNOWN_SCRIPTS
+from .words import as_words
 
 _TOUCH = frozenset({"click", "double", "drag", "type", "press", "hold", "scroll", "el_press", "el_type", "el_focus"})
 _TERMINALS = frozenset({
@@ -25,11 +27,32 @@ _CREDENTIAL = re.compile(
     r"pass\s*(?:word|code)|credential|(?:api|secret|private)[ _-]?key|recovery[ _-]?(?:phrase|code)|"
     r"(?<!\w)(?:pin|otp|cvv|cvc)(?!\w)|two[ _-]?factor|(?:security|verification)[ _-]?code|"
     r"(?:card|debit|credit)[ _-]?(?:number|no\.?|num|details|holder|expiry|exp|cvv|cvc|code|pin)|"
-    r"(?<!\w)ssn(?!\w)|social[ _-]?security|పాస్‌వర్డ్|पासवर्ड|"
+    r"(?<!\w)ssn(?!\w)|social[ _-]?security|పాస్‌వర్డ్|పాస్వర్డ్|पासवर्ड|"
     # The credential words in the two languages the product is spoken in, so a
     # field named in Telugu or Hindi is refused like the English one.
-    r"पिन|ओटीपी|सीवीवी|पासकोड|पिनकोड|పిన్|ఓటీపీ|సీవీవీ|పాస్‌కోడ్|పిన్‌కోడ్|"
+    r"पिन|ओटीपी|सीवीवी|पासकोड|पिनकोड|పిన్|ఓటీపీ|సీవీవీ|పాస్‌కోడ్|పాస్కోడ్|పిన్‌కోడ్|పిన్కోడ్|"
     r"कार्ड[ _-]?(?:नंबर|नम्बर|संख्या)|కార్డ్[ _-]?(?:నంబర్|సంఖ్య)"
+    # The password words of the other languages this gate already reads, so a field
+    # named in one of them is refused like the English one instead of being typed
+    # into. Every one is already in the tree, which is why it is here rather than
+    # written from memory: the Latin and Cyrillic ones in `gate_rules` (passwort,
+    # kennwort, wachtwoord, hasło, heslo, jelszó, salasana, lösenord, contraseña,
+    # clave, senha, mot de passe, parola, пароль, пин), and the rest in the risk list's
+    # own credential words (`decide/local.py`, RISKY_I18N_PLAIN: 密码/密碼, パスワード,
+    # 暗証, 비밀번호, 암호, كلمة المرور, كلمة السر).
+    r"|(?<!\w)(?:passwort|kennwort|wachtwoord|hasło|hasl|heslo|jelsz[oó]|salasana|l[oö]senord|"
+    r"contrase[nñ]a|contrasena|clave|senha|mot de passe|mdp|parola)(?!\w)"
+    r"|(?<!\w)парол(?:ь|я|ю|ем|и)?(?!\w)|(?<!\w)пин(?!\w)"
+    r"|كلمة المرور|كلمة السر|密码|密碼|パスワード|暗証|비밀번호|암호"
+    # Urdu. The Arabic words above are Arabic, not Urdu: an Urdu app labels a password
+    # box پاس ورڈ, and an Urdu field was ordinary until these were here. From three
+    # Urdu dictionaries' entry for "password" (Cambridge English-Urdu, the Urdu
+    # Dictionary, UrduPure), each of which gives پاس ورڈ and خفیہ لفظ. The unspaced
+    # spelling is here too because a label is often written without the space, and
+    # the folding below does not drop one: پاس ورڈ and پاسورڈ are two strings, so
+    # each needs its own entry. رمز is not repeated here - it is Arabic for code or
+    # symbol, it is already in the list above, and it never meant password.
+    r"|پاس ورڈ|پاسورڈ|خفیہ لفظ"
 )
 _TEXT_FIELDS = frozenset({"axtextfield", "axtextarea", "axsearchfield", "axcombobox", "edit", "field", "textfield",
                          "text field", "entry", "textbox", "text box", "combobox", "input"})
@@ -59,12 +82,75 @@ def app_refusal(app: str) -> str:
     return ""
 
 
-def credential_control(row: dict[str, Any]) -> bool:
+def _own_names(row: dict[str, Any]) -> list[str]:
+    """The field's own names: what it is called, not the dialog it sits in.
+
+    A dialog's text can be a whole sentence in a language we do not read; reading that
+    as the field's name would make every field in the dialog unnameable. These are the
+    names an app gives the control itself.
+    """
+    names = []
+    for key in NAME_KEYS:
+        value = row.get(key)
+        if isinstance(value, str) and value.strip():
+            names.append(value.strip())
+    return names
+
+
+def _script(char: str) -> str | None:
+    """The script this letter is written in, or None when no list covers it."""
+    return next((name for name in KNOWN_SCRIPTS if unicodedata.name(char, "").startswith(name)), None)
+
+
+def _unreadable(names: list[str]) -> bool:
+    """Whether a name carries a letter in a script this build has no words for.
+
+    A name made of digits and punctuation is not unreadable, it is unnamed: there is
+    nothing to read either way, and the platform's own password flag is what decides it.
+    """
+    for name in names:
+        for char in name:
+            if char.isalpha() and _script(char) is None:
+                return True
+    return False
+
+
+CREDENTIAL_NAMED = "named"
+CREDENTIAL_UNREADABLE = "unreadable"
+
+
+def credential_reason(row: dict[str, Any]) -> str:
+    """Why this control is a credential field, or "" when it is not one.
+
+    Three answers, and the third is the one this function exists for:
+
+    * the platform says so - `is_password`, or a secure-text role. That is the only
+      signal that does not depend on a language.
+    * its name carries a credential word in a language the lists hold, read the way a
+      person reads it: `cvvInput` is `cvv input`, `otp_code` is `otp code`.
+    * its name is written in a script the lists do not cover at all, so no word can be
+      looked up in it. A field we cannot name is a field we cannot clear, so it is
+      treated as a credential field - and the refusal says which of the two it is,
+      because "a password field" and "a field named in a language I do not read" are
+      not the same sentence to a person.
+    """
     role = _fold(str(row.get("role") or ""))
     subrole = _fold(str(row.get("subrole") or ""))
     if row.get("is_password") is True or any(needle in f"{role} {subrole}" for needle in ("password", "securetext")):
-        return True
-    return role in _TEXT_FIELDS and any(_CREDENTIAL.search(_fold(name)) for name in element_names(row))
+        return CREDENTIAL_NAMED
+    if role not in _TEXT_FIELDS:
+        return ""
+    names = _own_names(row)
+    if any(_CREDENTIAL.search(_fold(as_words(name))) for name in names):
+        return CREDENTIAL_NAMED
+    if _unreadable(names):
+        return CREDENTIAL_UNREADABLE
+    return ""
+
+
+def credential_control(row: dict[str, Any]) -> bool:
+    """Whether this control is a field whose value must not be typed into or shown."""
+    return bool(credential_reason(row))
 
 
 # ------------------------------------------------------------ filesystem identity
@@ -298,8 +384,14 @@ def command_refusal(cmd: Command, app: str, controls: list[dict[str, Any]]) -> s
     if cmd.verb in _TOUCH:
         if reason := app_refusal(app):
             return reason
-        if any(credential_control(row) for row in controls):
+        reasons = {credential_reason(row) for row in controls}
+        if CREDENTIAL_NAMED in reasons:
             return "Drishti does not act on password or credential fields"
+        if CREDENTIAL_UNREADABLE in reasons:
+            return (
+                "That field is named in a script Drishti does not read, so it cannot tell a "
+                "password box from an ordinary one. It does not act on a field it cannot name."
+            )
         if reason := security_dialog(controls):
             return reason
     # Let go is deliberately not blocked: the executor must be able to release

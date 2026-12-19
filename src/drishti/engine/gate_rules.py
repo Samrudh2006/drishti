@@ -221,5 +221,9 @@ _SENSITIVE_OTHER = (
 SENSITIVE_FIELD = re.compile(rf"{_SENSITIVE_LATIN}|{_SENSITIVE_OTHER}|\b(pin|key|keys|id|ids|dob|otp)\b")
 
 
-_KNOWN_SCRIPTS = ("LATIN", "CYRILLIC", "ARABIC", "DEVANAGARI", "TELUGU", "CJK", "HIRAGANA", "KATAKANA", "HANGUL")
-
+# The scripts this build reads a field name in. Two readers use it: the fast path
+# (`safety.fast_name_ok`) will not type into a field named in a script that is not here,
+# and the credential check (`protected.credential_reason`) treats such a field as one it
+# cannot name. Both fail closed: a script the lists do not cover is a name nobody can
+# clear, and a field nobody can clear is not one to type a secret into.
+KNOWN_SCRIPTS = ("LATIN", "CYRILLIC", "ARABIC", "DEVANAGARI", "TELUGU", "CJK", "HIRAGANA", "KATAKANA", "HANGUL")

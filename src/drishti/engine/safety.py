@@ -145,7 +145,7 @@ def fast_name_ok(text: str) -> bool:
         return False
     scripts = set()
     for char in letters:
-        script = next((s for s in rules._KNOWN_SCRIPTS if unicodedata.name(char, "").startswith(s)), None)
+        script = next((s for s in rules.KNOWN_SCRIPTS if unicodedata.name(char, "").startswith(s)), None)
         if script is None:
             return False
         scripts.add(script)

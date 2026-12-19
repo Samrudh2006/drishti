@@ -13,6 +13,7 @@ from typing import Any, Sequence
 
 from drishti.engine.letters import LOOKALIKES
 from drishti.engine.types import Frame
+from drishti.engine.words import split_camel
 
 from .base import Answer, Question
 
@@ -188,8 +189,15 @@ def risky(text: str) -> bool:
     (eliminacion with its accent) and Devanagari vowel signs need them, and "pago" with
     an accent on the o (paid) must not read as the payment word, which is why it is
     blanked from the unmarked copy.
+
+    A name typed as one word is split at its capital letters first, because a list of
+    words cannot see "delete" inside "DeleteAccount" and an app names its button the way
+    its programmer did. Nothing is dropped: a name that is one word stays one word.
     """
-    plain = normalize(text)
+    # Split at the capitals before folding, because folding lower-cases them and then
+    # there is nothing left to split on; NFKC can produce a capital of its own (a
+    # fullwidth one), so the split runs again on the folded copy.
+    plain = split_camel(normalize(split_camel(text)))
     unmarked = strip_marks(_MARKED_SAFE.sub(" ", plain))
     for reading in (plain, unmarked, plain.translate(_LOOKALIKES), unmarked.translate(_LOOKALIKES)):
         if _match(reading):
