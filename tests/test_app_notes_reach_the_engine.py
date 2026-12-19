@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 
 from drishti.app_notes import AppNotes
-from drishti.engine.adapter import OurBrain
 from drishti.engine.session import SessionOurBrain
 
 
