@@ -224,8 +224,15 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
                 # happens - read by nobody, reported by nothing. That is how this test
                 # failed on Windows while passing here: the instruction had not vanished,
                 # the test had already closed the door behind it.
+                #
+                # 45 s, not 8: 8 s was a guess at the runner, and a guess is what this
+                # test measured. It failed on 3.11 and 3.12 at 5843c413 while the same
+                # commit passed on 3.13, which is a bound on the machine and not on the
+                # product. The pump returns the moment the condition holds, so the larger
+                # bound costs nothing on a runner that keeps up; the assertions after it
+                # are unchanged.
                 await harness.pump(
-                    seconds=8.0,
+                    seconds=45.0,
                     stop_when=lambda r: (
                         any(t.get("title") == "open Notepad" and t.get("state") == "stopped" for t in r.tasks)
                         and all(any(t.get("title") == said for t in r.tasks) for said in ("type hello", "open Calculator"))

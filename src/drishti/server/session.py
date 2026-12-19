@@ -2170,6 +2170,19 @@ class Session:
         self.add_task(text)
         await self.publish_tasks()
 
+    def took(self, text: str) -> bool:
+        """Whether this session already holds a live task for this instruction.
+
+        The wire asks before it admits an instruction whose answer a stop cancelled: an
+        answer cancelled after it had already queued the task must not queue it a second
+        time. Queued and active are the two states an admission produces, so a task in
+        either one is the answer.
+        """
+        try:
+            return any(task.title == text and task.status in ("queued", "active") for task in self.tasks.list())
+        except Exception:  # a store that cannot answer is not a reason to lose the message
+            return False
+
     def add_task(self, text: str, activate: bool = False) -> Any:
         """Add a task, saying which session owns it when the store keeps that.
 

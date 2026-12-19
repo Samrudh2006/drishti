@@ -19,7 +19,6 @@ Three rules this module keeps:
 from __future__ import annotations
 
 import ctypes
-import importlib
 import os
 import subprocess
 import sys
@@ -1155,25 +1154,18 @@ class DesktopActor:
         return any(target in title.lower() for _hwnd, title in self._visible_titles())
 
     def _visible_titles(self) -> list[tuple[int, str]]:  # pragma: no cover - Windows only
-        """Every visible top-level window with a title, whoever owns it."""
-        user32 = self._user32()
-        found: list[tuple[int, str]] = []
-        winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
-        callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        # The callback keeps the handle; the questions are asked after EnumWindows
-        # returns, where a window that died in between costs a name instead of the
-        # process. Inside the enumeration an access violation is not an exception.
-        handles: list[int] = []
+        """Every visible top-level window with a title, whoever owns it.
 
-        def collect(hwnd: int, _param: int) -> bool:
-            handles.append(int(hwnd))
-            return True
+        One question to the helper, which is where the enumeration lives: `EnumWindows`
+        followed by a name read is the pair that faulted in this process, and asking per
+        handle would put the enumeration back here and pay a round trip for each window.
+        """
+        from .structure.reader import windows_now
 
-        user32.EnumWindows(callback(collect), 0)
-        for hwnd in handles:
-            if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
-                found.append((int(hwnd), self._title(hwnd)))
-        return found
+        try:
+            return [(int(window.hwnd), str(window.title)) for window in windows_now() if window.title]
+        except Exception:  # a list of names is never worth the run
+            return []
 
     def elements_now(self) -> list[Any]:  # pragma: no cover - the screen
         """The controls on screen now, as the reader sees them.
@@ -1424,38 +1416,29 @@ class DesktopActor:
         return True
 
     def _title(self, hwnd: int) -> str:
-        """The window's name, read the way that cannot fault on a handle that has gone.
+        """The window's name, read out of process, the way that cannot fault.
 
         `GetWindowTextW` dereferences the handle inside the call, so a window that dies
         between the length read and the text read faults - an access violation, which is
         not an exception and which no guard in front of it can prevent. `win_windows` was
         moved off that call for exactly this; this is the same fix in the last place it
         was still live. A window that has gone costs its name, not the process.
+
+        The name is asked of the helper process, for the same reason the walk is: the
+        helper is the only thing in this product that touches another program's window.
+        A name read here would put UI Automation back in the process that has to survive
+        the fault it can raise. A helper that is dead, or that does not list the handle,
+        costs the name and not the run.
         """
-        from .structure.uia_win import UiaReader
+        from .structure.reader import windows_now
 
-        return UiaReader.window_name(hwnd, self._auto_for_titles())
-
-    def _auto_for_titles(self) -> Any:
-        """The UI Automation client, made once and kept, or None where it is not here.
-
-        Titles are asked for often and this is not worth a fresh client each time; a
-        machine without the client gets None, and a window with no name is a window with
-        no name rather than an exception out of a logging path.
-        """
-        cached = getattr(self, "_titles_auto", False)
-        if cached is not False:
-            return cached
         try:
-            # By name, not by an import statement: the client is an optional extra, and a
-            # static import of something that is not installed needs a suppression that
-            # would then hide a real one.
-            client: Any = importlib.import_module("uiautomation")
-        except Exception:
-            client = None
-        self._titles_auto = client
-        return client
-
+            for window in windows_now():
+                if int(window.hwnd) == int(hwnd):
+                    return str(window.title)
+        except Exception:  # a name is never worth the run
+            return ""
+        return ""
     def _window_of(self, exe: str) -> int:
         """The visible top-level window whose process is running `exe`, if any."""
         user32 = self._user32()

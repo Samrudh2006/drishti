@@ -26,9 +26,10 @@ from drishti.server import Hub
 class Wire:
     """A client connection that says these messages, then waits to be closed."""
 
-    def __init__(self, messages: list[str], finished: asyncio.Event) -> None:
+    def __init__(self, messages: list[str], finished: asyncio.Event, *, before_stop: float = 0.0) -> None:
         self._messages = list(messages)
         self._finished = finished
+        self._before_stop = before_stop
         self.closed = False
 
     def __aiter__(self) -> "Wire":
@@ -36,7 +37,15 @@ class Wire:
 
     async def __anext__(self) -> str:
         if self._messages:
-            return self._messages.pop(0)
+            message = self._messages.pop(0)
+            # A person who presses Stop a moment after typing: the instructions are on
+            # the wire, and the brain has already taken the last of them when the stop
+            # lands. Without the pause the reader outruns the worker and every
+            # instruction is still in the queue when the stop is read, which is the
+            # other race and not this one.
+            if self._before_stop and message == stop():
+                await asyncio.sleep(self._before_stop)
+            return message
         await self._finished.wait()
         # A real connection stays open after a stop, so the worker gets to answer
         # whatever went back on the queue. Closing the moment the stop is seen would
@@ -51,12 +60,18 @@ class Wire:
 class FakeSession:
     """What the reader asks of a session: take a message, or hold an instruction."""
 
-    def __init__(self, *, busy_for: float = 0.0) -> None:
+    def __init__(self, *, busy_for: float = 0.0, cancel_text: str | None = None) -> None:
         self.started: list[str] = []
+        self.admitted: list[str] = []
         self.held: list[str] = []
         self.stops = 0
         self.finished = asyncio.Event()
         self._busy_for = busy_for
+        # An instruction whose answer a stop cancels, the way `Session.stop()` cancels
+        # the answer that is in flight: the answer is still inside the instruction when
+        # the stop lands, and the cancel is what ends it.
+        self._cancel_text = cancel_text
+        self._stop_seen = asyncio.Event()
         # A store that refuses to take a task: the reader must not lose the message
         # because the attempt failed.
         self.hold_raises = False
@@ -66,6 +81,7 @@ class FakeSession:
         kind = event["type"]
         if kind == "stop":
             self.stops += 1
+            self._stop_seen.set()
             self.finished.set()
             return
         if kind == "input.text.append":
@@ -73,13 +89,22 @@ class FakeSession:
             if text.strip().lower() == "stop":
                 # A spoken stop takes the same path as the Stop key.
                 self.stops += 1
+                self._stop_seen.set()
                 self.finished.set()
                 return
             # Recorded before the wait: the message is taken the moment it is read, and
             # a stop may cancel the work that follows it without un-taking it.
             self.started.append(text)
+            if text == self._cancel_text:
+                await self._stop_seen.wait()
+                raise asyncio.CancelledError
             if self._busy_for:
                 await asyncio.sleep(self._busy_for)
+            self.admitted.append(text)
+
+    def took(self, text: str) -> bool:
+        """Whether this session already holds a task for the instruction."""
+        return text in self.admitted
 
     async def hold(self, text: str) -> None:
         if self.hold_raises:
@@ -98,9 +123,9 @@ def stop() -> str:
     return json.dumps({"type": "stop", "data": {}})
 
 
-def drive(messages: list[str], session: FakeSession) -> None:
+def drive(messages: list[str], session: FakeSession, *, before_stop: float = 0.0) -> None:
     hub = Hub(SimpleNamespace())
-    wire = Wire(messages, session.finished)
+    wire = Wire(messages, session.finished, before_stop=before_stop)
     asyncio.run(hub._exchange(session, wire, [0.0]))  # type: ignore[arg-type]
 
 
@@ -148,6 +173,30 @@ def test_a_burst_of_instructions_and_stops_accounts_for_every_one() -> None:
         f"missing {sorted(set(sent) - set(accounted))}"
     )
     assert session.stops == 5, session.stops
+
+
+def test_an_instruction_the_worker_had_taken_is_still_accounted_for() -> None:
+    """The instruction a stop's cancel lands inside is still the person's instruction.
+
+    `Session.stop()` ends the work in flight by cancelling the answer that is running it.
+    When that answer is an instruction the worker had just taken off the queue, the
+    message is out of the queue and nothing has admitted it: no task and no sentence,
+    which is the disappearance this file exists to prevent. The fix is the stop's own
+    rule applied to one more message - it becomes a queued task - and the fake raises the
+    same CancelledError at the same point `stop()` does.
+
+    This is not the same race as the first test. There the stop is read before the
+    instruction is, and the drain catches it. Here the instruction is already inside an
+    answer when the cancel lands, which is what a loaded runner makes likelier: the
+    worker takes the message and is still inside it when the stop arrives.
+    """
+    session = FakeSession(cancel_text="open Calculator")
+    drive([text("open Notepad"), text("type hello"), text("open Calculator"), stop()], session, before_stop=0.1)
+    accounted = [*session.admitted, *session.held]
+    assert "open Calculator" in accounted, (
+        f"sent, taken and then cancelled with nothing to show for it: started "
+        f"{session.started}, admitted {session.admitted}, held {session.held}"
+    )
 
 
 def test_an_instruction_that_cannot_be_held_is_still_not_lost() -> None:

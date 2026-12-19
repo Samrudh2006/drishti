@@ -390,7 +390,12 @@ def test_only_the_helper_reads_another_programs_window() -> None:
                 continue
             if any(name in stripped for name in names):
                 offenders.append(f"{relative}:{number}: {stripped}")
-    assert offenders == [], offenders
+    assert offenders == [], (
+        "these imports read another program's window, so the process that has to survive "
+        "a UI Automation fault would load UI Automation too; only the helper may. Each "
+        "line is file:line: the import that has to move onto the helper path:\n"
+        + "\n".join(offenders)
+    )
 
 
 def test_the_watch_and_the_handoff_ask_the_helper_for_the_window_list() -> None:

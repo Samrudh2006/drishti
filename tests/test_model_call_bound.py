@@ -73,7 +73,13 @@ def test_a_model_that_never_answers_ends_the_task_with_a_sentence() -> None:
     result = asyncio.run(brain.run("open the editor"))
     took = time.monotonic() - started
 
-    assert result.status == "stuck", result
+    # "timeout", not "stuck", and the word is the product's: a model that never
+    # answered has its own fix (try again, or pick another model), where "stuck"
+    # appends the screen's advice - "say it again with the window open on the control
+    # you want" - for a step the model never reached. 366cc390 made that the status
+    # and tests/test_failure_sentences.py pins it; this test still expected the old
+    # word, so it read as a regression in the engine when the engine was right.
+    assert result.status == "timeout", result
     assert "did not answer in time" in (result.error or ""), result.error
     assert "Try again" in (result.error or ""), "the sentence has to be actionable"
     assert took < 5.0, f"the bound did not fire: {took:.1f}s"
@@ -82,5 +88,5 @@ def test_a_model_that_never_answers_ends_the_task_with_a_sentence() -> None:
 def test_a_model_that_answers_after_the_first_token_bound_still_ends_the_task() -> None:
     brain = _brain(SlowFirst(0.6), first=0.2, total=2.0)
     result = asyncio.run(brain.run("open the editor"))
-    assert result.status == "stuck", result
+    assert result.status == "timeout", result
     assert "did not start answering" in (result.error or ""), result.error

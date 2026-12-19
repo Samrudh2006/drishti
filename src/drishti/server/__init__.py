@@ -81,6 +81,28 @@ def _wire_priority(msg: str | bytes) -> tuple[bool, bool]:
     ), stopping
 
 
+def _instruction(msg: str | bytes) -> str | None:
+    """The instruction a message carries, or None when it is not a plain one.
+
+    A text append that is not a replay and not a routine's own line, which is the shape
+    both doors into admission take: the stop's drain and the answer a stop cancelled ask
+    this same question, because a boundary with two doors is not a boundary.
+    """
+    if isinstance(msg, bytes):
+        return None
+    try:
+        event = json.loads(msg)
+        if event.get("type") != "input.text.append":
+            return None
+        data = event["data"]
+        text = data.get("text")
+        if not isinstance(text, str) or data.get("replay") or data.get("routine_only"):
+            return None
+    except Exception:  # a message that is not an instruction is not one to keep
+        return None
+    return text
+
+
 class Hub:
     def __init__(self, cfg: Any, *, scripted_no_confirm: bool = False, on_paint: Any = None) -> None:
         self.cfg = cfg
@@ -138,7 +160,12 @@ class Hub:
                     owner = asyncio.current_task()
                     if owner is None or owner.cancelling():
                         raise
-                    # Stop cancelled this answer, not the worker or connection.
+                    # Stop cancelled this answer, not the worker or connection. What
+                    # that answer was carrying is still the person's: an instruction
+                    # it had taken out of the queue and not yet admitted would
+                    # otherwise vanish with no task and no sentence, which is the one
+                    # outcome the wire promises never happens.
+                    await self._keep(s, msg, waiting)
                 finally:
                     slow.cancel()
                     s.wire_answer = None
@@ -195,20 +222,39 @@ class Hub:
         routine, a setting, a frame - is not this path's to take, and the caller puts it
         back on the queue to be handled after the stop.
         """
-        if isinstance(msg, bytes):
+        text = _instruction(msg)
+        if text is None:
             return False
         try:
-            event = json.loads(msg)
-            if event.get("type") != "input.text.append":
-                return False
-            data = event["data"]
-            text = data.get("text")
-            if not isinstance(text, str) or data.get("replay") or data.get("routine_only"):
-                return False
             await s.hold(text)
             return True
         except Exception:  # a message that cannot be taken is not a message to lose
             return False
+
+    async def _keep(self, s: Session, msg: str | bytes, waiting: "asyncio.Queue[str | bytes]") -> None:
+        """An answer a stop cancelled: the instruction it was carrying is not lost.
+
+        A stop ends the work in flight by cancelling the answer that was running it,
+        which is right for a task's own dispatch. It is wrong for an instruction the
+        worker had just taken off the queue: the message is out of the queue and
+        nothing has admitted it, so the person's sentence would leave no task and no
+        reply - the disappearance this module's docstring says cannot happen. The
+        instruction becomes a queued task here, exactly as the stop's own drain admits
+        the ones it has not read yet.
+
+        Only instructions are kept. A frame, a command's result or a setting was not
+        lost work: it is state, and the next one carries the newer truth.
+        """
+        text = _instruction(msg)
+        if text is None:
+            return
+        try:
+            if s.took(text):
+                return
+            await s.hold(text)
+        except Exception:  # a message that cannot be taken is not one to lose
+            with suppress(asyncio.QueueFull):
+                waiting.put_nowait(msg)
 
     async def _answer(self, s: Session, msg: str | bytes) -> None:
         try:

@@ -9,6 +9,20 @@ this project is derived from.
 What came from where, the exact upstream commit, the files we changed and the
 two ideas taken without any code are recorded in docs/ATTRIBUTION.md.
 
+Third-party data: the OCR language packs (Apache-2.0)
+----------------------------------------------------
+
+src/drishti/structure/tessdata/ carries three tesseract language packs: English,
+Hindi and Telugu, in the "Fast" set published by the tesseract-ocr project at
+https://github.com/tesseract-ocr/tessdata_fast. They are unmodified, they travel
+with every build, and the Apache License 2.0 they are published under is
+reproduced in full at src/drishti/structure/tessdata/LICENSE. The sizes and
+SHA-256 of each file are recorded in src/drishti/structure/tessdata/README.md and
+pinned in scripts/fetch_tessdata.py, which is how "unmodified" is re-checked.
+
+No NOTICE file was published with them, so there is none to carry: section 4(d)
+of the licence asks for one only when the work includes one.
+
 
 Portions derived from upstream (MIT)
 ------------------------------------
@@ -16,7 +30,8 @@ Portions derived from upstream (MIT)
 This project began as a layer on top of an upstream MIT-licensed project, and
 parts of it are derived from that code. The upstream copyright and permission
 notice is reproduced below verbatim, because the MIT licence requires it to
-travel with the code it covers:
+travel with the code it covers. It is the last thing in this file and nothing
+follows it, so the reproduction stays the upstream text and nothing else:
 
 Copyright (c) 2026 Freefall contributors
 
@@ -37,18 +52,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-
-OCR language data (Apache-2.0)
-------------------------------
-
-src/drishti/structure/tessdata/ carries three tesseract language packs: English,
-Hindi and Telugu, in the "Fast" set published by the tesseract-ocr project at
-https://github.com/tesseract-ocr/tessdata_fast. They are unmodified, they travel
-with every build, and the Apache License 2.0 they are published under is
-reproduced in full at src/drishti/structure/tessdata/LICENSE. The sizes and
-SHA-256 of each file are recorded in src/drishti/structure/tessdata/README.md and
-pinned in scripts/fetch_tessdata.py, which is how "unmodified" is re-checked.
-
-No NOTICE file was published with them, so there is none to carry: section 4(d)
-of the licence asks for one only when the work includes one.
