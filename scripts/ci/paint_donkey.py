@@ -226,6 +226,15 @@ def main(argv: list[str] | None = None) -> int:
         f"      {report.drawn}/{report.segments} strokes have ink on them, {report.ink} ink pixels, "
         f"ink box {report.box.as_tuple() if report.box else None} against a planned {report.wanted.as_tuple()}"
     )
+    # The two numbers a wrong-place run needs side by side, in the units the plan
+    # and the capture already use: one line, so a failure reads as "planned
+    # (604,176,708,718), measured (199,118,1517,841)" instead of two logs lined
+    # up by hand. stderr, like the brain's ink line, so it never lands in a report.
+    print(
+        f"ink: planned {report.wanted.as_tuple()}, measured {report.box.as_tuple() if report.box else None}",
+        file=sys.stderr,
+        flush=True,
+    )
     if report.missing:
         print(f"      strokes with no ink: {list(report.missing)}")
     paths = keep(before, after, drawing, report, Path(args.out))
