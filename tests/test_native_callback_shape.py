@@ -239,7 +239,6 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
     ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
-    ("src/drishti/pill/win.py", "_default_proc", "PillWindow"),
     ("src/drishti/clickmark.py", "_proc", "MarkWindow"),
     ("src/drishti/structure/win_windows.py", "visit", "list_windows"),
     ("src/drishti/actor.py", "visit", "_visible_titles"),

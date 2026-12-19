@@ -33,6 +33,7 @@ import os
 import time
 
 import ctypes
+from collections import deque
 from ctypes import wintypes
 import sys
 from pathlib import Path
@@ -57,6 +58,34 @@ MA_NOACTIVATE = 3
 MA_ACTIVATE = 1
 WM_KEYDOWN = 0x0100
 WM_CLOSE = 0x0010
+
+# The messages the window procedure queues instead of acting on. Everything that follows
+# from one of them - a press moving the window to the front, a hover, a drag, a key, a
+# dismissal - happens in `deliver`, on the pump thread, after DispatchMessageW has
+# returned. A window procedure runs inside the message pump: a fault in there takes the
+# process down, and a slow one freezes the surface the person is looking at.
+_DEFERRED = frozenset({WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_LBUTTONUP, WM_KEYDOWN, WM_CLOSE})
+
+
+def _def_proc(user32: Any) -> Any:
+    """`DefWindowProcW` with its signature pinned, or None when the backend has none.
+
+    The types are set explicitly: without them ctypes converts lparam as a 32-bit int, and
+    a 64-bit value from Windows raises OverflowError inside the window procedure. The
+    window then opens and never paints, which looks like a rendering bug rather than a
+    calling-convention one. Pinned once, when the window is built, so the procedure itself
+    does no lookup.
+    """
+    call = getattr(user32, "DefWindowProcW", None)
+    if call is None:
+        return None
+    try:
+        call.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+        call.restype = ctypes.c_void_p
+    except (AttributeError, TypeError):
+        # A test seam's callable has no ctypes metadata; it needs none.
+        pass
+    return call
 SW_HIDE = 0
 VK_ESCAPE = 0x1B
 PM_REMOVE = 1
@@ -234,6 +263,15 @@ class PillWindow:
         # an input from before the question can be told apart from an answer to it.
         self.shown_at: float | None = None
         self._wndproc: Any = None
+        # What the window procedure queued, drained by the thread that pumps. The
+        # procedure itself does nothing with a message but put it here.
+        self._inbox: deque[tuple[int, int, int]] = deque()
+        # DefWindowProcW, resolved once. A procedure cannot look anything up.
+        self._def_proc: Any = None
+        try:
+            self._def_proc = _def_proc(self._dlls("user32"))
+        except Exception:
+            self._def_proc = None
         self.calls: list[str] = []
         # What a press on the panel does, and what a key does, decided by the caller: the
         # window knows where the rows are, not what pressing one means.
@@ -437,12 +475,12 @@ class PillWindow:
         return hwnd
 
     def _default_proc(self, hwnd: Any, msg: Any, wparam: Any, lparam: Any) -> int:
-        """Hand unhandled messages back to Windows.
+        """The window procedure: queue the message, answer at once, do nothing else.
 
-        The types are set explicitly: without them ctypes converts lparam as a
-        32-bit int, and a 64-bit value from Windows raises OverflowError inside
-        the window procedure. The window then opens and never paints, which looks
-        like a rendering bug rather than a calling-convention one.
+        `WM_MOUSEACTIVATE` is the one message whose answer cannot wait, because Windows
+        reads it before the press is delivered, and its answer is a constant. Everything
+        else this window cares about is put in the inbox for `deliver`, and everything it
+        does not care about goes straight back to Windows.
         """
         if self._interactive:
             if msg == WM_MOUSEACTIVATE:
@@ -450,44 +488,50 @@ class PillWindow:
                 # keyboard, or the press lands and the typing goes to whatever was in
                 # front. `MA_NOACTIVATE` is what made the panel a picture.
                 return MA_ACTIVATE
-            if msg == WM_LBUTTONDOWN:
-                point = _point(int(lparam or 0))
-                try:
-                    self._click(int(lparam or 0))
-                except (AttributeError, OSError):
-                    pass  # cannot establish a real mouse input source
-                self._pressed(point)
+            if msg in _DEFERRED:
+                self._inbox.append((msg, int(wparam or 0), int(lparam or 0)))
                 return 0
-            if msg == WM_MOUSEMOVE:
-                if self._drag is not None:
-                    self._drag_move()
-                else:
-                    self._hover(_point(int(lparam or 0)))
-                return 0
-            if msg == WM_LBUTTONUP:
-                self._drag_end()
-                return 0
-            if msg == WM_KEYDOWN:
-                if int(wparam or 0) == VK_ESCAPE:
-                    # Esc closes the panel. It is the key a person tries first, and the
-                    # one that did nothing when the window could not take the keyboard.
-                    self.hide()
-                    return 0
-                self._key(int(wparam or 0))
-                return 0
-            if msg == WM_CLOSE:
-                # Alt+F4 and the close box both land here. Hiding rather than ignoring is
-                # the whole point: there is no state where the panel is on top and deaf.
+        return int(self._def_proc(hwnd, msg, wparam, lparam) or 0)
+
+    def deliver(self) -> int:
+        """Do what the window procedure only queued. Called on the thread that pumps.
+
+        The messages are in the order Windows sent them, so a press still precedes its
+        release and a drag still moves by the deltas it arrived with.
+        """
+        delivered = 0
+        while self._inbox:
+            msg, wparam, lparam = self._inbox.popleft()
+            delivered += 1
+            self._deliver(msg, wparam, lparam)
+        return delivered
+
+    def _deliver(self, msg: int, wparam: int, lparam: int) -> None:
+        if msg == WM_LBUTTONDOWN:
+            point = _point(lparam)
+            try:
+                self._click(lparam)
+            except (AttributeError, OSError):
+                pass  # cannot establish a real mouse input source
+            self._pressed(point)
+        elif msg == WM_MOUSEMOVE:
+            if self._drag is not None:
+                self._drag_move()
+            else:
+                self._hover(_point(lparam))
+        elif msg == WM_LBUTTONUP:
+            self._drag_end()
+        elif msg == WM_KEYDOWN:
+            if wparam == VK_ESCAPE:
+                # Esc closes the panel. It is the key a person tries first, and the one
+                # that did nothing when the window could not take the keyboard.
                 self.hide()
-                return 0
-        call = self._dlls("user32").DefWindowProcW
-        try:
-            call.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
-            call.restype = ctypes.c_void_p
-        except (AttributeError, TypeError):
-            # A test seam's callable has no ctypes metadata; it needs none.
-            pass
-        return int(call(hwnd, msg, wparam, lparam) or 0)
+            else:
+                self._key(wparam)
+        elif msg == WM_CLOSE:
+            # Alt+F4 and the close box both land here. Hiding rather than ignoring is the
+            # whole point: there is no state where the panel is on top and deaf.
+            self.hide()
 
     def rect(self) -> tuple[int, int, int, int] | None:
         """Where this window is on the desktop, or None when it cannot be read.
@@ -751,6 +795,9 @@ class PillWindow:
             if not user32.PeekMessageW(ctypes.byref(msg), self._hwnd, 0, 0, PM_REMOVE):
                 break
             user32.DispatchMessageW(ctypes.byref(msg))
+        # What the procedure queued while those messages were dispatched, now that
+        # Windows is off the stack.
+        self.deliver()
 
     def _window_class(self, hinstance: int) -> Any:
         """A minimal WNDCLASS: the pill paints itself, so it needs no custom proc."""

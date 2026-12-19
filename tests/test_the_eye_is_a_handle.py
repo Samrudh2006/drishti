@@ -50,11 +50,15 @@ def _show(window: win.PillWindow, model: PillModel) -> dict[str, Any]:
 
 
 def _press(window: win.PillWindow, x: float, y: float) -> int:
-    return int(window._default_proc(4242, win.WM_LBUTTONDOWN, 0, (int(y) << 16) | (int(x) & 0xFFFF)))
+    answer = int(window._default_proc(4242, win.WM_LBUTTONDOWN, 0, (int(y) << 16) | (int(x) & 0xFFFF)))
+    window.deliver()  # the press is answered off the message pump, not inside it
+    return answer
 
 
 def _release(window: win.PillWindow) -> int:
-    return int(window._default_proc(4242, win.WM_LBUTTONUP, 0, 0))
+    answer = int(window._default_proc(4242, win.WM_LBUTTONUP, 0, 0))
+    window.deliver()
+    return answer
 
 
 def _pointers(user32: FakeUser32, *places: tuple[int, int]) -> list[tuple[int, int]]:
@@ -178,6 +182,7 @@ def test_dragging_the_eye_moves_the_window_and_remembers_the_spot(tmp_path: Path
     x, y = _eye_centre(geometry)
     _press(window, x, y)
     window._default_proc(4242, win.WM_MOUSEMOVE, 0, ((y + 120) << 16) | (x + 200))
+    window.deliver()
     _release(window)
 
     anchor = window.anchor()
@@ -265,6 +270,7 @@ def test_dragging_while_the_surface_is_open_moves_the_whole_surface(tmp_path: Pa
     x, y = _eye_centre(geometry)
     _press(window, x, y)
     window._default_proc(4242, win.WM_MOUSEMOVE, 0, ((y + 200) << 16) | (x - 200))
+    window.deliver()
     _release(window)
 
     moved = [call for call in window.calls if call == "moved"]

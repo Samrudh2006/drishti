@@ -114,6 +114,7 @@ def test_a_press_brings_the_panel_forward_before_it_reports() -> None:
     x = int((box[0] + box[2]) / 2)
     y = int((box[1] + box[3]) / 2)
     panel._default_proc(1234, WM_LBUTTONDOWN, 0, (y << 16) | (x & 0xFFFF))
+    panel.deliver()
 
     assert dll.foreground == [1234] and dll.focused == [1234], "the press did not activate the window"
     assert seen == [hit.YES], f"the press on Yes reported {seen}"
