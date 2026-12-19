@@ -27,15 +27,32 @@ def load() -> Any:
 
 
 def test_the_windows_pieces_are_never_reported_as_proved_on_this_box() -> None:
+    """A piece this machine cannot answer comes back assumed, and says why.
+
+    Two of these are only a Windows machine's to answer - the element tree it would
+    read through UI Automation, and the pill it would open - and on Linux they must
+    be assumed rather than quietly counted as ready. Screen capture is the one piece
+    of the three this box can sometimes answer: with a display, the X11 route is
+    proved, and the check says which route proved it. So the rule the test holds is
+    per piece: assumed means it named why it could not be answered, and proved means
+    it named the route that answered - a piece is never ready on no evidence.
+    """
     module = load()
     if sys.platform == "win32":  # pragma: no cover - this suite runs on Linux
         return
     checks, _verdict = module.run({"OPENROUTER_API_KEY": "k", "OPENAI_API_KEY": "k"})
-    windows_pieces = [
-        check for check in checks if check.name in {"screen capture", "element tree", "listening pill"}
-    ]
-    assert windows_pieces, checks
-    assert all(check.state == module.ASSUMED for check in windows_pieces), windows_pieces
+    by_name = {check.name: check for check in checks}
+    windows_only = [by_name[name] for name in ("element tree", "listening pill")]
+    assert windows_only, checks
+    assert all(check.state == module.ASSUMED for check in windows_only), windows_only
+    for check in windows_only:
+        assert check.detail, f"{check.name} is assumed and does not say why"
+
+    capture = by_name["screen capture"]
+    assert capture.state in (module.ASSUMED, module.PROVED), capture
+    assert capture.detail, "screen capture is reported with no evidence either way"
+    if capture.state == module.PROVED:
+        assert any(route in capture.detail for route in ("X11", "mss", "Wayland", "Windows")), capture.detail
 
 
 def test_missing_keys_are_missing_and_the_verdict_names_them() -> None:
