@@ -2275,8 +2275,9 @@ class Session:
             async with asyncio.timeout(min(self.cfg.max_seconds or 20, 20)):
                 if self.mode == "guide":
                     raise ValueError(self.INSTANT_ERRORS["guide_mode"])
+                apps = await self.app_index_built()
                 plan = planned or await asyncio.to_thread(
-                    closing.plan, command, apps=self.app_index(), windowing=self.windowing()
+                    closing.plan, command, apps=apps, windowing=self.windowing()
                 )
                 if plan.ok and plan.needs_confirmation:
                     self.pending_close = plan
@@ -2410,6 +2411,30 @@ class Session:
             self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None)
         return self._apps
 
+    async def app_index_built(self) -> Any:
+        """The same index, built off the event loop when it is not cached yet.
+
+        Building it is a filesystem walk (src/drishti/launcher.py): the install
+        roots, then the Start Menu and the App Paths key. On a machine with a large
+        Program Files that walk takes seconds, and on the loop thread it stops the
+        session answering for exactly that long. The client's keepalive does not
+        care why the loop is not turning: the socket closed with 1011, the run
+        ended, and the transcript had no traceback to say what had happened.
+
+        Off the loop the walk still costs its seconds, and the session answers
+        while it runs. `app_index` stays the plain read for callers that already
+        have the list; every path that can reach a cold cache from the loop asks
+        here first.
+        """
+        if self._apps is not None:
+            return self._apps
+        from drishti import opening
+
+        self._apps = await asyncio.to_thread(
+            opening.app_index, data_dir=getattr(self.cfg, "data_dir", None) or None
+        )
+        return self._apps
+
     def open_target(self, name: str) -> str:
         """The concrete thing to open for a spoken name (src/drishti/opening.py).
 
@@ -2490,6 +2515,12 @@ class Session:
                 # family, and the numbered family refuses in words.
                 store = getattr(self, "elements", None)
                 table = store.for_frame(frame.width, frame.height) if store is not None else None
+                # An open resolves its name against the installed apps, and that list is
+                # a walk. `instant.plan` asks for it synchronously, through
+                # `open_target`; building it here means that call reads a cache instead
+                # of walking the disk on the loop thread while the client waits.
+                if getattr(intent, "kind", "") == "open" and self.opens_resolve:
+                    await self.app_index_built()
                 lines = instant.plan(
                     intent,
                     frame.width,
