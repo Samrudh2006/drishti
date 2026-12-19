@@ -194,8 +194,13 @@ pub struct FrameGuard {
 
 impl FrameGuard {
     pub fn new(scope: &CaptureScope) -> Self {
+        FrameGuard::for_binding(scope.binding())
+    }
+    /// A guard for a binding alone, for a backend that binds a target without
+    /// building a whole scope.
+    pub fn for_binding(binding: Option<TargetBinding>) -> Self {
         FrameGuard {
-            binding: scope.binding(),
+            binding,
             tripped: None,
         }
     }

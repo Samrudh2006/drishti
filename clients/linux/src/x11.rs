@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use freefall_client_core::backend::{Capture, Frame, Input};
 use freefall_client_core::plan::PlannedEvent;
-use freefall_client_core::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use freefall_client_core::privacy::{CapturePlan, FrameGuard, ProcessProbe, TargetBinding, WindowInfo};
 use freefall_client_core::protocol::{DisplayInfo, Mode};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
@@ -322,6 +322,11 @@ pub struct X11Capture {
     /// Which redirected frames hold only their app's own pixels.
     paint: RefCell<PaintTracker>,
     private_ok: bool,
+    /// Private mode: the guard every frame has to pass, so a pid that is no
+    /// longer the bound process ends the capture instead of reading another
+    /// app's windows. Full-screen has no guard: there is no target to be wrong
+    /// about.
+    guard: RefCell<Option<FrameGuard>>,
 }
 
 impl X11Capture {
@@ -349,6 +354,7 @@ impl X11Capture {
             redirected: RefCell::new(HashMap::new()),
             paint: RefCell::new(PaintTracker::default()),
             private_ok,
+            guard: RefCell::new(target.map(|t| FrameGuard::for_binding(Some(t)))),
         })
     }
 
@@ -512,6 +518,20 @@ impl X11Capture {
 }
 
 impl X11Capture {
+    /// Private mode refuses on the same conditions Windows does: a frame whose
+    /// owner is not the bound target, or a pid that is no longer the same
+    /// process. The guard latches, so one refusal ends private capture for the
+    /// rest of the session rather than being retried per frame.
+    fn guard_allows(&self, owner: Option<TargetBinding>) -> Result<(), String> {
+        let mut guard = self.guard.borrow_mut();
+        let Some(guard) = guard.as_mut() else { return Ok(()) };
+        if guard.allow(owner, &self.probe) {
+            return Ok(());
+        }
+        let why = guard.tripped().unwrap_or("the target cannot be proven");
+        Err(format!("private mode refused: {why}"))
+    }
+
     /// The frame before scaling and JPEG, with the owner it reports.
     pub fn grab_canvas(&mut self, display: u32, plan: &CapturePlan) -> Result<(Canvas, Option<TargetBinding>), String> {
         let bounds = self.display_bounds(display).ok_or("unknown display")?;
@@ -519,7 +539,15 @@ impl X11Capture {
             (false, _) => Ok((self.full(plan)?, None)),
             // Private mode: built only from the target's windows. Any failure
             // means no frame, never a fallback to the full screen.
-            (true, Some(t)) => Ok((self.private(t, plan, bounds)?, Some(t))),
+            (true, Some(t)) => {
+                // Before the read: a target that has exited, or whose pid now
+                // belongs to another process, must not have windows read at
+                // all. And after it: it can exit while its frames are read.
+                self.guard_allows(Some(t))?;
+                let canvas = self.private(t, plan, bounds)?;
+                self.guard_allows(Some(t))?;
+                Ok((canvas, Some(t)))
+            }
             (true, None) => Err("Private mode without a bound target".into()),
         }
     }
