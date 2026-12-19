@@ -12,6 +12,7 @@ These run anywhere: the deadline is a thread join, not a Windows call.
 from __future__ import annotations
 
 import importlib.util
+import threading
 import time
 from pathlib import Path
 from types import ModuleType
@@ -28,12 +29,30 @@ def icon_check() -> ModuleType:
 
 
 def test_a_scan_that_never_returns_gives_up_at_the_deadline() -> None:
+    """The scan that hangs, and the thread it leaves behind.
+
+    The work waits on an event this test sets at the end rather than sleeping for thirty
+    seconds: the deadline is what the test measures, and a thirty-second sleep left a
+    `window-scan` thread running at pytest exit, which the suite's thread audit counted
+    against this test. The scan is still abandoned inside `scan_within` - that is the
+    behaviour under test - and the event only lets it finish afterwards.
+    """
     module = icon_check()
+    released = threading.Event()
+
+    def work() -> list[int]:
+        released.wait(30.0)
+        return []
+
     started = time.monotonic()
-    answer = module.scan_within(0.3, lambda: time.sleep(30) or [])
+    answer = module.scan_within(0.3, work)
     took = time.monotonic() - started
     assert answer is None, "a scan that never came back was reported as an answer"
     assert 0.25 <= took < 5.0, f"the deadline was 0.3s and the scan took {took:.2f}s"
+    released.set()
+    for thread in threading.enumerate():
+        if thread.name == "window-scan":
+            thread.join(2.0)
 
 
 def test_a_scan_that_returns_is_the_answer() -> None:
