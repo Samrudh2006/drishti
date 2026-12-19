@@ -166,7 +166,15 @@ def test_the_entry_point_reports_a_failed_session_instead_of_dying(
     assert "RuntimeError" not in out and "Traceback" not in out, out
 
 
-def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str, target_app: str = "") -> dict[str, Any]:
+class _Posts:
+    """An actor that can post window messages, which is what Background mode needs."""
+
+    posts_input = True
+
+
+def _sent_session_create(
+    monkeypatch: pytest.MonkeyPatch, mode: str, target_app: str = "", actor: Any = None
+) -> dict[str, Any]:
     import websockets
 
     sent: list[dict[str, Any]] = []
@@ -186,7 +194,10 @@ def _sent_session_create(monkeypatch: pytest.MonkeyPatch, mode: str, target_app:
 
     monkeypatch.setattr(websockets, "connect", connect)
     client = Client(
-        "ws://127.0.0.1:1/v1/session", mode=mode, dispatcher=Dispatcher(actor=object()), target_app=target_app
+        "ws://127.0.0.1:1/v1/session",
+        mode=mode,
+        dispatcher=Dispatcher(actor=_Posts() if actor is None else actor),
+        target_app=target_app,
     )
     asyncio.run(client.open())
     return dict(sent[0]["data"])
@@ -219,13 +230,34 @@ def test_a_declared_target_app_offers_background_and_says_which_app(monkeypatch:
     client = Client(
         "ws://127.0.0.1:1/v1/session",
         mode="background",
-        dispatcher=Dispatcher(actor=object()),
+        dispatcher=Dispatcher(actor=_Posts()),
         target_app="Notepad",
     )
     assert client.modes() == ["dry-run", "drive", "background"], client.modes()
     create = _sent_session_create(monkeypatch, "background", target_app="Notepad")
     assert create["mode"] == "background"
     assert create["target_app"] == "Notepad"
+
+
+def test_background_is_not_offered_by_a_client_that_cannot_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A declared app is not enough: the client has to have a way to act in it.
+
+    Offering Background to a client whose only input path is SendInput would promise
+    the person their pointer stays theirs and then take it. The mode is offered when
+    both halves exist, and the refusal is a sentence rather than a silent takeover.
+    """
+    client = Client(
+        "ws://127.0.0.1:1/v1/session",
+        mode="drive",
+        dispatcher=Dispatcher(actor=object()),
+        target_app="Notepad",
+    )
+    assert "background" not in client.modes(), client.modes()
+    # And the session is refused in words rather than opened with a mode it cannot do.
+    from drishti.client import trouble
+
+    with pytest.raises(trouble.Refused):
+        _sent_session_create(monkeypatch, "background", target_app="Notepad", actor=object())
 
 
 def test_without_a_declared_app_background_is_not_offered() -> None:

@@ -34,6 +34,7 @@ OFF_TARGET_ELEMENT = "off_target_element"
 BAD_COMMAND = "bad_command"
 DRAW_PAUSED = "draw_paused"
 NO_POINTER = "no_pointer"
+NO_BACKGROUND = "no_background_input"
 
 
 class Screen(Protocol):
@@ -77,9 +78,13 @@ def _actor_refusal(exc: Exception, line: Line) -> Outcome:
     code decides whether the planner gets another turn or the task stops. Everything
     else is a line the client could not carry out, which is what `bad_command` says.
     """
-    from ..actor import WaitTimedOut
+    from ..actor import BackgroundRefused, WaitTimedOut
 
-    if isinstance(exc, WaitTimedOut):
+    if isinstance(exc, (BackgroundRefused, WaitTimedOut)):
+        # Both carry the code the brain routes on: a wait that reached its ceiling and a
+        # line Background mode will not carry out are refusals with a reason, and the
+        # reason is what tells the planner to look again rather than the person to
+        # wonder why a line they asked for did nothing.
         return _refused(exc.code, exc.words)
     return _refused(BAD_COMMAND, f"{line.text!r} was not carried out: {exc}")
 
@@ -193,18 +198,34 @@ class Dispatcher:
         supports_elements: bool = False,
         driving: Any = None,
         beat_ms: int = drive.BEAT_MS,
+        target_app: str = "",
     ) -> None:
         self.actor = actor
         self.drawings = drawings
         self.say = say
         self.mode = mode
         self.supports_elements = supports_elements
+        # The one app this session acts in, when the client was started with one. It is
+        # what Background mode posts to, and what makes "act on this app without taking
+        # the screen" a sentence with a subject.
+        self.target_app = target_app
         # The border that says the agent is driving, and the beat before an input
         # line. Both are optional so a client with no screen still drives: it just
         # does it without the person being told.
         self.driving = driving
         self.beat_ms = int(beat_ms)
         self.stopped: Callable[[], bool] = lambda: False
+
+    @property
+    def posts_input(self) -> bool:
+        """Whether this client can act without taking the pointer and the focus.
+
+        The actor is the only thing that knows: a Windows actor posts window messages,
+        and a client with no such actor cannot. Asked before the mode is offered, so
+        the person is never shown a mode this machine would silently carry out with
+        the real pointer instead.
+        """
+        return bool(getattr(self.actor, "posts_input", False))
 
     async def run(self, cmd: dict[str, Any]) -> Outcome:
         """Carry out one command from `computer.commands`."""
@@ -241,6 +262,15 @@ class Dispatcher:
         if mode == "dry-run":
             # Never posts input, in any lane. The brain shows this as a plan.
             return Outcome(True, {"via": "dry-run", "planned": [line_text], "did": f"would run {line_text}"})
+        if mode == "background" and line.lane == "input" and not self.posts_input:
+            # The one refusal this lane exists for: a client that cannot post messages
+            # must not answer a Background line with the real pointer. It says what is
+            # missing instead, and the person can run the line in Drive mode knowingly.
+            return _refused(
+                NO_BACKGROUND,
+                f"this client cannot post input to an app, so {line.text!r} was not run: "
+                "Background mode would have taken the mouse, and it says so rather than doing it",
+            )
 
         if line.lane == "draw":
             return await self._draw(line)
@@ -334,6 +364,16 @@ class Dispatcher:
             return _refused(BAD_COMMAND, f"{line.text!r} arrived without the element it names")
         if self.actor is None:
             return _refused(NO_TARGET_APP, f"this client has no desktop to act on, so {line.text!r} was not run")
+        if str(cmd.get("mode") or self.mode) == "background" and not self.posts_input:
+            # The element lane presses by a point, so it has the same rule as the input
+            # lane: a client with no way to post must not answer a Background line with
+            # the real pointer. Checked here too because this lane does not pass through
+            # the input lane's refusal.
+            return _refused(
+                NO_BACKGROUND,
+                f"this client cannot post input to an app, so {line.text!r} was not run: "
+                "Background mode would have taken the mouse, and it says so rather than doing it",
+            )
         if not self.supports_elements:
             # Ours cannot press, type into or focus an element yet. Saying so is
             # the difference between a refusal and a task that quietly did nothing.
@@ -405,6 +445,8 @@ class Dispatcher:
         if self.stopped():
             return _refused("stopped", "Esc was pressed twice, so this line did not run")
         item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
+        if self.target_app:
+            item["target_app"] = self.target_app
         if "element" in cmd:
             item["element"] = cmd["element"]
         if "confirmed_target" in cmd or "expected_text_focus" in cmd:

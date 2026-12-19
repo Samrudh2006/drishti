@@ -502,6 +502,17 @@ class ClientSink(Executor):
         observed = reply.get("observed")
         if isinstance(observed, dict):
             result.observed = observed
+            if pill is not None:
+                # The row says how the line reached the app, in the client's own report:
+                # "no pointer moved" or "took the mouse: ...". It is the mode's promise
+                # checked per step, and it is read while the person is still watching.
+                from drishti.act.background import short_honest
+
+                said = short_honest(observed)
+                if said:
+                    pill.note(said)
+                    if callable(painter):
+                        painter()
             held = observed.get("text")
             if isinstance(held, str):
                 result.shown = held

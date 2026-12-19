@@ -206,7 +206,7 @@ def _say_how_it_opens(mode: str) -> None:
         print(sentence, flush=True)
 
 
-def build_dispatcher(mode: str) -> Any:
+def build_dispatcher(mode: str, target_app: str = "") -> Any:
     """The dispatcher this machine can carry lines out with.
 
     `desktop_actor` is the one function that answers "can this client drive?", the
@@ -218,7 +218,7 @@ def build_dispatcher(mode: str) -> Any:
 
     # The client carries element lines out itself: it presses the control at the centre
     # of the box the brain re-read, so the prompt's preferred lane is one it can run.
-    return Dispatcher(actor=desktop_actor(), mode=mode, supports_elements=True)
+    return Dispatcher(actor=desktop_actor(), mode=mode, supports_elements=True, target_app=target_app)
 
 
 def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
@@ -649,7 +649,7 @@ def self_test(args: argparse.Namespace) -> int:
         mode=args.mode,
         platform="windows",
         seconds=min(args.seconds if args.seconds is not None else 30.0, 20.0),
-        dispatcher=build_dispatcher(args.mode),
+        dispatcher=build_dispatcher(args.mode, args.target_app),
     )
     try:
         asyncio.run(client.open())
@@ -796,7 +796,7 @@ def check_instruction(args: argparse.Namespace) -> int:
     client = Client(
         args.url,
         mode=args.mode,
-        dispatcher=build_dispatcher(args.mode),
+        dispatcher=build_dispatcher(args.mode, args.target_app),
         platform="windows",
         seconds=args.seconds if args.seconds is not None else 30.0,
         utterance=args.check_instruction,
@@ -1053,11 +1053,11 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
     from drishti.client.desktop import desktop
 
     desktop().served_here()
-    dispatcher = build_dispatcher(args.mode)
+    dispatcher = build_dispatcher(args.mode, args.target_app)
     chosen = mode_for(args, can_drive=getattr(dispatcher, "actor", None) is not None)
     if chosen != args.mode:
         args.mode = chosen
-        dispatcher = build_dispatcher(chosen)
+        dispatcher = build_dispatcher(chosen, args.target_app)
         _say_how_it_opens(chosen)
 
     setup_page: Any = None

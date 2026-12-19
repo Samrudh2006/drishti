@@ -117,6 +117,23 @@ class PillFeed:
         self._running = -1
         return self.model
 
+    def note(self, text: str) -> PillModel:
+        """One line under the step that just ran, about how it ran.
+
+        Background mode's answer to "did that take my mouse" belongs on the row that
+        took it, or did not, rather than in a summary at the end: the person is
+        watching that row while the next step runs. The row keeps its mark and its
+        time; this is a third thing, and it is the one the mode's promise rests on.
+        """
+        words = " ".join(str(text or "").split())
+        if not words:
+            return self.model
+        for step in reversed(self.model.steps):
+            if step.state in ("running", "done"):
+                step.note = words
+                break
+        return self.model
+
     def finished(self, *, ok: bool = True) -> PillModel:
         """The task is over: no step is left marked as running."""
         for step in self.model.steps:

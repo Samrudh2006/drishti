@@ -1613,13 +1613,15 @@ class OurBrain:
                 True,
                 verified=True,
                 shown=shown,
-                detail=f"{detail}, and the field shows it",
+                detail=self._how(result, f"{detail}, and the field shows it"),
                 undo=evidence,
             )
         return Outcome(
             False,
             shown=shown,
-            detail="the field does not show the text that was typed into it, so I did not count it",
+            detail=self._how(
+                result, "the field does not show the text that was typed into it, so I did not count it"
+            ),
             undo=evidence,
         )
 
@@ -1680,6 +1682,23 @@ class OurBrain:
             return self._outcome_typed(result, decision, f"sent {command.verb} #{decision.element}")
         return self._outcome(result, f"sent {command.verb} #{decision.element}")
 
+    def _how(self, result: Any, detail: str) -> str:
+        """The detail with how the line reached the app, when the client said.
+
+        Background mode's whole claim is that the pointer and the focus did not move,
+        and a claim is only worth something if the step says whether it held. The
+        client reports it in the ack (`pointer`, `window`, `because`); this puts the
+        same sentence in the trace and the journal that the pill shows under the row.
+        A client that says nothing about the pointer gets no sentence rather than a
+        comfortable one.
+        """
+        observed = getattr(result, "observed", None)
+        seen = observed if isinstance(observed, dict) else {}
+        from drishti.act.background import honest
+
+        said = honest(seen)
+        return f"{detail} ({said})" if said else detail
+
     def _outcome(self, result: Any, detail: str) -> Outcome:
         """What the sink's answer is worth, which is less than it looks.
 
@@ -1692,6 +1711,7 @@ class OurBrain:
         """
         observed = getattr(result, "observed", None)
         seen: dict[str, Any] = observed if isinstance(observed, dict) else {}
+        detail = self._how(result, detail)
         if getattr(result, "planned", False):
             # A dry run answers every line with "would run ...": nothing was posted, so
             # there is nothing to verify and nothing sent.

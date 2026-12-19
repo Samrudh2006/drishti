@@ -319,9 +319,11 @@ class Client:
         offered = ["dry-run"]
         if getattr(self.dispatcher, "actor", None) is not None:
             offered.append("drive")
-            if self.target_app:
-                # Background is acting on one declared app without taking the
-                # screen; it is only honest to offer it when there is such an app.
+            if self.target_app and getattr(self.dispatcher, "posts_input", False):
+                # Background is acting on one declared app without taking the screen;
+                # it is only honest to offer it when there is such an app *and* a way to
+                # post to it. A client that could only carry the line out with the real
+                # pointer would be offering the promise and delivering the opposite.
                 offered.append("background")
         return offered
 

@@ -4,6 +4,28 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **Background mode really posts to the app, and says what it did.** The mode was
+  offered to anyone who named an app, and the shipped Python client carried every line
+  out with `SendInput`: the pill promised "your pointer stays yours" while the pointer
+  moved. The client now posts the window messages a real mouse and keyboard produce
+  (`act/background.py`, `act/win_post.py`) to the windows the target app owns, checked
+  by pid *and* process creation time, and the mouse messages are resolved from the point
+  the line planned - a point over another app is refused and names both programs rather
+  than clicking whatever is there. Three answers are possible and all three are
+  reported: `posted` (nothing moved), `input` (the app would not take the messages, or a
+  typed field never showed the text, so the line ran with the real pointer and the ack
+  says the pointer moved and why), and `refused` (a chord, a drag, a bare move: the
+  line needs the keyboard or the pointer by its nature, so it does not run and the
+  sentence names the app and the reason). A client with no posting path refuses the
+  mode instead of carrying it out with the pointer, and the mode is only offered when
+  both halves exist. The step's detail and the journal carry the same sentence, and the
+  pill puts a short form under the row ("no pointer moved" / "took the mouse: ...") so
+  the promise is checked per step, not asserted per run. Drive mode is untouched: a
+  line the person is watching still moves the pointer and takes the keyboard, and the
+  tests say so. Executed on Linux against a fake desktop; the Win32 calls are
+  type-checked and not yet run on a real Windows desktop.
+
+
 - **A pixel click on a control that has a name is refused, and the journal says how
   every line aimed.** "Acts by name" was a prompt preference plus a refusal for a bad
   element number: nothing counted element lines against coordinate lines, and nothing

@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .eye import draw as draw_eye
 from .eye import pose as eye_pose
 from .mark import MarkState
-from .model import PillModel, step_time
+from .model import PillModel, Step, step_time
 from .palette import CREAM, INK, KUMKUM, MARIGOLD, rgba
 from .theme import PillTheme
 
@@ -340,6 +340,19 @@ def first_title_cy(model: PillModel, theme: PillTheme) -> float:
     return top + theme.title_line_h / 2
 
 
+def note_under(step: Step) -> str:
+    """The one sentence a row carries under it, if any.
+
+    A failure's reason wins over the note about how the step ran: why the run stopped
+    is what the person needs first, and the two never have to share the space.
+    """
+    if step.state == "failed" and step.reason:
+        return step.reason
+    if step.state in ("running", "done") and step.note:
+        return step.note
+    return ""
+
+
 def reason_lines(text: str, theme: PillTheme) -> list[str]:
     """A failed row's reason, wrapped to the width its own words get.
 
@@ -565,12 +578,14 @@ def panel_geometry(model: PillModel, theme: PillTheme, now: float | None = None)
         for step in shown:
             row_height = theme.step_h
             reason_y = None
-            if step.state == "failed" and step.reason:
-                # A failed row carries its reason under the row, on as many lines as
-                # the sentence needs: it is what a person reads to know why the run
-                # stopped, so it wraps and the row grows rather than being cut.
+            under = note_under(step)
+            if under:
+                # A row can carry one sentence under it: a failure's reason, which is
+                # what a person reads to know why the run stopped, or the note about how
+                # the step ran (Background mode's "no pointer moved" / "took the
+                # mouse"). It wraps and the row grows rather than cutting it.
                 reason_y = row_y + theme.step_h + 1
-                row_height += theme.reason_line_h * len(reason_lines(step.reason, theme))
+                row_height += theme.reason_line_h * len(reason_lines(under, theme))
             rows.append({"y": row_y, "h": row_height, "reason_y": reason_y if reason_y is not None else -1.0})
             row_y += row_height
         more_y = None
@@ -819,9 +834,9 @@ def _draw_now(
                 fill=on_card(theme.step_time_live if running else theme.text_dim),
                 anchor="rm",
             )
-        if step.state == "failed" and step.reason and row["reason_y"] >= 0:
+        if note_under(step) and row["reason_y"] >= 0:
             note = font(theme.size("note"))
-            for index, reason_line in enumerate(reason_lines(step.reason, theme)):
+            for index, reason_line in enumerate(reason_lines(note_under(step), theme)):
                 draw.text(
                     (text_x, (row["reason_y"] + index * theme.reason_line_h) * scale),
                     reason_line,

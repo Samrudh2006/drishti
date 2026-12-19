@@ -28,6 +28,11 @@ CODE_FIXES: dict[str, str] = {
     "no_client": "Connect a client and say it again; nothing reached a screen.",
     "no_element_table": "Name the control in words, or run a client that sends the control list.",
     "off_target_app": "Name the app to act in with --target-app, or run it in Drive mode.",
+    # Background mode's two refusals. Both stop the run on purpose: one is the app
+    # needing the keyboard or the pointer for real, the other is a client that has no
+    # way to post at all, and neither is something the planner can route around.
+    "needs_focus": "Run that step in Drive mode: it needs the real keyboard or pointer.",
+    "no_background_input": "Use the Windows client for this, or run the step in Drive mode.",
     "no_target_app": "Run it on the Windows desktop with the app open, then say it again.",
     "off_target_element": "Name a control that is on the screen in front of it, then say it again.",
     "draw_paused": "Turn the drawing layer on, or say the step without drawing.",

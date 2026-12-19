@@ -28,10 +28,20 @@ from typing import Any, Callable
 
 from drishti import opening, readback
 from drishti.engine import focusfield
+from drishti.act import background
 from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
 
-__all__ = ["DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
+__all__ = ["BackgroundRefused", "DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
+
+# The verbs Background mode can carry out by posting window messages. A click, a
+# scroll, text and a single key are all messages a window handles; nothing else is.
+POSTED_VERBS = frozenset({"click", "double", "type", "press", "scroll"})
+
+# The verbs that are the pointer moving or the keyboard being held. Background mode
+# refuses these instead of doing them with real input: the mode's whole promise is
+# that neither happens, and a silent exception would make the promise false.
+POINTER_VERBS = frozenset({"move", "drag", "hold", "release"})
 
 # Every verb this actor carries out. The list is short because each one is a real
 # capability with a proof behind it, not because the product only needs five: a
@@ -273,6 +283,21 @@ class WindowsRefused(RuntimeError):
     """Windows refused an input call. A refusal is reported, never swallowed."""
 
 
+class BackgroundRefused(RuntimeError):
+    """A line Background mode will not carry out, with the code the brain routes on.
+
+    A refusal is a real answer: the app needs the keyboard or the pointer for this
+    step, or the point is not over the app at all, and the sentence names both the
+    app and the reason so the person can decide what to do instead. It exists so
+    that "cannot" never turns into "took the mouse anyway".
+    """
+
+    def __init__(self, code: str, words: str) -> None:
+        super().__init__(words)
+        self.code = code
+        self.words = words
+
+
 class WaitTimedOut(RuntimeError):
     """A wait reached its ceiling.
 
@@ -340,6 +365,10 @@ def resolve_executable(exe: str) -> str:
 class DesktopActor:
     """Carries out `open`, `type`, `press`, `move` and `click` on a real desktop."""
 
+    # What this actor can do beyond injecting input: the dispatcher asks this before it
+    # offers Background mode at all, so a client that cannot post never promises it.
+    posts_input = True
+
     def __init__(self, platform: str | None = None) -> None:
         if (platform or sys.platform) != "win32":
             raise RuntimeError("the desktop actor drives a real Windows desktop; this is not one")
@@ -383,10 +412,38 @@ class DesktopActor:
         verb, args = parsed.verb, parsed.args
         if verb not in SUPPORTED:
             raise Unsupported(f"the harness actor does not carry out {verb!r}")
+        if str(cmd.get("mode") or "") == "background" and verb in POSTED_VERBS:
+            # The whole promise of the mode is in this branch: the line becomes window
+            # messages to the app it names, and if that cannot work the answer says so
+            # rather than reaching for the real pointer.
+            return self._run_posted(verb, args, cmd)
+        if str(cmd.get("mode") or "") == "background" and verb in POINTER_VERBS:
+            # These verbs are the pointer moving, and background mode never moves it.
+            raise BackgroundRefused(
+                background.NEEDS_POINTER,
+                f"{verb} is a pointer gesture, and Background mode does not move the pointer. "
+                "Run it in Drive mode.",
+            )
         if verb == "open":
             target = str(args.get("target", ""))
-            self._open(target)
-            return {"via": "harness-actor", "did": f"open {target}", "window": self.title, "notes": self.notes}
+            # Background mode starts the app without taking the focus from whatever the
+            # person is doing. Windows may still bring a new window forward - that is
+            # the shell's decision, not this program's - so the answer says what this
+            # program did and does not claim the desktop stayed where it was.
+            self._keep_focus = str(cmd.get("mode") or "") == "background"
+            try:
+                self._open(target)
+            finally:
+                self._keep_focus = False
+            done: dict[str, Any] = {
+                "via": "harness-actor",
+                "did": f"open {target}",
+                "window": self.title,
+                "notes": self.notes,
+            }
+            if str(cmd.get("mode") or "") == "background":
+                done["pointer"] = "untouched"
+            return done
         if verb == "type":
             text = str(args.get("text", ""))
             preserve_focus = cmd.get("preserve_focus") is True
@@ -459,6 +516,134 @@ class DesktopActor:
             return self._clipboard(args)
         raise Unsupported(f"{verb!r} is not a verb this actor carries out")
 
+    # -- background mode ----------------------------------------------------
+
+    def _post_desk(self) -> Any:
+        """The Windows desk this actor posts through, built once, on this thread."""
+        desk = getattr(self, "desk", None)
+        if desk is None:
+            from .act.win_post import WinDesk
+
+            desk = WinDesk()
+            self.desk = desk
+        return desk
+
+    def _post_keys(self) -> Any:
+        """The key tables a posted keystroke needs, built once."""
+        keys = getattr(self, "keys", None)
+        if keys is None:
+            from .act.win_post import WinKeys
+
+            keys = WinKeys()
+            self.keys = keys
+        return keys
+
+    def _background_target(self, cmd: dict[str, Any]) -> background.Target:
+        """The app this line acts in, as a pid and a creation time.
+
+        The app is the one the client was started with, or the window this actor
+        opened when the client named none. A target whose window cannot be found is
+        a refusal that names the app: posting to a guess is how a line lands in
+        somebody else's window.
+        """
+        name = str(cmd.get("target_app") or "").strip()
+        handle = 0
+        if name:
+            handle = self._window_of(name) or self._window_of(f"{name}.exe")
+            if not handle:
+                raise BackgroundRefused(
+                    "no_target_app",
+                    f"{name} has no window open, so Background mode has nothing to act in. "
+                    "Open it, or name the app that is open.",
+                )
+            self.window = handle
+            self.title = self._title(handle)
+        else:
+            handle = int(getattr(self, "window", 0) or 0)
+            if not handle:
+                raise BackgroundRefused(
+                    "no_target_app",
+                    "Background mode acts on one app, and none was named and none is open.",
+                )
+        owner = self._post_desk().owner(handle)
+        if owner is None:
+            raise BackgroundRefused(
+                "no_target_app",
+                f"the window of {name or 'the app'} cannot be read, so its process is unknown and nothing was posted.",
+            )
+        return background.Target(pid=owner[0], started=owner[1], name=self._post_desk().name(handle) or name)
+
+    def _run_posted(self, verb: str, args: dict[str, Any], cmd: dict[str, Any]) -> dict[str, Any]:
+        """Carry out one line by posting window messages, and say exactly how it went.
+
+        Three outcomes, and each one is reported rather than absorbed:
+
+        * posted - the messages went to a window the target owns. The answer says the
+          pointer did not move and the focus did not change, because that is the claim
+          the mode makes and the person is entitled to it in writing.
+        * fell back - the app would not take the messages (Windows refused them, or a
+          typed field never showed the text). The line is then carried out with real
+          input, and the answer says the pointer moved and why.
+        * refused - the line needs the keyboard or the pointer by its nature. Nothing
+          is posted, nothing moves, and the sentence names the app and the reason.
+        """
+        target = self._background_target(cmd)
+        poster = background.Poster(self._post_desk(), target, self._post_keys())
+        report = self._post_one(poster, verb, args)
+        if report.how == background.POSTED and verb == "type":
+            report = self._posted_text_landed(report, str(args.get("text", "")))
+        if report.refused:
+            raise BackgroundRefused(report.code, report.words)
+        if report.fell_back:
+            done = self.run({**cmd, "mode": "drive"})
+            done["via"] = "hid-events"
+            done["window"] = report.window
+            done["pointer"] = "moved"
+            done["because"] = report.words
+            self.notes.append(f"fell back to real input: {report.words}")
+            return done
+        return {
+            "via": "pid-events",
+            "window": report.window,
+            "pointer": "untouched",
+            "did": f"{verb} posted to {report.window}",
+        }
+
+    def _post_one(self, poster: background.Poster, verb: str, args: dict[str, Any]) -> background.Report:
+        if verb in ("click", "double"):
+            return poster.click(
+                float(args["x"]),
+                float(args["y"]),
+                str(args.get("button", "left")),
+                2 if verb == "double" else int(args.get("count", 1)),
+            )
+        if verb == "type":
+            return poster.type(str(args.get("text", "")))
+        if verb == "press":
+            return poster.press([str(key) for key in args.get("keys", [])])
+        if verb == "scroll":
+            return poster.scroll(float(args["x"]), float(args["y"]), int(args.get("dx", 0)), int(args.get("dy", 0)))
+        raise Unsupported(f"the harness actor does not carry out {verb!r} in background mode")
+
+    def _posted_text_landed(self, report: background.Report, text: str) -> background.Report:
+        """Whether the field took the posted text, when the window can be read at all.
+
+        A window with no readable edit control says nothing either way, and the answer
+        stays "posted, unverified". A window that is readable and does not hold the
+        text is an app that ignored the messages, which is the case the fallback
+        exists for - and the counts go in the sentence rather than the field's
+        contents, which may be a password.
+        """
+        if not text:
+            return report
+        shown = self._read_back(text)
+        if shown is None or text in shown:
+            return report
+        return background.fell_back(
+            report.window,
+            f"{report.window} ignored posted text: the field holds {len(shown)} characters, not {len(text)}",
+        )
+
     # -- the OS calls -------------------------------------------------------
 
     def _make_dpi_aware(self) -> None:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
@@ -516,7 +701,8 @@ class DesktopActor:
         if existing:
             self.window = existing
             self.title = self._title(existing)
-            self._focus(existing)
+            if not getattr(self, "_keep_focus", False):
+                self._focus(existing)
             return
         try:
             subprocess.Popen(argv, close_fds=True)  # noqa: S603 - a fixed name or the plan's own text
@@ -543,7 +729,8 @@ class DesktopActor:
             time.sleep(0.25)
             if self._resolve_window():
                 self.notes.append(f"window appeared: {self.title!r}")
-                self._focus(self.window)
+                if not getattr(self, "_keep_focus", False):
+                    self._focus(self.window)
                 time.sleep(0.3)  # let the window paint before the next frame
                 return
         self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")

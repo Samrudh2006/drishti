@@ -83,6 +83,14 @@ about to act (`in 3 s`, in the live colour) or how long it has been running when
 does not, and a step nobody has reached shows nothing at all. A countdown on a step
 that has not run is a promise about the future.
 
+A row can also carry one sentence under it, in the same dim type: a failed step's
+reason, or - in Background mode - how the step reached the app, from the client's own
+report ("no pointer moved" or "took the mouse: the app ignored posted text"). The
+note is a fact about the row, not a second state: the row keeps its mark and its time,
+and the note is what stops a person believing their pointer never moved when it did.
+A failure's reason wins the line if both exist, because why the run stopped is the
+thing to read first.
+
 More steps than the panel shows are counted in steps (`+4 steps`), and the
 instructions waiting behind the task get their own line, which is about what comes
 next rather than another count of steps (`next: open the calendar · 2 more

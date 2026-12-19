@@ -31,7 +31,7 @@ Which modules still carry upstream text, and how much, is `docs/ATTRIBUTION.md`.
 | `brain/` | 2,229 | the agent loop: turns, prompts, decisions, gate wiring, recovery, flight, guide | `engine/loop.py`, `decide.py`, `gate.py`, `policy.py`, `recover.py`, `flight.py`, `select.py`, `adapter.py` - 1,700 lines. Runs a task end to end; the guide, draw and point paths are missing |
 | `live/` | 1,815 | continuous live mode: streamed audio plus acting, resolvers per provider | none |
 | `cli.py` | 1,653 | `serve`, `doctor`, `first-run`, `bench`, `elements`, config commands | `cli.py`, 863 lines. Partial |
-| `act/` | 1,480 | input injection backends (Windows SendInput, macOS Quartz), executor, mapping, interrupts | `client/win_input.py`, `actor.py`, `typing.py`. Partial: drive mode only, no background posting |
+| `act/` | 1,480 | input injection backends (Windows SendInput, macOS Quartz), executor, mapping, interrupts | `client/win_input.py`, `actor.py`, `typing.py`, `act/background.py`, `act/win_post.py`. Drive mode and background posting (window messages to one app, with the fallback said out loud) |
 | `audio/` | 1,434 | STT, VAD, microphone sources, utterance assembly, local speech | `voice/mic.py`, `stream.py`, `turns.py`. Partial |
 | `point/` | 895 | pointing and gestures on screen | none |
 | `decide/` | 871 | decision parsing, structured deciders per provider | `engine/decide.py`, 455 lines. Partial |

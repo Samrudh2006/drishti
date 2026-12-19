@@ -135,6 +135,11 @@ class Step:
     took: float | None = None
     due_at: float | None = None
     reason: str = ""
+    # One line under the row about how it ran, when how it ran is the fact a person
+    # needs: Background mode's answer to "did that take my mouse". It is not a failure
+    # reason and it is not a timing - it is the one claim the mode makes, per step, and
+    # the row says it in the same dim type the reasons use.
+    note: str = ""
     # The line ran and its mark says so, but nothing proves it did what it said:
     # the engine's own change check saw no change, or could not run. It is not a
     # failure, so it does not take the failed mark; the row says the word where a

@@ -349,18 +349,21 @@ def test_the_harness_reports_a_refusal_instead_of_success() -> None:
     class Capture(Recorder):
         pass
 
-    harness = Harness("ws://127.0.0.1:1/v1/session", mode="background", actor=Capture())
+    # Drive mode: this test is about a refusal reaching the brain as a refusal, and
+    # Background mode now refuses a client that cannot post window messages before any
+    # line is carried out, which would make the second half assert the wrong thing.
+    harness = Harness("ws://127.0.0.1:1/v1/session", mode="drive", actor=Capture())
 
     async def capture(kind: str, data: dict[str, Any]) -> None:
         sent.append({"type": kind, "data": data})
 
     harness.send = capture  # type: ignore[method-assign]
-    asyncio.run(harness._answer({"cmd_id": "c_1", "line": "drag 1 2", "mode": "background"}))
+    asyncio.run(harness._answer({"cmd_id": "c_1", "line": "drag 1 2", "mode": "drive"}))
     assert sent[0]["data"]["results"][0]["ok"] is False
     assert "Unsupported" in sent[0]["data"]["results"][0]["observed"]["error"]
 
     sent.clear()
-    asyncio.run(harness._answer({"cmd_id": "c_2", "line": 'type "hi"', "mode": "background"}))
+    asyncio.run(harness._answer({"cmd_id": "c_2", "line": 'type "hi"', "mode": "drive"}))
     assert sent[0]["data"]["results"][0]["ok"] is True
     assert sent[0]["data"]["results"][0]["observed"]["did"].startswith("typed 2 chars")
 

@@ -1,0 +1,438 @@
+"""Background mode: acting inside an app while the person keeps their pointer.
+
+The mode's promise is narrow and testable, and these tests hold each part of it:
+
+* a click, a scroll, text and a key become window messages to the app's own windows,
+  so nothing moves the pointer and nothing takes the keyboard focus;
+* a line that cannot be carried out that way - a chord, a drag, a bare move - is
+  refused in a sentence that names the app and the reason, and never quietly done
+  with real input;
+* an app that will not take the messages, or a field that ignores posted text, is a
+  fallback to real input, and the answer says the pointer moved and why;
+* a client that cannot post refuses the mode rather than carrying it out with the
+  pointer, which is the silent takeover the mode exists to prevent.
+
+The tests are written so that removing the mode fails them rather than passing them
+vacuously: every one of them asserts on which path ran, not only on what was said.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from drishti.act import background
+from drishti.act.background import Msg, Poster, Target
+from drishti.actor import BackgroundRefused, DesktopActor
+from drishti.client.dispatch import Dispatcher
+
+NOTEPAD = Target(pid=4242, started=99, name="notepad.exe (pid 4242)")
+WINDOW = 7
+
+
+class FakeDesk:
+    """A desktop that records every message posted and never moves anything.
+
+    It has no method that could move the pointer, which is the point: if a code path
+    under test wanted to move it, it would have to invent one, and `moved` records any
+    attempt so a test can say so.
+    """
+
+    def __init__(self, *, refuse: str = "", keys_window: int = 11, under: dict[tuple[int, int], int] | None = None):
+        self.posted: list[tuple[int, Msg]] = []
+        self.refuse = refuse
+        self.keys_window = keys_window
+        self.under = under if under is not None else {(10, 20): WINDOW}
+        self.moved: list[tuple[float, float]] = []
+
+    def window_at(self, x: float, y: float) -> int:
+        return self.under.get((int(x), int(y)), 0)
+
+    def owner(self, handle: int) -> tuple[int, int] | None:
+        if handle == WINDOW:
+            return (NOTEPAD.pid, NOTEPAD.started)
+        if handle == 9:
+            return (12, 34)
+        return None
+
+    def name(self, handle: int) -> str:
+        if handle == WINDOW:
+            return NOTEPAD.name
+        if handle == 9:
+            return "explorer.exe (pid 12)"
+        return ""
+
+    def to_client(self, handle: int, x: float, y: float) -> tuple[int, int]:
+        return (int(x) - 100, int(y) - 100)
+
+    def keys_to(self, target: Target) -> int:
+        return self.keys_window if target == NOTEPAD else 0
+
+    def post(self, handle: int, msg: Msg) -> str:
+        if self.refuse:
+            return self.refuse
+        self.posted.append((handle, msg))
+        return ""
+
+
+class FakeKeys:
+    def vk(self, key: str) -> int | None:
+        return {"return": 0x0D, "a": 0x41, "ctrl": 0x11}.get(key)
+
+    def scan(self, vk: int) -> int:
+        return 0x1C
+
+    def extended(self, vk: int) -> bool:
+        return vk == 0x25
+
+
+def poster(desk: FakeDesk | None = None) -> tuple[Poster, FakeDesk]:
+    desk = desk or FakeDesk()
+    return Poster(desk, NOTEPAD, FakeKeys()), desk
+
+
+# -- the messages ------------------------------------------------------------
+
+
+def test_a_click_is_a_button_down_and_up_at_the_planned_point() -> None:
+    line, desk = poster()
+    report = line.click(10, 20)
+    assert report.how == background.POSTED, report
+    assert [m.msg for _h, m in desk.posted] == [background.WM_LBUTTONDOWN, background.WM_LBUTTONUP]
+    assert all(handle == WINDOW for handle, _m in desk.posted), "a message went to another window"
+    # The point travels in screen space; the window is found from it and converts.
+    assert desk.posted[0][1].x == 10 and desk.posted[0][1].y == 20
+
+
+def test_text_is_one_character_message_per_utf16_unit() -> None:
+    line, desk = poster()
+    line.type("a\U0001f600b")  # a, an emoji outside the basic plane, b
+    units = [m.wparam for _h, m in desk.posted]
+    assert units[:2] == [ord("a"), 0xD83D], units
+    assert len(units) == 4, "a surrogate pair is two units, and each is one message"
+
+
+def test_a_key_message_carries_the_scan_code_and_the_up_bit() -> None:
+    line, desk = poster()
+    line.press(["return"])
+    down, up = [m for _h, m in desk.posted]
+    assert down.msg == background.WM_KEYDOWN and up.msg == background.WM_KEYUP
+    assert down.wparam == 0x0D
+    assert (down.lparam >> 16) & 0xFF == 0x1C, "the scan code is missing, so controls ignore the key"
+    assert not (down.lparam >> 31) & 1, "the down message says the key was already up"
+    assert (up.lparam >> 31) & 1 and (up.lparam >> 30) & 1, "the up message does not read as an up"
+
+
+def test_the_point_is_packed_with_y_in_the_high_word() -> None:
+    assert background.point_lparam(300, 400) == (400 << 16) | 300
+    # A monitor left of the primary has negative x, and must still read as its own point.
+    packed = background.point_lparam(-20, 30)
+    assert packed & 0xFFFF == 0xFFEC and (packed >> 16) & 0xFFFF == 30
+
+
+def test_a_scroll_is_wheel_lines_not_pixels() -> None:
+    line, desk = poster()
+    line.scroll(10, 20, 0, 80)
+    assert [m.msg for _h, m in desk.posted] == [background.WM_MOUSEWHEEL]
+    assert desk.posted[0][1].delta == -2, "eighty pixels is two lines down, and down is negative"
+
+
+# -- what the mode refuses, and why -----------------------------------------
+
+
+def test_a_chord_is_refused_and_names_the_keys_and_the_mode() -> None:
+    line, desk = poster()
+    report = line.press(["ctrl", "a"])
+    assert report.refused, report
+    assert report.code == background.NEEDS_KEYBOARD
+    assert "ctrl+a" in report.words and "Drive mode" in report.words, report.words
+    assert desk.posted == [], "a chord was posted, and the modifier would not have existed"
+
+
+def test_a_bare_move_is_refused_rather_than_silently_ignored() -> None:
+    line, desk = poster()
+    report = line.move(10, 20)
+    assert report.refused and "does not move the pointer" in report.words
+    assert desk.posted == []
+
+
+def test_a_drag_is_refused_because_it_is_the_pointer_moving() -> None:
+    line, desk = poster()
+    report = line.drag([(10, 20), (60, 80)])
+    assert report.refused and report.code == background.NEEDS_POINTER
+    assert "Drive mode" in report.words
+    assert desk.posted == []
+
+
+def test_a_point_over_another_app_is_refused_and_names_both_apps() -> None:
+    line, _desk = poster(FakeDesk(under={(10, 20): 9}))
+    report = line.click(10, 20)
+    assert report.refused and report.code == background.OFF_TARGET_WINDOW
+    assert "explorer.exe (pid 12)" in report.words and "notepad.exe (pid 4242)" in report.words, report.words
+
+
+def test_an_app_with_no_window_refuses_typing_and_names_it() -> None:
+    line, desk = poster(FakeDesk(keys_window=0))
+    report = line.type("hello")
+    assert report.refused and report.code == background.NO_TARGET_WINDOW
+    assert "notepad.exe (pid 4242)" in report.words, report.words
+    assert desk.posted == []
+
+
+def test_windows_refusing_the_message_is_a_fallback_that_says_so() -> None:
+    line, desk = poster(FakeDesk(refuse="Windows refused the message (error 5: elevated)"))
+    report = line.click(10, 20)
+    assert report.fell_back, report
+    assert "notepad.exe (pid 4242)" in report.words and "error 5" in report.words
+    assert desk.moved == [], "the fallback itself must not move the pointer; the caller does that"
+
+
+# -- the actor: posted, fell back, refused ----------------------------------
+
+
+class FakeDesktop(DesktopActor):
+    """The background path over a fake desk, with the drive path recorded separately."""
+
+    def __init__(self, desk: FakeDesk | None = None, *, read_back: str | list[str | None] | None = "typed") -> None:
+        self.desk = desk or FakeDesk()
+        self.keys = FakeKeys()
+        self.window = WINDOW
+        self.title = "Untitled - Notepad"
+        self.notes = []
+        self.drive_calls: list[str] = []
+        # The field's answers, in order: the posted attempt reads first, and the real
+        # typing after a fallback reads next.
+        self.answers: list[str | None] = list(read_back) if isinstance(read_back, list) else [read_back]
+
+    def _window_of(self, exe: str) -> int:  # a Windows call, faked
+        return WINDOW
+
+    def _title(self, handle: int) -> str:
+        return self.title
+
+    def _read_back(self, text: str) -> str | None:
+        if len(self.answers) > 1:
+            return self.answers.pop(0)
+        return self.answers[0]
+
+    # The drive path, recorded rather than run.
+    def _point(self, x: int, y: int) -> None:
+        self.drive_calls.append(f"point {x} {y}")
+
+    def _click(self, button: str = "left", count: int = 1) -> None:
+        self.drive_calls.append(f"click {button} {count}")
+
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:
+        self.drive_calls.append("type")
+        return len(text)
+
+    def _press(self, key: str) -> None:
+        self.drive_calls.append(f"press {key}")
+
+    def _scroll(self, dx: int = 0, dy: int = 0) -> None:
+        self.drive_calls.append(f"scroll {dx} {dy}")
+
+    def _focus(self, hwnd: int) -> None:
+        self.drive_calls.append("focus")
+
+
+def test_a_background_click_is_posted_and_the_pointer_never_moves() -> None:
+    actor = FakeDesktop()
+    done = actor.run({"line": "click 10 20", "mode": "background"})
+    assert done["via"] == "pid-events", done
+    assert done["pointer"] == "untouched"
+    assert done["window"] == NOTEPAD.name
+    assert actor.drive_calls == [], f"the drive path ran in background mode: {actor.drive_calls}"
+    assert [m.msg for _h, m in actor.desk.posted] == [background.WM_LBUTTONDOWN, background.WM_LBUTTONUP]
+
+
+def test_a_background_typing_line_says_the_pointer_never_moved() -> None:
+    actor = FakeDesktop(read_back="hello")
+    done = actor.run({"line": 'type "hello"', "mode": "background"})
+    assert done["pointer"] == "untouched" and done["via"] == "pid-events"
+    assert actor.drive_calls == [], actor.drive_calls
+
+
+def test_a_field_that_ignores_posted_text_falls_back_and_says_the_pointer_moved() -> None:
+    """The app took the messages and did nothing with them, which is the real case.
+
+    A posted character that the field never shows is the app refusing to be driven
+    this way. The line then runs with real input - and the answer says the pointer
+    moved, and why, because that is the whole difference the person was promised.
+    """
+    actor = FakeDesktop(read_back=["", "hello"])
+    done = actor.run({"line": 'type "hello"', "mode": "background"})
+    assert done["pointer"] == "moved", done
+    assert done["via"] == "hid-events"
+    assert "ignored posted text" in done["because"], done
+    assert actor.drive_calls == ["type"], "the fallback did not type for real"
+
+
+def test_a_background_chord_is_a_refusal_and_not_a_drive() -> None:
+    actor = FakeDesktop()
+    try:
+        actor.run({"line": "press ctrl+a", "mode": "background"})
+    except BackgroundRefused as refused:
+        assert refused.code == background.NEEDS_KEYBOARD
+        assert "Drive mode" in refused.words
+    else:  # pragma: no cover - the assertion below is the failure
+        raise AssertionError("a chord was carried out in background mode")
+    assert actor.drive_calls == [], f"the chord fell back to the keyboard: {actor.drive_calls}"
+
+
+def test_drive_mode_still_uses_the_real_pointer() -> None:
+    """The mode that takes the mouse must keep taking it: this adds a mode, not a rule."""
+    actor = FakeDesktop()
+    done = actor.run({"line": "click 10 20", "mode": "drive"})
+    assert done["via"] == "harness-actor"
+    assert "pointer" not in done, "a drive line is not a background line and must not claim it is"
+    assert actor.drive_calls == ["point 10 20", "click left 1"], actor.drive_calls
+    assert actor.desk.posted == [], "a drive line posted a window message"
+
+
+def test_the_honest_sentence_is_built_from_the_clients_own_report() -> None:
+    posted = background.honest({"pointer": "untouched", "window": NOTEPAD.name})
+    assert "no pointer moved" in posted and NOTEPAD.name in posted
+    moved = background.honest({"pointer": "moved", "because": "the app ignored posted text"})
+    assert "took the mouse" in moved and "ignored posted text" in moved
+    assert background.honest({}) == "", "a client that said nothing got a sentence anyway"
+    assert background.short_honest({"pointer": "untouched"}) == "no pointer moved"
+
+
+# -- the dispatcher: the mode is a path, not a label ------------------------
+
+
+class PostingActor:
+    """An actor that can post, and records which path each line took."""
+
+    posts_input = True
+
+    def __init__(self) -> None:
+        self.posted: list[dict[str, Any]] = []
+        self.driven: list[dict[str, Any]] = []
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        if cmd.get("mode") == "background":
+            self.posted.append(cmd)
+            return {"via": "pid-events", "window": NOTEPAD.name, "pointer": "untouched"}
+        self.driven.append(cmd)
+        return {"via": "hid-events"}
+
+
+class RecordingActor:
+    """An actor that can only inject input, like a client with no posting path."""
+
+    def __init__(self) -> None:
+        self.ran: list[dict[str, Any]] = []
+
+    def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        self.ran.append(cmd)
+        return {"via": "harness-actor"}
+
+
+def dispatch(dispatcher: Dispatcher, line: str, **cmd: Any) -> Any:
+    return asyncio.run(dispatcher.run({"cmd_id": "1", "line": line, **cmd}))
+
+
+def test_a_background_line_reaches_the_posting_path_with_the_app_it_acts_in() -> None:
+    actor = PostingActor()
+    dispatcher = Dispatcher(actor=actor, mode="background", target_app="notepad")
+    outcome = dispatch(dispatcher, "click 10 20")
+    assert outcome.ok and outcome.via == "pid-events"
+    assert actor.driven == [], "a background line was carried out with the real pointer"
+    assert actor.posted[0]["target_app"] == "notepad", "the app the line acts in was not passed down"
+
+
+def test_a_client_that_cannot_post_refuses_a_background_line_instead_of_driving() -> None:
+    actor = RecordingActor()
+    dispatcher = Dispatcher(actor=actor, mode="background", target_app="notepad")
+    outcome = dispatch(dispatcher, "click 10 20")
+    assert not outcome.ok
+    assert outcome.error.startswith("no_background_input"), outcome.error
+    assert "says so rather than doing it" in outcome.error
+    assert actor.ran == [], "a client that cannot post took the pointer anyway"
+
+
+def test_an_element_line_in_background_mode_is_refused_by_a_client_that_cannot_post() -> None:
+    """The element lane presses by a point, so it obeys the same rule as the input lane."""
+    actor = RecordingActor()
+    dispatcher = Dispatcher(actor=actor, mode="background", supports_elements=True)
+    outcome = dispatch(dispatcher, "press #2", element={"table": "t1", "n": 2, "x": 10, "y": 20, "w": 30, "h": 40})
+    assert not outcome.ok
+    assert outcome.error.startswith("no_background_input"), outcome.error
+    assert actor.ran == [], "an element line took the pointer in background mode"
+
+
+def test_a_background_refusal_keeps_its_code_on_the_wire() -> None:
+    class Refusing(PostingActor):
+        def run(self, cmd: dict[str, Any]) -> dict[str, Any]:
+            raise BackgroundRefused(background.NEEDS_KEYBOARD, "ctrl+s needs Drive mode")
+
+    outcome = dispatch(Dispatcher(actor=Refusing(), mode="background"), "press ctrl+s")
+    assert not outcome.ok
+    assert outcome.error == "needs_focus: ctrl+s needs Drive mode", outcome.error
+
+
+# -- the engine and the pill say it too ------------------------------------
+
+
+def test_the_trace_says_the_pointer_never_moved() -> None:
+    from drishti.act.executor import ExecResult
+    from drishti.engine.commands import parse_line
+    from tests.test_acknowledgement_is_not_an_action import brain
+    from tests.test_engine_vendored_parity import Sink
+
+    cmd = parse_line("click 10 20")
+    assert not isinstance(cmd, str), cmd
+    result = ExecResult(
+        command=cmd, observed={"via": "pid-events", "window": NOTEPAD.name, "pointer": "untouched"}
+    )
+    outcome = brain(["click 10 20"], Sink())._outcome(result, "sent click")
+    assert "no pointer moved" in outcome.detail and NOTEPAD.name in outcome.detail, outcome.detail
+
+
+def test_the_trace_says_when_the_mouse_was_taken() -> None:
+    from drishti.act.executor import ExecResult
+    from drishti.engine.commands import parse_line
+    from tests.test_acknowledgement_is_not_an_action import brain
+    from tests.test_engine_vendored_parity import Sink
+
+    cmd = parse_line('type "hello"')
+    assert not isinstance(cmd, str), cmd
+    result = ExecResult(
+        command=cmd,
+        observed={
+            "via": "hid-events",
+            "window": NOTEPAD.name,
+            "pointer": "moved",
+            "because": "the app ignored posted text",
+        },
+    )
+    outcome = brain(['type "hello"'], Sink())._outcome(result, "sent type")
+    assert "took the mouse" in outcome.detail and "ignored posted text" in outcome.detail, outcome.detail
+
+
+def test_the_pill_puts_the_pointer_note_under_the_step() -> None:
+    from drishti.pill.draw import note_under, panel_height
+    from drishti.pill.feed import PillFeed
+    from drishti.pill.model import Step
+    from drishti.pill.theme import PillTheme
+
+    feed = PillFeed()
+    feed.command("click 10 20")
+    feed.result(True)
+    feed.note("no pointer moved")
+    step = feed.model.steps[-1]
+    assert step.note == "no pointer moved"
+    assert note_under(step) == "no pointer moved"
+
+    # The row grows by the note's own line, so the words are drawn rather than clipped.
+    theme = PillTheme()
+    quiet = PillFeed()
+    quiet.command("click 10 20")
+    quiet.result(True)
+    assert panel_height(feed.model, theme) > panel_height(quiet.model, theme), "the note has no room"
+
+    # A failure's reason still wins the line: why the run stopped is what is needed first.
+    failed = Step("click 10 20", state="failed", reason="the window went away")
+    assert note_under(failed) == "the window went away"
