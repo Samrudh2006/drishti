@@ -357,7 +357,20 @@ async def post_json(
             await _wait(wait_seconds(None, attempt))
             continue
         if resp.status_code < 400:
-            return cast("dict[str, Any]", resp.json())
+            try:
+                return cast("dict[str, Any]", resp.json())
+            except ValueError as exc:
+                # A 200 is not a promise that the body is JSON: a proxy's error page, a
+                # captive portal and a server answering a different API all arrive as a
+                # success. Handing the decoder's exception to a person names neither the
+                # host nor what happened, so it becomes the same sentence every other
+                # failure here gets.
+                detail = (
+                    f"{host} answered HTTP {resp.status_code} with something that is not JSON: "
+                    f"{_safe_error_text(resp.content)}"
+                )
+                failure = status_failure(resp.status_code, detail, host=host, provider=provider, model=model)
+                raise ProviderError(detail, failure=failure) from exc
         detail = f"HTTP {resp.status_code} from {host}: {_safe_error_text(resp.content)}"
         failure = status_failure(resp.status_code, detail, host=host, provider=provider, model=model)
         if not failure.retryable:

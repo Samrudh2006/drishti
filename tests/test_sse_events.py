@@ -66,3 +66,19 @@ def test_an_event_that_never_ends_is_refused_instead_of_buffered(monkeypatch: py
         events()
     assert "stream broke" in str(caught.value)
     assert "1 MB" in str(caught.value)
+
+
+def test_a_successful_answer_that_is_not_json_names_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 200 with an HTML body is a proxy or a captive portal, not a library error.
+
+    Before: `post_json` handed the decoder's own exception to whoever was waiting,
+    which names no host, no provider and nothing a person can act on.
+    """
+    wire = Wire(httpx.Response(200, content=b"<html><body>sign in to the network</body></html>"))
+    use(monkeypatch, wire)
+    with pytest.raises(_http.ProviderError) as caught:
+        asyncio.run(_http.post_json("https://api.example.com/v1/x", headers={}, payload={}))
+    message = str(caught.value)
+    assert "api.example.com" in message
+    assert "not JSON" in message
+    assert caught.value.failure is not None
