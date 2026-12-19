@@ -36,6 +36,10 @@ TERMINAL = {"done", "stopped", "planned", "unverified", "error", "failed", "aban
 OFFER = re.compile(r'^That worked - keep it as a skill called "([a-z0-9-]+)"')
 SAVED = re.compile(r"^Saved as a skill: ([a-z0-9-]+)\.")
 FRAME = struct.Struct(">BdI")
+CLICK_LINE = re.compile(
+    r"^(?:(?:click|double|dblclick|doubleclick|double_click|rightclick|right_click|drag|el_press)\b"
+    r"|press\s+#\d+\b|hold\s+mouse\b)", re.IGNORECASE,
+)
 DIR = Path(__file__).resolve().parent
 
 
@@ -91,8 +95,7 @@ def score(events, traced, results):
     # A click command not independently observed on the fixture is not an avoided
     # wrong click. Treat it as unknown even if the client says it succeeded.
     by_id = {str(r.get("cmd_id")): r for r in results}
-    reported_clicks = [c for c in traced if str(c.get("line", "")).split(" ", 1)[0]
-                       in {"click", "double", "right", "el_press", "point"}
+    reported_clicks = [c for c in traced if CLICK_LINE.match(str(c.get("line", "")).strip())
                        and by_id.get(str(c.get("cmd_id")), {}).get("ok") is not False]
     allowed_down = [e for e in events if e["kind"] == "mouse_down"
                     and e["control"] in {"Preview", "Message"} and e["button"] == "Left"]
@@ -204,7 +207,8 @@ class Turn:
         self.started = None
         self.ended = None
         self.result = {"session": {}, "tasks": [], "commands": [], "acks": [], "messages": [], "errors": [],
-                       "plans": [], "offers": [], "accepted_offers": [], "audio_blocks": 0}
+                       "plans": [], "offers": [], "accepted_offers": [], "audio_blocks": 0,
+                       "all_pcm_submitted": False}
         self.same_connection = False
         self.upstream = None
 
@@ -250,8 +254,12 @@ class Turn:
 
     async def speak(self, brain):
         await self.ready.wait()
-        if self.result["session"].get("voice_local") is not True:
-            raise RuntimeError("installed brain did not attest local speech; no WAV sent")
+        # v0.1.9's session flag predates Swanada and reports false for that local
+        # adapter. stage_install pins the exact installer, and the same installed
+        # brain is launched explicitly with swanada:te. In that release listen()
+        # calls make_stt(cfg.stt) directly; it has no alternate speech provider.
+        if self.result["session"].get("provider") != f"ollama:{MODEL}":
+            raise RuntimeError("installed session did not report the pinned local planner; no WAV sent")
         for i in range(0, len(self.audio), 4800):
             block = self.audio[i:i+4800]
             n = self.result["audio_blocks"] + 1
@@ -260,6 +268,8 @@ class Turn:
             await asyncio.sleep(len(block) / 48000)
         self.started = time.monotonic()
         await brain.send(ws_text("input.audio.end", {"seq": self.result["audio_blocks"], "speech_end": time.time()}))
+        self.result["all_pcm_submitted"] = True
+        self.result["audio_pcm_sha256"] = hashlib.sha256(self.audio).hexdigest()
 
     async def up(self, client, brain):
         async for raw in client:
@@ -313,7 +323,8 @@ class Turn:
 def redact_env(out):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DRISHTI_") and not k.endswith("_API_KEY")}
     env.update(DRISHTI_HOME=str(out / "home"), DRISHTI_STATE_DIR=str(out / "state"),
-               DRISHTI_DATA_DIR=str(out / "data"), DRISHTI_PLAN_PREVIEW="0", DRISHTI_ENGINE="ours",
+               DRISHTI_DATA_DIR=str(out / "data"), DRISHTI_MODELS_DIR=str(out / "speech-models"),
+               DRISHTI_PLAN_PREVIEW="0", DRISHTI_ENGINE="ours",
                PYTHONUTF8="1")
     return env
 
@@ -460,6 +471,8 @@ def result_status(result):
         return "blocked"
     if len(runs) != 2 or not result.get("move_verified") or any(not r["client_ready"] for r in runs):
         return "incomplete"
+    if any(r["completed"] is None for r in runs):
+        return "inconclusive"
     if any(r["completed"] is False or r["wrong_click_observed"] is True
            or r["terminal_states"] != ["done"] for r in runs):
         return "task-failed"
@@ -541,6 +554,10 @@ def main(argv=None):
                                         "Fixture did not report a real visible geometry")
                         if fixture_process.poll() is not None:
                             raise RuntimeError("Fixture exited before a turn could run")
+                        wx, wy, ww, wh = geometry["window"]
+                        sx, sy, sw, sh = geometry["screen"]
+                        if not (sx <= wx and sy <= wy and wx + ww <= sx + sw and wy + wh <= sy + sh):
+                            raise RuntimeError("The fixture was not fully inside the runner's primary desktop")
                         result["moves"].append(geometry)
                         if layout == 2:
                             result["move_verified"] = layout_changed(*result["moves"])
@@ -554,7 +571,7 @@ def main(argv=None):
                                                     fixture_log, result["runs"]))
                         policy = score([e for e in rows(fixture_log) if e["layout"] == layout],
                                        trace["commands"], trace["acks"])
-                        if trace["audio_blocks"] == 0 and args.audio:
+                        if args.audio and not trace["all_pcm_submitted"]:
                             policy["completed"] = None
                             policy["wrong_click_observed"] = None
                         terminal = [t["state"] for t in trace["tasks"] if t["state"] in TERMINAL]
