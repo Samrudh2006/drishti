@@ -141,6 +141,7 @@ def test_the_specs_a_caller_can_write_today() -> None:
         "gemini-computer-use",
         "gemini-live",
         "google",
+        "groq",
         "llama-cpp",
         "llama.cpp",
         "llamacpp",
@@ -162,12 +163,33 @@ def test_every_alias_names_a_module_that_is_there() -> None:
         assert mod(name).__name__ == f"{ROOT}.{name}", alias
 
 
+def test_a_groq_spec_builds_a_provider_rather_than_raising() -> None:
+    """The config layer knows the groq vendor and the factory must too.
+
+    `config.DEFAULT_KEY_ENVS` has `"groq": ["GROQ_API_KEY"]` and
+    `config.DEFAULT_BASE_URLS` has its URL, but the factory had no groq entry, so
+    asking for a groq model raised "unknown provider vendor 'groq'" at task start.
+    The session turned that into an error event, the client read it as "Invalid
+    event or busy session", and no model call was ever made - a configuration gap
+    wearing the costume of a product failure.
+    """
+    provider = pkg().get_provider("groq:qwen/qwen3.8-27b")
+    assert type(provider).__name__ == "OpenAICompatibleProvider"
+    # It resolves, and it resolves to the compatible adapter with Groq's own URL
+    # rather than to another vendor's.
+    assert "groq" in pkg().VENDORS
+    from drishti import config
+
+    assert config.DEFAULT_BASE_URLS["groq"] == "https://api.groq.com/openai/v1"
+    assert config.DEFAULT_KEY_ENVS["groq"] == ["GROQ_API_KEY"]
+
+
 def test_an_unknown_vendor_is_refused_with_the_known_list() -> None:
     with pytest.raises(ValueError) as caught:
         pkg().get_provider("nope:model")
     assert str(caught.value) == (
         "unknown provider vendor 'nope'; known: anthropic, chatgpt, claude, codex, deepseek, demo, fake, gemini, "
-        "gemini-computer-use, gemini-live, google, llama-cpp, llama.cpp, llamacpp, lmstudio, ollama, openai, "
+        "gemini-computer-use, gemini-live, google, groq, llama-cpp, llama.cpp, llamacpp, lmstudio, ollama, openai, "
         "openai-compatible, "
         "openai-realtime, openai-responses, openrouter, realtime, vercel, vllm"
     )

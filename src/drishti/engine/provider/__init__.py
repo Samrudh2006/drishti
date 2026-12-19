@@ -37,6 +37,13 @@ VENDORS: dict[str, str] = {
     "gemini-live": "gemini_live",
     "gemini-computer-use": "gemini_computer_use",
     "openrouter": "openrouter",
+    # Groq speaks the OpenAI chat-completions shape, so it rides the compatible
+    # adapter with its own base URL and key (config: DEFAULT_BASE_URLS,
+    # DEFAULT_KEY_ENVS). Without this entry the vendor was known to the config layer
+    # and unknown to the factory, so a `groq:` spec raised "unknown provider vendor"
+    # at task start and reached the client as "Invalid event or busy session" with no
+    # model call at all.
+    "groq": "openai_compatible",
     "deepseek": "deepseek",
     "vercel": "vercel",
     "openai-compatible": "openai_compatible",
