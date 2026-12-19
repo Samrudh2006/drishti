@@ -100,8 +100,9 @@ impl Rung for Flat {
 
 fn white(w: u32, h: u32) -> Image {
     let mut img = Image::black(w, h);
-    for px in img.data.chunks_exact_mut(4) {
-        px[..3].copy_from_slice(&[255, 255, 255]);
+    let (px, _) = img.data.as_chunks_mut::<4>();
+    for p in px {
+        p[..3].copy_from_slice(&[255, 255, 255]);
     }
     img
 }
