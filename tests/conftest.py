@@ -24,6 +24,31 @@ LEAKED_DEADLINE_TIMERS: list[str] = []
 LEAKED_THREADS: list[str] = []
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """The element helper's Windows proof runs before anything else on a Windows runner.
+
+    Run 50519195143 on 2e0ddf8 died at 12 percent, in `tests/test_client_desktop.py`, and
+    the one test that can say whether the helper works on a real desktop never ran at all:
+    the client tests sort before `test_element_helper_windows.py`, and a run that dies in
+    them says nothing about the helper either way. Two nights in a row have been spent
+    reading a dump for a file that had not executed.
+
+    So on Windows that file goes first. It needs a desktop and a Tk window and nothing
+    else - no client, no brain, no protocol - so running it first costs nothing and makes
+    the next run answer both questions: whether the helper reads a real window, and whether
+    the fault that kills the session is still there afterwards. The reordering is stated
+    here rather than done with a marker so a reader of this file can see why the order is
+    not alphabetical.
+    """
+    if sys.platform != "win32":
+        return
+    first = [item for item in items if "test_element_helper_windows.py" in str(getattr(item, "path", ""))]
+    if not first:
+        return
+    chosen = {id(item) for item in first}
+    items[:] = first + [item for item in items if id(item) not in chosen]
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Keep every brain a test starts out of the person's own data folder.
 
@@ -220,6 +245,36 @@ def a_test_leaves_nothing_running(
         )
         LEAKED_THREADS.append(line)
         print(f"\nLEAKED THREAD {line}", flush=True)
+
+
+@pytest.fixture(autouse=True)
+def a_helper_the_test_started_is_closed(a_test_leaves_nothing_running: Any) -> Any:
+    """Stop the element helper a test started, so its pump thread does not outlive it.
+
+    The helper is one long-lived process per reader, and the thread that reads its answers
+    is a daemon blocked in `readline` until the pipe ends. Left alone, a test that reads a
+    screen once - `drishti handoff` in a command test, a live desktop test - hands every
+    later test a live thread and a live child process, and the dump of run 50519195143
+    shows exactly that: a thread in `reader_process._pump` while an unrelated client test
+    was in flight, with the process faulting inside a garbage collection.
+
+    Whether that thread is the cause is not settled and this fixture does not claim it is.
+    What it does is make the next dump honest: after this fixture, nothing of the helper's
+    is running, so a fault that still names `_pump` names a helper the failing test itself
+    started, and a fault that names nothing of ours is a fault that was never ours.
+
+    `close_shared` is the product's own way out; a test that replaced the shared reader
+    with a fake has no helper to stop and is left alone.
+    """
+    yield
+    from drishti.structure import reader as element_reader
+
+    close = getattr(element_reader, "close_shared", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            pass
 
 
 @pytest.fixture(autouse=True)
