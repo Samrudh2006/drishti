@@ -24,7 +24,7 @@ import pytest
 
 from drishti.act import background
 from drishti.act.background import Msg, Poster, Target
-from drishti.actor import BackgroundRefused, DesktopActor
+from drishti.actor import BackgroundRefused, DesktopActor, TypingMismatch
 from drishti.client.dispatch import Dispatcher
 
 NOTEPAD = Target(pid=4242, started=99, name="notepad.exe (pid 4242)")
@@ -355,6 +355,82 @@ def test_a_posted_type_that_cannot_be_read_says_which_window_it_went_to() -> Non
     assert actor.drive_calls == [], f"typed into a field it could not read: {actor.drive_calls}"
 
 
+class UnreadableField(FakeDesktop):
+    """A field holding something that is not ours, whose read-back cannot see it.
+
+    This is the dangerous case, and the one a count cannot catch: the field may be the
+    person's own draft, and the read cannot tell us what is in it. Anything that types
+    here either duplicates our line or destroys theirs, and neither is knowable from the
+    outside - so the only safe answer is to leave the field exactly as it is and say so.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(read_back=[None])
+        self.value = "a draft the person was writing"
+        self.writes: list[str] = []
+
+    def _chord(self, keys: list[str]) -> None:
+        self.writes.append("chord " + "+".join(keys))
+
+    def _type(self, text: str, *, preserve_focus: bool = False) -> int:
+        self.writes.append("type")
+        self.value = text
+        return len(text)
+
+
+def test_a_rich_text_field_that_answers_empty_is_not_retyped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped exe's duplicate, modelled: the line landed, and the read saw nothing.
+
+    A rich-text field's text is not answerable by a cross-process read the way a classic
+    `Edit`'s is, so a zero-length answer from one is "I could not see it", not "it is
+    empty". Believed as empty, it authorised a retype that put a second copy beside the
+    first - `read back 2` on the runner, with the refusal rule already in place, because
+    the read never came back unreadable.
+    """
+    from drishti import readback
+
+    monkeypatch.setattr(readback, "DEADLINE_S", 0)
+    actor = NotepadReadBack(readable=True, accept_posted=True)
+    actor.read_says = ""  # the read of the field answers nothing while the field holds it
+    refused: BackgroundRefused | None = None
+    try:
+        actor.run({"line": 'type "drishti click check"', "mode": "background"})
+    except (BackgroundRefused, TypingMismatch) as stop:
+        # A retype that cannot verify itself raises its own mismatch; either way the
+        # assertions below are what the test is about.
+        refused = stop if isinstance(stop, BackgroundRefused) else None
+    # Asserted first, so that with the guard removed the failure says what actually went
+    # wrong - a retype over a field it could not read - and not the mismatch it causes.
+    assert actor.drive_calls == [], f"the line was retyped over a field it could not read: {actor.drive_calls}"
+    copies = actor.value.count("drishti click check")
+    assert copies == 1, f"the field holds {copies} copies: {actor.value!r}"
+    assert refused is not None, "a field that answered nothing was retyped instead of refused"
+    assert "could not read the field back" in refused.words, refused.words
+
+
+def test_a_field_that_could_not_be_read_is_left_exactly_as_it_was() -> None:
+    """The property that tells the safe behaviour from the destructive one.
+
+    "One copy afterwards" is true of an overwrite and true of a field nobody touched, so
+    it proves neither. What distinguishes them is whether anything wrote at all: a field
+    that could not be read may hold the person's own draft, and a line that cannot be
+    verified is a refusal, not a licence to replace what is there.
+    """
+    actor = UnreadableField()
+    before = actor.value
+    refused: BackgroundRefused | None = None
+    try:
+        actor.run({"line": 'type "drishti click check"', "mode": "background"})
+    except BackgroundRefused as stop:
+        refused = stop
+    # The write is asserted first on purpose: with a retype restored, the run refuses
+    # nothing and this is the line that says what actually went wrong.
+    assert actor.value == before, f"the field was rewritten to {actor.value!r}"
+    assert actor.writes == [], f"something wrote to a field it could not read: {actor.writes}"
+    assert refused is not None, "an unreadable field was retyped instead of refused"
+    assert "could not read the field back" in refused.words, refused.words
+
+
 def test_a_background_chord_is_a_refusal_and_not_a_drive() -> None:
     actor = FakeDesktop()
     try:
@@ -554,8 +630,13 @@ class NotepadReadBack(FakeDesktop):
     def FindWindowExW(self, *args: Any) -> int:
         return WINDOW
 
+    klass = "RichEditD2DPT"
+    # What a read of the field answers, when it must differ from what the field holds: the
+    # shipped exe's read of a rich-text field answered empty while the field held the line.
+    read_says: str | None = None
+
     def GetClassNameW(self, handle: Any, buf: Any, capacity: int) -> int:
-        buf.value = "RichEditD2DPT"
+        buf.value = self.klass
         return len(buf.value)
 
     def SendMessageW(self, handle: Any, message: int, size: int, buf: Any) -> int:
@@ -569,9 +650,10 @@ class NotepadReadBack(FakeDesktop):
     ) -> int:
         if not self.readable and not self.drive_calls:
             return 0
+        said = self.value if self.read_says is None else self.read_says
         if message == 0x000D:
-            buf.value = self.value
-        result._obj.value = len(self.value)
+            buf.value = said
+        result._obj.value = len(said)
         return 1
 
     def elements_now(self) -> list[Any]:
@@ -586,26 +668,35 @@ class NotepadReadBack(FakeDesktop):
 
 
 @pytest.mark.parametrize(
-    ("readable", "accept_posted", "drive_calls", "status"),
+    ("readable", "accept_posted", "klass", "drive_calls", "status"),
     [
-        (True, True, [], "match"),
-        (True, False, ["type"], "match"),
-        (False, True, [], "unreadable"),
+        (True, True, "RichEditD2DPT", [], "match"),
+        (False, True, "RichEditD2DPT", [], "unreadable"),
+        # A classic Edit's zero is a fact about the field: it is empty, and typing into it
+        # loses nothing. A rich-text control's zero is a fact about the read.
+        (True, False, "Edit", ["type"], "match"),
     ],
-    ids=["matches", "readable-empty-retries", "empty-table-refused-read-does-not-retry"],
+    ids=["matches", "empty-table-refused-read-does-not-retry", "classic-edit-empty-is-retyped"],
 )
 def test_notepad_gets_the_check_line_once(
-    monkeypatch: pytest.MonkeyPatch, readable: bool, accept_posted: bool, drive_calls: list[str], status: str
+    monkeypatch: pytest.MonkeyPatch,
+    readable: bool,
+    accept_posted: bool,
+    klass: str,
+    drive_calls: list[str],
+    status: str,
 ) -> None:
     from drishti import readback
 
     monkeypatch.setattr(readback, "DEADLINE_S", 0)
     actor = NotepadReadBack(readable=readable, accept_posted=accept_posted)
+    actor.klass = klass
     if not readable:
-        # A field that cannot be read is not a field that is empty: retyping it could
-        # duplicate the line or overwrite the person's own text, so it is refused instead.
-        with pytest.raises(BackgroundRefused):
+        # A rich-text field that answers nothing is unreadable, not empty: retyping it
+        # could duplicate the line or overwrite the person's own text, so it is refused.
+        with pytest.raises(BackgroundRefused) as refused:
             actor.run({"line": 'type "drishti click check"', "mode": "background"})
+        assert "could not read the field back" in refused.value.words, refused.value.words
         assert actor.drive_calls == [], f"typed into a field it could not read: {actor.drive_calls}"
         return
     done = actor.run({"line": 'type "drishti click check"', "mode": "background"})

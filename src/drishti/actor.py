@@ -1623,11 +1623,22 @@ class DesktopActor:
             return False
 
     def _posted_field_text(self, control: int) -> str | None:
-        """Read the input recipient, never the first Edit child of another window."""
+        """Read the input recipient, never the first Edit child of another window.
+
+        The handle is the one the characters were posted to - the caller passes it and
+        there is no fallback to another control - and an empty answer is only believed
+        when the control is one whose text a cross-process read can actually answer. A
+        rich-text field answering zero means "I could not see it", not "it is empty", and
+        reporting it as empty is what let a retype run over a field that already held the
+        line: two copies of one line in the shipped exe's own self-test.
+        """
         user32 = self._user32()
         if not control or not win_text.edit_class(user32, control):
             return None
-        return win_text.read_edit_text(user32, control)
+        shown = win_text.read_edit_text(user32, control)
+        if shown == "" and not win_text.classic_edit(user32, control):
+            return None
+        return shown
 
     def read_text(self) -> str | None:
         """What the window's edit control holds, or None when it cannot be read."""

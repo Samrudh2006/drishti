@@ -22,15 +22,32 @@ def pin(fn: Any, args: list[Any], result: Any) -> None:
         pass  # a Python test double has no native ABI
 
 
-def edit_class(api: Any, hwnd: int) -> bool:
-    """A top-level caption or unknown class cannot stand in for a text field."""
+def class_name(api: Any, hwnd: int) -> str:
+    """A window's class, as Windows reports it, or "" when it cannot be read."""
     name = ctypes.create_unicode_buffer(64)
     try:
         get = api.GetClassNameW
         pin(get, [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int], ctypes.c_int)
-        return bool(get(hwnd, name, len(name))) and name.value.casefold() in _EDIT_CLASSES
+        return name.value if get(hwnd, name, len(name)) else ""
     except (AttributeError, OSError):
-        return False
+        return ""
+
+
+def edit_class(api: Any, hwnd: int) -> bool:
+    """A top-level caption or unknown class cannot stand in for a text field."""
+    return class_name(api, hwnd).casefold() in _EDIT_CLASSES
+
+
+def classic_edit(api: Any, hwnd: int) -> bool:
+    """The plain `Edit` class, whose text a cross-process WM_GETTEXT answers truthfully.
+
+    The rich-text classes hold their text in their own storage and do not answer a
+    WM_GETTEXT from another process the way `Edit` does. A zero-length answer from one of
+    them is not evidence that the field is empty - it is evidence that we could not see
+    it - and the two were the same value in this code until a retype ran over a field
+    that already held the line.
+    """
+    return class_name(api, hwnd).casefold() == "edit"
 
 
 def message(api: Any, hwnd: int, msg: int, wparam: int = 0, data: Any = None) -> int | None:
