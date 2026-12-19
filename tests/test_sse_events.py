@@ -49,3 +49,20 @@ def test_the_first_event_survives_a_byte_order_mark(monkeypatch: pytest.MonkeyPa
     body = '\ufeffdata: {"a": 1}\n\ndata: {"b": 2}\n\n'.encode()
     use(monkeypatch, Wire(httpx.Response(200, content=body)))
     assert events() == [{"a": 1}, {"b": 2}]
+
+
+def test_an_event_that_never_ends_is_refused_instead_of_buffered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A truncated line is held for the next one to finish; held forever it is a leak.
+
+    Before: a server that opened an object and never closed it grew this buffer for as
+    long as the stream lasted, and the process died later somewhere else entirely.
+    After: the stream is called broken once the held text passes the bound.
+    """
+    # A truncated object that ends where the parser ran out: this is the shape the
+    # reader holds for the next line, which is the buffer that has to be bounded.
+    body = b'data: {"a": [' + b"1," * 600_000  # over a megabyte of text, never closed
+    use(monkeypatch, Wire(httpx.Response(200, content=body)))
+    with pytest.raises(_http.ProviderError) as caught:
+        events()
+    assert "stream broke" in str(caught.value)
+    assert "1 MB" in str(caught.value)

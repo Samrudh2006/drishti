@@ -46,6 +46,13 @@ RETRY_STATUSES = frozenset({408, 409, 425, 429}) | frozenset(range(500, 600))
 MAX_ATTEMPTS = 4
 FIRST_WAIT = 1.0
 MAX_WAIT = 30.0
+# One SSE event larger than this is a broken stream, not a big answer: the largest
+# thing a model sends in one event is a chunk of text or a base64 image, and a server
+# that never ends the event it started has stopped being a stream at all.
+MAX_EVENT_CHARS = 1 << 20
+BROKEN_EVENT = (
+    "the model's stream broke: one event ran past 1 MB without ending, so the turn stopped there"
+)
 
 
 def retry_after_date(raw: str) -> float | None:
@@ -278,16 +285,28 @@ async def sse_json(
 
 
 async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
-    """The SSE objects of one stream, in order, joining a line the server split."""
+    """The SSE objects of one stream, in order, joining a line the server split.
+
+    A line that ends mid-object is held for the next line to finish it. Held without a
+    bound, a server that starts an event and never ends it turns this buffer into the
+    whole answer's worth of memory and then the process dies somewhere else entirely;
+    past MAX_EVENT_CHARS the stream is called broken and the turn stops there, which is
+    a sentence a person can act on.
+    """
     pending: list[str] = []
+    held = 0  # characters waiting for their event to end
     async for data in _sse_data(resp):
         if data is None:
             if not pending:
                 continue
             raw = "\n".join(pending)
             pending.clear()
+            held = 0
         elif pending:
             pending.append(data)
+            held += len(data)
+            if held > MAX_EVENT_CHARS:
+                raise ProviderError(BROKEN_EVENT)
             continue
         else:
             # Some compatible servers send complete objects with no blank line
@@ -299,7 +318,15 @@ async def _events(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
             # Only a truncated first line can be continued by the next one.
             if data is not None and exc.pos == len(raw):
                 pending.append(data)
+                held += len(data)
+                if held > MAX_EVENT_CHARS:
+                    raise ProviderError(BROKEN_EVENT)
             continue
+        except ValueError as exc:
+            # json raises ValueError for more than malformed text: a number with more
+            # digits than Python will convert arrives here. A library exception is not
+            # a sentence anyone can act on, so the stream is called broken instead.
+            raise ProviderError(BROKEN_EVENT) from exc
         if isinstance(event, dict):
             yield event
 
