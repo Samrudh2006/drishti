@@ -29,3 +29,7 @@ Use half-open native-pixel boxes. **Proposal recall** asks if any candidate over
 Time both image preparation and a first query: warm worker with no process/model initialization, plus per-screenshot decoding and detector inference, on one CPU thread. Report wall timing and Linux CPU self+reaped-child time, including Tesseract subprocesses. Do not extrapolate to Windows laptop timing. A menu-only method run on every window also incurs its menu scan when no popup is present.
 
 See [results and decisions](RESULTS.md). The research branch does not change production behavior; the separately reviewed Unicode resolver patch is independent.
+
+## Indic extension
+
+The matcher had a real Indic bug for otherwise-readable names; fixing it alone does not recover the English-only screenshot fallback, and reading does improve once the Indic packs are installed. See [INDIC-RESULTS.md](INDIC-RESULTS.md) for the actual commit A/B, the expanded frozen strata, the distinct wrong-selection and refusal counts, and the 48 generated versus 8 real icon-query clarification. [INDIC-PACKAGING.md](INDIC-PACKAGING.md) is a design record only; no packaging or production routing change is in this branch.

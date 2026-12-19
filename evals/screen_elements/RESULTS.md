@@ -62,3 +62,7 @@ TinyCLIP used identical contour proposals, but reported only 3/135 strict hits, 
 ## GoClick: closed
 
 On the same 6 English GTK held-out screenshots (38 queries), GoClick correctly pointed at 16/27 present controls, returned a point for all 11 negative queries including all 6 absent targets, and took 4.82 s median to the first query (5.03 s p95). The checkpoint has no calibrated target-confidence field. The minimum of the two emitted coordinate-token softmax values is a debugging score, not such a field. In this subset it ranked true hits above absent false hits with pairwise AUROC 0.979; a post hoc threshold above all absent scores would retain 15/16 hits on that same data. Counting all false choices (wrong controls, absent, obscured, disabled, ambiguous) rejects this gate: the strongest false score 0.815 exceeded the strongest true score 0.808; a threshold removing every measured false choice keeps 0/16 true hits. No real-grounder or Indic-grounder accuracy is claimed. Do not ship a bare argmax or put a cosmetic confidence threshold in front of it.
+
+## Denominator clarification
+
+The **48 generated Tk icon-only queries** and the **8 real Linux icon-only queries** are two separate fixture indices. On the real 8, shipped English OCR (`2df1eb8` resolver through `d747c81` evaluator), contour + cropped OCR (`d747c81`), and actual Unicode resolver plus eng+hin+tel (`b6683bc`) each hit **0/8**. The original 0/48 shipped result applies to Tk, not real captures. See [Indic results](INDIC-RESULTS.md) for the follow-up and separate cohorts.
