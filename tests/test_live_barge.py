@@ -144,11 +144,14 @@ def test_a_real_interruption_stops_the_voice_and_the_words_become_the_next_instr
     asyncio.run(go())
 
 
-def test_the_protocol_has_no_way_to_stop_speech_and_the_client_cannot_speak() -> None:
-    """The limit behind all of this, asserted rather than described.
+def test_the_protocol_can_stop_speech_and_the_client_still_does_not_speak_for_itself() -> None:
+    """What the wire carries now, asserted rather than described.
 
-    One voice media kind, no stop or flush, and no speech in the client: so a
-    cough can truncate a sentence, and the rest of it is only ever text.
+    This test used to assert the opposite - one voice kind and no stop - because
+    that was the limit behind a reply that could not be stopped. The wire carries
+    voice_stop and voice_start now, so the limit it recorded is gone and what is
+    left to hold is the shape: three brain-to-client voice kinds, a stop among
+    them, and a client that still does not synthesize speech on its own.
     """
     import json
     from pathlib import Path
@@ -157,8 +160,7 @@ def test_the_protocol_has_no_way_to_stop_speech_and_the_client_cannot_speak() ->
     protocol = json.loads((root / "protocol" / "drishti-protocol.v1.json").read_text(encoding="utf-8"))
     kinds = protocol["x-media"]["kinds"]
     to_client = {entry["name"] for entry in kinds.values() if entry["direction"] == "brain-to-client"}
-    assert to_client == {"voice_out"}, to_client
-    assert not [name for name in to_client if "stop" in name or "flush" in name]
+    assert to_client == {"voice_out", "voice_stop", "voice_start"}, to_client
     client_sources = list((root / "src" / "drishti" / "client").glob("*.py"))
     assert client_sources
     for path in client_sources:
