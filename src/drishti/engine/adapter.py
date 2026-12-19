@@ -1085,6 +1085,14 @@ class OurBrain:
         index, element = under
         if not _clickable(str(element.get("role") or "")):
             return None
+        # A credential field is the safety rules' business, not this one's. Refusing it
+        # here would replace "this is a credential field" with "name it #N instead", and
+        # the model would then be invited to press it by number - the naming rule must
+        # never talk a line past a stronger refusal.
+        from drishti.engine import protected
+
+        if protected.credential_reason(element):
+            return None
         return index, element
 
     def _table_id(self) -> str | None:
