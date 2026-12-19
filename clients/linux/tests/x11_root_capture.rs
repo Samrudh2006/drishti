@@ -153,3 +153,55 @@ fn a_real_black_frame_is_refused_and_demotes_the_ladder() {
 
     let _ = cover;
 }
+
+#[test]
+fn private_mode_reads_the_window_itself_and_says_so() {
+    if std::env::var("DISPLAY").is_err() {
+        eprintln!("skipped: no DISPLAY, so there is no X server to capture");
+        return;
+    }
+    use freefall_client_core::backend::Seen;
+    use freefall_client_core::privacy::TargetBinding;
+    use freefall_linux::grab_x11::{PrivateCapture, Refusal};
+
+    let (conn, _) = x11rb::connect(None).unwrap();
+    let root = conn.setup().roots[0].root;
+    let target = TargetBinding { pid: 1, start_time: 0 };
+    let green = place(&conn, root, 40, 30, 200, 150, GREEN);
+    conn.sync().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(120));
+
+    let mut capture = PrivateCapture::new(target, vec![green]).unwrap();
+    let got = capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap();
+    assert_eq!(got.seen, Seen::WindowContents, "these are the window's pixels");
+    assert_eq!((got.image.width, got.image.height), (400, 300));
+    // The window is at (40,30), so (60,60) in the frame is inside it.
+    assert_eq!(pixel_at(&got.image, 60, 60), [0, 255, 0]);
+    assert_eq!(pixel_at(&got.image, 5, 5), [0, 0, 0], "outside the window is black");
+
+    // A window covered by another one still returns its own contents: more than
+    // the screen shows, which is why the frame is labelled.
+    let cover = place(&conn, root, 0, 0, 400, 300, RED);
+    conn.sync().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    let covered = capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap();
+    assert_eq!(covered.seen, Seen::WindowContents);
+    assert_eq!(
+        pixel_at(&covered.image, 60, 60),
+        [0, 255, 0],
+        "the covered window's own contents, not the cover"
+    );
+
+    // Unmapped: a named refusal, not a black frame.
+    conn.unmap_window(green).unwrap();
+    conn.sync().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    assert_eq!(capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap_err(), Refusal::NoWindow);
+
+    // Destroyed between the redirect and the read: the other named refusal.
+    conn.destroy_window(green).unwrap();
+    conn.sync().unwrap();
+    assert_eq!(capture.capture([0.0, 0.0, 400.0, 300.0]).unwrap_err(), Refusal::Vanished);
+    conn.destroy_window(cover).unwrap();
+    conn.sync().unwrap();
+}

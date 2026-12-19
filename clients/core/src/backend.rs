@@ -7,6 +7,22 @@ use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::tree::Node;
 use crate::protocol::{AxElement, DisplayInfo, Mode};
 
+/// What a frame's pixels are, which is not the same question as which process
+/// they came from.
+///
+/// A compositing capture can read a window that the screen does not show: one
+/// behind another window, one on a desktop nobody is looking at, one minimised.
+/// That is more capability than a screenshot has, so the frame says which it is
+/// and the caller can tell. A frame labelled `WindowContents` is not evidence
+/// about what the person can see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seen {
+    /// What is on the screen right now: a window in front hides the target.
+    AsSeen,
+    /// What the window itself contains, whether or not the screen shows it.
+    WindowContents,
+}
+
 /// One encoded frame.
 #[derive(Debug, Clone)]
 pub struct Frame {
@@ -16,6 +32,8 @@ pub struct Frame {
     /// The process the pixels came from: Some(binding) for a Private-mode
     /// frame built only from that process's windows, None for full screen.
     pub owner: Option<TargetBinding>,
+    /// What the pixels are: the screen, or the window's own contents.
+    pub seen: Seen,
 }
 
 pub trait Capture {

@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use freefall_client_core::backend::{Capture, Frame};
+use freefall_client_core::backend::{Capture, Frame, Seen};
 use freefall_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
 use freefall_client_core::protocol::DisplayInfo;
 use freefall_client_core::screen::{self, Image, Layer};
@@ -307,6 +307,11 @@ impl WinCapture {
             width: img.width,
             height: img.height,
             owner,
+            seen: match owner {
+                // A per-window WGC capture reads the window, not the screen.
+                Some(_) => Seen::WindowContents,
+                None => Seen::AsSeen,
+            },
         })
     }
 }

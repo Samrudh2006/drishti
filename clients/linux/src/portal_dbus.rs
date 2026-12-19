@@ -396,6 +396,8 @@ impl Capture for PortalCapture {
             width: canvas.width,
             height: canvas.height,
             owner,
+            // The ScreenCast portal's monitor source is the screen as composed.
+            seen: freefall_client_core::backend::Seen::AsSeen,
         })
     }
 }

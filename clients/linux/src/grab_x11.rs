@@ -12,8 +12,10 @@
 //! where it was placed. A frame of the right size and the wrong contents is the
 //! failure this whole module exists to make impossible to call a success.
 
+use freefall_client_core::privacy::TargetBinding;
 use freefall_client_core::screen::{self, Image, Rung};
 use x11rb::connection::Connection;
+use x11rb::wrapper::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, Screen, Window};
 use x11rb::rust_connection::RustConnection;
 
@@ -234,5 +236,215 @@ mod tests {
             px[3] = 255;
         }
         out
+    }
+}
+
+// ------------------------------------------------------------- Private mode
+
+/// One app instance's own windows, read through Composite.
+///
+/// A redirected window's contents can be read whether or not the screen shows
+/// it, so every frame this produces is labelled `Seen::WindowContents` and the
+/// caller can tell it apart from a screenshot. A window that is not viewable -
+/// minimised, on another desktop, never mapped - is a named refusal, never a
+/// plausible frame: `NoWindow` says the target has nothing on screen, and
+/// `Vanished` says one of its windows went away between the list and the read.
+///
+/// Nothing here trusts an event stream. There is no Damage subscription in this
+/// slice, so every grab reads the windows again; the day a Damage stream is
+/// added, the bounded re-read below is what keeps a missed event from freezing
+/// the picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// The target has no viewable window on this display.
+    NoWindow,
+    /// A window of the target went away between the list and the read.
+    Vanished,
+}
+
+impl Refusal {
+    pub fn why(&self) -> &'static str {
+        match self {
+            Refusal::NoWindow => "x11 capture: the target has no window on screen",
+            Refusal::Vanished => "x11 capture: a window of the target went away",
+        }
+    }
+}
+
+/// What one Private-mode grab produced: the pixels, and what they are.
+#[derive(Debug, Clone)]
+pub struct Captured {
+    pub image: Image,
+    pub seen: freefall_client_core::backend::Seen,
+}
+
+pub struct PrivateCapture {
+    conn: RustConnection,
+    root: Window,
+    packing: Packing,
+    target: TargetBinding,
+    /// The target's frames, redirected once and read on every grab.
+    redirected: Vec<Window>,
+}
+
+impl PrivateCapture {
+    /// `frames` are the target's top-level frame windows, topmost last. They are
+    /// redirected here, so the caller passes what it already listed.
+    pub fn new(target: TargetBinding, frames: Vec<Window>) -> Result<PrivateCapture, String> {
+        let (conn, screen_num) = x11rb::connect(None).map_err(e)?;
+        let screen = conn
+            .setup()
+            .roots
+            .get(screen_num)
+            .ok_or("no such screen")?
+            .clone();
+        let packing = Packing::of(&screen)?;
+        let mut capture = PrivateCapture {
+            conn,
+            root: screen.root,
+            packing,
+            target,
+            redirected: Vec::new(),
+        };
+        for frame in frames {
+            capture.redirect(frame)?;
+        }
+        Ok(capture)
+    }
+
+    pub fn target(&self) -> TargetBinding {
+        self.target
+    }
+
+    fn redirect(&mut self, frame: Window) -> Result<(), String> {
+        use x11rb::protocol::composite::ConnectionExt as _;
+        self.conn
+            .composite_redirect_window(frame, x11rb::protocol::composite::Redirect::AUTOMATIC)
+            .map_err(e)?
+            .check()
+            .map_err(e)?;
+        self.redirected.push(frame);
+        Ok(())
+    }
+
+    /// Whether the window is viewable right now, from the server's own answer.
+    fn viewable(&self, frame: Window) -> Result<bool, String> {
+        use x11rb::protocol::xproto::MapState;
+        let attrs = self.conn.get_window_attributes(frame).map_err(e)?.reply();
+        match attrs {
+            Ok(a) => Ok(a.map_state == MapState::VIEWABLE),
+            // The window is gone: that is a refusal, not an empty picture.
+            Err(_) => Err(Refusal::Vanished.why().to_string()),
+        }
+    }
+
+    /// Every window's own pixels, in screen coordinates with its frame offset,
+    /// onto a black canvas of `region`. The pixels are the window's contents.
+    pub fn capture(&mut self, region: [f64; 4]) -> Result<Captured, Refusal> {
+        use x11rb::protocol::xproto::ConnectionExt as _;
+        let w = region[2].round().max(1.0) as u32;
+        let h = region[3].round().max(1.0) as u32;
+        let mut out = Image::black(w, h);
+        let mut painted = false;
+        for frame in self.redirected.clone() {
+            let viewable = match self.viewable(frame) {
+                Ok(v) => v,
+                Err(_) => return Err(Refusal::Vanished),
+            };
+            if !viewable {
+                continue;
+            }
+            let geo = match self.conn.get_geometry(frame).map_err(e).and_then(|c| c.reply().map_err(e)) {
+                Ok(g) => g,
+                Err(_) => return Err(Refusal::Vanished),
+            };
+            let pos = match self
+                .conn
+                .translate_coordinates(frame, self.root, 0, 0)
+                .map_err(e)
+                .and_then(|c| c.reply().map_err(e))
+            {
+                Ok(p) => p,
+                Err(_) => return Err(Refusal::Vanished),
+            };
+            // A window with no area is not a picture of anything.
+            if geo.width == 0 || geo.height == 0 {
+                continue;
+            }
+            let reply = match self
+                .conn
+                .get_image(
+                    ImageFormat::Z_PIXMAP,
+                    frame,
+                    0,
+                    0,
+                    geo.width,
+                    geo.height,
+                    !0,
+                )
+                .map_err(e)
+                .and_then(|c| c.reply().map_err(e))
+            {
+                Ok(r) => r,
+                Err(_) => return Err(Refusal::Vanished),
+            };
+            let stride = reply.data.len() / geo.height.max(1) as usize;
+            let img = match self
+                .packing
+                .to_image(&reply.data, geo.width as u32, geo.height as u32, stride)
+            {
+                Ok(img) => img,
+                Err(_) => continue,
+            };
+            let origin = [
+                pos.dst_x as f64 - region[0],
+                pos.dst_y as f64 - region[1],
+            ];
+            paste(&mut out, &img, origin);
+            painted = true;
+        }
+        if !painted {
+            return Err(Refusal::NoWindow);
+        }
+        Ok(Captured {
+            image: out,
+            // Never `AsSeen`: these pixels came from the windows themselves.
+            seen: freefall_client_core::backend::Seen::WindowContents,
+        })
+    }
+}
+
+impl Drop for PrivateCapture {
+    fn drop(&mut self) {
+        use x11rb::protocol::composite::ConnectionExt as _;
+        for frame in self.redirected.drain(..) {
+            let _ = self.conn.composite_unredirect_window(
+                frame,
+                x11rb::protocol::composite::Redirect::AUTOMATIC,
+            );
+        }
+        let _ = self.conn.sync();
+    }
+}
+
+/// Copy `src` onto `dst` with its top-left at `origin`, clipped to `dst`.
+fn paste(dst: &mut Image, src: &Image, origin: [f64; 2]) {
+    let ox = origin[0].round() as i64;
+    let oy = origin[1].round() as i64;
+    for y in 0..src.height as i64 {
+        let dy = oy + y;
+        if dy < 0 || dy >= dst.height as i64 {
+            continue;
+        }
+        for x in 0..src.width as i64 {
+            let dx = ox + x;
+            if dx < 0 || dx >= dst.width as i64 {
+                continue;
+            }
+            let s = ((y as usize) * src.width as usize + x as usize) * 4;
+            let d = ((dy as usize) * dst.width as usize + dx as usize) * 4;
+            dst.data[d..d + 3].copy_from_slice(&src.data[s..s + 3]);
+            dst.data[d + 3] = 255;
+        }
     }
 }

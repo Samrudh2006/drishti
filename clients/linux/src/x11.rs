@@ -578,6 +578,9 @@ impl Capture for X11Capture {
             width: canvas.width,
             height: canvas.height,
             owner,
+            // The old path reads window pixmaps through Composite: it is the
+            // window's contents, not necessarily what the screen shows.
+            seen: freefall_client_core::backend::Seen::WindowContents,
         })
     }
 }
