@@ -3136,6 +3136,10 @@ class Session:
             self.refresh_elements(force=True)
         finally:
             self._read_deadline = before
+        if getattr(self, "elements_unread", False):
+            # The screen could not be read, so there is no table to check a line against.
+            # The caller turns this into the sentence a person hears, with the line named.
+            return ActionList(unread=True)
         after = store.for_frame(width, height)
         if after is None or after is current:
             return ActionList(

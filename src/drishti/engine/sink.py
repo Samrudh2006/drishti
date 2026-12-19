@@ -218,6 +218,14 @@ class ClientSink(Executor):
         if not isinstance(element, dict) or store is None or frame is None:
             return None
         answer = self._action_list(frame)
+        if getattr(answer, "unread", False):
+            # The screen was not read, so we do not know what was on it. "I could not find
+            # Save" would be a claim about a screen nobody read: the sentence names the
+            # screen, and names the line that did not run.
+            from drishti.engine.unread_screen import for_unread
+
+            written = str(getattr(cmd, "as_written", "") or getattr(cmd, "raw", ""))
+            return ExecResult(cmd, error=for_unread(written))
         if getattr(answer, "refusal", ""):
             return ExecResult(cmd, error=str(answer.refusal))
         state = getattr(s, "state", None)

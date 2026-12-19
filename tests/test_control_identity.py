@@ -289,3 +289,37 @@ def test_every_way_a_control_stops_being_itself_refuses_the_line(state: str) -> 
         session.elements.put(table(element(y=400), name="t_new", seq=9))
     result = asyncio.run(ClientSink(session).execute(command, session.ring.newest()))
     assert result.error is not None and state in result.error
+
+
+def test_an_unread_screen_refuses_the_line_and_says_so() -> None:
+    """A screen nobody read is not a screen without the control on it.
+
+    The session says the read did not happen by handing back an ActionList that carries
+    it; the sink turns that into the sentence, with the line that did not run named. The
+    one thing the sentence must never say is that a control was not found, because that
+    is a claim about a screen we never saw.
+    """
+    from drishti.elements import ActionList
+    from drishti.engine.unread_screen import TITLE
+
+    session = FakeSession()
+    command = line_at_1(session, element())
+    session.list_for_action = lambda width, height: ActionList(unread=True)  # type: ignore[attr-defined]
+    result = asyncio.run(ClientSink(session).execute(command, session.ring.newest()))
+    assert result.error is not None
+    assert result.error.startswith(TITLE), result.error
+    assert "did not run" in result.error.lower(), result.error
+    lowered = result.error.lower()
+    assert "could not find" not in lowered, result.error
+    assert "not found" not in lowered, result.error
+    assert session.requests == [], "a line was sent against a screen nobody read"
+
+
+def test_a_read_screen_still_goes_through() -> None:
+    """The same session, without the unread state, sends the line as it always did."""
+    session = FakeSession()
+    command = line_at_1(session, element())
+    session.elements.put(table(element(), name="t_new", seq=9))
+    result = asyncio.run(ClientSink(session).execute(command, session.ring.newest()))
+    assert result.error is None
+    assert session.requests

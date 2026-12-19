@@ -105,6 +105,10 @@ class ActionList:
     table: Any = None
     reread: bool = False
     refusal: str = ""
+    # The read behind this answer did not happen: the window did not answer inside the
+    # deadline, or the reader is inside its degraded window. A caller must not treat it
+    # as "a table with nothing in it" - that is the confusion this state exists to end.
+    unread: bool = False
 
 
 @dataclass
