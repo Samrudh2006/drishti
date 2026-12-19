@@ -27,6 +27,25 @@ sentence instead of doing nothing.
 | Voice in, speech out | yes | yes, portable (sounddevice, the same providers) | untested |
 | Phone tunnel | yes | yes, portable | untested |
 
+Two boxes, two spaces. Every element the client lists carries its box in the frame
+it was read from - the space the table's own decisions are made in - and separately
+the box in screen points that the app published through AT-SPI's Component
+interface, which is what a pointer could be sent to. Linux keeps both, as Windows
+does. The frame box is proved against a real GTK window. The screen box is proved
+against a scripted AT-SPI bus that returns the extents a real app would; those same
+extents are known to arrive from a real GTK app over a real accessibility bus,
+because the frame box is built from them there, but the field that keeps them has
+not been read back from a live desktop yet - the end-to-end harness that would do
+it runs here and is one fixture fix away. Neither is proved on a real
+multi-monitor desktop, and that is the part to be careful about: there
+the screen box carries the second monitor's origin, and an origin read wrongly
+would put every box in the right place on one monitor and the wrong place on the
+other. Settling it needs either a real two-monitor desktop or an Xvfb with RANDR
+at two outputs and different scales. Pressing does not depend on it: a press goes
+through AT-SPI's action interface on the object, not through a pointer coordinate,
+so the screen box is a record of where an element is rather than the thing that
+makes it clickable.
+
 Captions: burning a supplied .srt needs an ffmpeg built with libass. The product
 asks before it burns - a build that does not list the `subtitles` filter is refused
 at once, and a build that lists it is confirmed by applying the filter to one frame,
