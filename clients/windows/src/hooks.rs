@@ -1,13 +1,16 @@
 //! Low-level keyboard and mouse hook data to the core's user events, pure.
-//! The real monitor (`win::monitor`) installs WH_KEYBOARD_LL and WH_MOUSE_LL
-//! on a thread of its own, never swallows an event (always CallNextHookEx),
-//! and feeds these to the session: Esc twice stops everything, other user
-//! input while the agent works takes over.
+//!
+//! `win::monitor` installs WH_KEYBOARD_LL and WH_MOUSE_LL on a thread of its
+//! own, never swallows an event (always CallNextHookEx), and feeds these
+//! conversions to the session: Esc twice stops everything, other user input
+//! while the agent works takes over.
 //!
 //! The agent's own SendInput records carry `EVENT_TAG` in dwExtraInfo, so the
-//! arbiter ignores them. Input injected by any other program has another tag
-//! and counts as the user's, which is the safe side. Background mode posts
+//! arbiter ignores them. Input injected by any other program carries another
+//! tag and counts as the user's, which is the safe side. Background mode posts
 //! window messages that never pass through these hooks.
+
+use std::collections::BTreeSet;
 
 use freefall_client_core::safety::{UserEvent, UserEventKind};
 
@@ -46,6 +49,43 @@ pub fn pumped(get_message: i32) -> Pumped {
     }
 }
 
+/// Which keys are down, so a held key can be told from a pressed one.
+///
+/// Windows sends WM_KEYDOWN again every auto-repeat interval while a key is
+/// held, and nothing in KBDLLHOOKSTRUCT says so: the only sign of a repeat is
+/// that the key was already down. Without this, holding Esc for a moment looks
+/// like Esc pressed several times, and one held key stops the session. The
+/// session's "Esc twice" means two presses, so the second event of a hold must
+/// not reach it.
+#[derive(Debug, Default)]
+pub struct KeysDown {
+    down: BTreeSet<u32>,
+}
+
+impl KeysDown {
+    pub fn new() -> Self {
+        KeysDown::default()
+    }
+    /// Record a key event; true when this is a repeat of a key already down.
+    pub fn repeat(&mut self, vk: u32, down: bool) -> bool {
+        if down {
+            !self.down.insert(vk)
+        } else {
+            self.down.remove(&vk);
+            false
+        }
+    }
+    pub fn held(&self) -> usize {
+        self.down.len()
+    }
+    /// Forget every key. Called when the hooks are lost: nothing is held in
+    /// this process's view any more, and a stale entry would swallow the next
+    /// real press.
+    pub fn clear(&mut self) {
+        self.down.clear();
+    }
+}
+
 /// When the hook thread dies, Esc twice can no longer be seen: the session
 /// stops as if the user pressed it (fail-safe), and the run ends.
 pub fn hooks_lost(t: f64) -> [UserEvent; 2] {
@@ -57,9 +97,11 @@ pub fn hooks_lost(t: f64) -> [UserEvent; 2] {
     [esc(t), esc(t + 0.01)]
 }
 
-/// KBDLLHOOKSTRUCT fields to an event. `extra` is dwExtraInfo.
-pub fn keyboard(wparam: u32, vk: u32, extra: usize, t: f64) -> Option<UserEvent> {
+/// KBDLLHOOKSTRUCT fields to an event. `extra` is dwExtraInfo, `repeat` comes
+/// from [`KeysDown`]: an auto-repeat is not a press.
+pub fn keyboard(wparam: u32, vk: u32, extra: usize, t: f64, repeat: bool) -> Option<UserEvent> {
     let kind = match wparam {
+        WM_KEYDOWN | WM_SYSKEYDOWN if repeat => return None,
         WM_KEYDOWN | WM_SYSKEYDOWN => UserEventKind::KeyDown {
             escape: vk == VK_ESCAPE,
         },
@@ -98,15 +140,40 @@ mod tests {
     #[test]
     fn user_escape_twice_kills_and_agent_input_is_ignored() {
         let mut a = InputArbiter::new();
-        let esc = |t| keyboard(WM_KEYDOWN, VK_ESCAPE, 0, t).unwrap();
+        let esc = |t| keyboard(WM_KEYDOWN, VK_ESCAPE, 0, t, false).unwrap();
         assert_eq!(a.observe(esc(0.0), true), Decision::Interrupt);
         assert_eq!(a.observe(esc(0.4), true), Decision::KillAll);
         // The agent's own Esc (tagged) never counts toward Esc twice.
         let mut a = InputArbiter::new();
-        let ours = |t| keyboard(WM_KEYDOWN, VK_ESCAPE, EXTRA_INFO, t).unwrap();
+        let ours = |t| keyboard(WM_KEYDOWN, VK_ESCAPE, EXTRA_INFO, t, false).unwrap();
         assert_eq!(a.observe(ours(0.0), true), Decision::Ignore);
         assert_eq!(a.observe(ours(0.1), true), Decision::Ignore);
         assert!(!a.kill.stopped());
+    }
+
+    #[test]
+    fn a_held_escape_is_one_press_not_two() {
+        let mut keys = KeysDown::new();
+        let mut a = InputArbiter::new();
+        // Down, then the auto-repeats Windows sends while it is held.
+        let mut events = Vec::new();
+        for t in [0.0, 0.03, 0.06, 0.09, 0.12] {
+            let repeat = keys.repeat(VK_ESCAPE, true);
+            if let Some(e) = keyboard(WM_KEYDOWN, VK_ESCAPE, 0, t, repeat) {
+                events.push(a.observe(e, true));
+            }
+        }
+        assert_eq!(events, [Decision::Interrupt], "a held Esc interrupts once and does not kill");
+        assert!(!a.kill.stopped());
+        // Release, press again: that is the second press, and it kills.
+        keys.repeat(VK_ESCAPE, false);
+        assert_eq!(keyboard(WM_KEYUP, VK_ESCAPE, 0, 0.5, false).unwrap().kind, UserEventKind::KeyUp);
+        let repeat = keys.repeat(VK_ESCAPE, true);
+        let second = keyboard(WM_KEYDOWN, VK_ESCAPE, 0, 0.6, repeat).unwrap();
+        assert_eq!(a.observe(second, true), Decision::KillAll);
+        assert_eq!(keys.held(), 1, "the second press is still down until it is released");
+        keys.clear();
+        assert_eq!(keys.held(), 0);
     }
 
     #[test]
@@ -131,11 +198,11 @@ mod tests {
             Decision::Ignore
         );
         assert_eq!(
-            keyboard(WM_SYSKEYDOWN, 0x12, 0, 0.0).unwrap().kind,
+            keyboard(WM_SYSKEYDOWN, 0x12, 0, 0.0, false).unwrap().kind,
             UserEventKind::KeyDown { escape: false }
         );
         assert_eq!(mouse(WM_MOUSEHWHEEL, 0, 0.0).unwrap().kind, UserEventKind::Scroll);
         assert!(mouse(0x0999, 0, 0.0).is_none());
-        assert!(keyboard(0x0999, VK_ESCAPE, 0, 0.0).is_none());
+        assert!(keyboard(0x0999, VK_ESCAPE, 0, 0.0, false).is_none());
     }
 }

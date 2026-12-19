@@ -3,7 +3,7 @@
 //! goes to the session through a channel, via [`crate::hooks`]. Esc twice
 //! stops everything; other user input while the agent works takes over.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -17,9 +17,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_QUIT,
 };
 
-use crate::hooks::{self, Pumped};
+use crate::hooks::{self, KeysDown, Pumped};
 
 static SINK: OnceLock<Mutex<Option<Sender<UserEvent>>>> = OnceLock::new();
+/// Keys the hook thread has seen go down and not come back up.
+static KEYS: Mutex<Option<KeysDown>> = Mutex::new(None);
+/// How many events are waiting for `drain`. A mouse move is only interesting
+/// as "the user moved", so once the queue is this deep a further move is
+/// dropped rather than queued: a busy desktop cannot grow the queue without
+/// limit between two commands.
+const PENDING_CAP: usize = 512;
+static PENDING: AtomicUsize = AtomicUsize::new(0);
 /// Set when GetMessageW fails on the hook thread (the hooks are gone).
 static LOST: AtomicBool = AtomicBool::new(false);
 static CLOCK: OnceLock<Instant> = OnceLock::new();
@@ -33,7 +41,16 @@ fn forward(e: Option<UserEvent>) {
         && let Ok(guard) = sink.lock()
         && let Some(tx) = guard.as_ref()
     {
-        let _ = tx.send(e);
+        // A move beyond the cap is dropped, not queued: the next one says the
+        // same thing, and the queue is not allowed to grow without limit.
+        if matches!(e.kind, freefall_client_core::safety::UserEventKind::MouseMove)
+            && PENDING.load(Ordering::Relaxed) >= PENDING_CAP
+        {
+            return;
+        }
+        if tx.send(e).is_ok() {
+            PENDING.fetch_add(1, Ordering::Relaxed);
+        }
     }
 }
 
@@ -41,7 +58,18 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     if code == HC_ACTION as i32 {
         // SAFETY: for HC_ACTION, lparam points to a KBDLLHOOKSTRUCT.
         let k = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        forward(hooks::keyboard(wparam.0 as u32, k.vkCode, k.dwExtraInfo, now()));
+        let w = wparam.0 as u32;
+        // Whether this is an auto-repeat comes from the keys the hook thread
+        // has seen go down: KBDLLHOOKSTRUCT does not say.
+        let repeat = match KEYS.lock() {
+            Ok(mut guard) => {
+                let keys = guard.get_or_insert_with(KeysDown::new);
+                let down = matches!(w, hooks::WM_KEYDOWN | hooks::WM_SYSKEYDOWN);
+                keys.repeat(k.vkCode, down)
+            }
+            Err(_) => false,
+        };
+        forward(hooks::keyboard(w, k.vkCode, k.dwExtraInfo, now(), repeat));
     }
     // SAFETY: always pass the event on; the monitor never swallows input.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
@@ -123,7 +151,15 @@ impl Monitor {
     /// Esc twice can no longer be seen: report it as pressed (fail-safe).
     pub fn drain(&self) -> Vec<UserEvent> {
         let mut events: Vec<UserEvent> = self.rx.try_iter().collect();
+        PENDING.store(0, Ordering::Relaxed);
         if LOST.swap(false, Ordering::SeqCst) {
+            // The hooks are gone, so nothing this process recorded as held is
+            // still held; a stale entry would swallow the next real press.
+            if let Ok(mut guard) = KEYS.lock()
+                && let Some(keys) = guard.as_mut()
+            {
+                keys.clear();
+            }
             events.extend(hooks::hooks_lost(now()));
         }
         events
