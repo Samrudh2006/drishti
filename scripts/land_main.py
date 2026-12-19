@@ -1,13 +1,18 @@
-"""Push to main only when the ci gate on main is not running.
+"""Push to main unless the gate that last judged this head said no.
 
-Two pushes landed tonight on top of a running gate. Neither lost a check - main's ci does
-not cancel in progress - but both added a whole duplicate run, and workflow minutes per
-push is a row this project is trying to bring down. Discipline did not hold twice, so the
-push goes through this instead: it reads `ci` on main, and refuses unless the last run is
-finished.
+The rule was "never push while ci on main is running", because two pushes landed on top of
+a running gate and added duplicate runs. On 19 December that rule cost more than it saved: a
+docs-only website push started a full run every few minutes, ci queues rather than cancels on
+main, and the landing queue waited out four complete runs in an hour for a verdict the next
+push replaced anyway. A pending run is superseded by the push, so waiting for it buys nothing.
+
+The rule now: a run that is pending, queued or in progress does not stop the push; a run that
+has completed red on the current head does, unless this push is the fix for that red, which
+the caller states with --fixing-red and the reason. Landings go in groups of three or four,
+because that rule only stays honest if runs are not cancelling each other all day.
 
 What it does not decide: whether the tree is worth pushing. That is the gate on the branch
-head, run by hand. This only refuses to add a run to a queue that is already working.
+head, run by hand.
 """
 
 from __future__ import annotations
@@ -29,13 +34,18 @@ def _get(url: str, token: str) -> dict:
         return json.load(answer)
 
 
-def ci_on_main(repo: str, token: str) -> tuple[str, str, int]:
-    """The newest ci run on main: its status, its head, and its id."""
+def ci_on_main(repo: str, token: str) -> tuple[str, str, int, str]:
+    """The newest ci run on main: its status, its head, its id, and its conclusion."""
     runs = _get(f"{API}/repos/{repo}/actions/runs?branch=main&per_page=30", token)
     for run in runs.get("workflow_runs", []):
         if run.get("name") == "ci":
-            return str(run.get("status")), str(run.get("head_sha", ""))[:7], int(run.get("id", 0))
-    return "none", "", 0
+            return (
+                str(run.get("status")),
+                str(run.get("head_sha", ""))[:7],
+                int(run.get("id", 0)),
+                str(run.get("conclusion") or ""),
+            )
+    return "none", "", 0, ""
 
 
 # Every commit that lands on main carries him as both author and committer. This was a
@@ -44,6 +54,17 @@ def ci_on_main(repo: str, token: str) -> tuple[str, str, int]:
 # right, so a check that looked at one field would have passed them. Both fields are
 # checked here, on exactly the commits this push would add.
 HIM = ("Samrudh Dwivedula", "samrudhdwivedula12@gmail.com")
+
+
+def fetch() -> None:
+    """Bring the remote-tracking ref up to date, before a check reads it.
+
+    Every check here reads `origin/main` through a local ref, and a ref nobody fetched is a
+    ref that says the branch is on top when it is not: on 19 December this file printed its
+    all-clear against a head three commits old, and git answered with a non-fast-forward
+    rejection. Called before each check, because a check is only as fresh as the fetch before it.
+    """
+    subprocess.run(["git", "fetch", "origin"], capture_output=True, text=True, check=False)  # noqa: S603,S607 - a fixed remote
 
 
 def strangers_being_pushed() -> list[str]:
@@ -69,17 +90,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default="Samrudh2006/drishti")
     parser.add_argument("--token-file", default="/tmp/patK.txt")
     parser.add_argument("--dry-run", action="store_true", help="say what it would do and exit")
+    parser.add_argument(
+        "--fixing-red",
+        default="",
+        metavar="WHY",
+        help="push over a head whose last completed run is red, because this push is the fix; WHY says how",
+    )
     args = parser.parse_args(argv)
 
     token = Path(args.token_file).read_text(encoding="utf-8").strip()
-    status, head, run_id = ci_on_main(args.repo, token)
+    fetch()
+    status, head, run_id, conclusion = ci_on_main(args.repo, token)
     if status in ("in_progress", "queued", "pending", "requested", "waiting"):
-        print(
-            f"refusing: ci on main is {status} at {head} (run {run_id}). "
-            "Wait for it to finish; a duplicate run is minutes against the row we are trying to bring down.",
-            file=sys.stderr,
-        )
-        return 2
+        # Not a refusal. This push supersedes that run: ci queues on main, so the run still
+        # working is judging a head that is about to be replaced, and its verdict is not one
+        # anybody can act on.
+        print(f"ci on main is {status} at {head} (run {run_id}); pushing, because this push supersedes it")
+    elif conclusion == "failure":
+        if not args.fixing_red:
+            print(
+                f"refusing: the last completed ci run on main is red at {head} (run {run_id}), and this "
+                "push does not say how it fixes that. Pass --fixing-red with the reason when it is the fix.",
+                file=sys.stderr,
+            )
+            return 2
+        print(f"ci on main is red at {head} (run {run_id}); pushing because this is the fix: {args.fixing_red}")
+    else:
+        print(f"ci on main is {status} at {head}; pushing")
     strangers = strangers_being_pushed()
     if strangers:
         print(
@@ -88,7 +125,6 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
-    print(f"ci on main is {status} at {head}; pushing")
     if args.dry_run:
         return 0
     url = f"https://Samrudh2006:{token}@github.com/{args.repo}.git"
