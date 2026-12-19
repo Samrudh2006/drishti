@@ -184,6 +184,23 @@ def test_a_groq_spec_builds_a_provider_rather_than_raising() -> None:
     assert config.DEFAULT_KEY_ENVS["groq"] == ["GROQ_API_KEY"]
 
 
+def test_groq_alone_resolves_to_the_model_we_have_called() -> None:
+    """`groq:` with no model is the vision model, and only that one.
+
+    qwen/qwen3.8-27b is the single Groq model this product has called for real.
+    Speech to text and text to speech deliberately have no default: they were the
+    design's picks and nobody has called them here, and Orpheus is where the Telugu
+    gap lives. Naming them explicitly still resolves - a default is a promise, and
+    only one of the three has evidence behind it.
+    """
+    provider = pkg().get_provider("groq")
+    assert type(provider).__name__ == "OpenAICompatibleProvider"
+    assert pkg().DEFAULT_MODELS == {"groq": "qwen/qwen3.8-27b"}
+    # The models the design named still resolve when someone names them.
+    for spec in ("groq:whisper-large-v3-turbo", "groq:canopylabs/orpheus-v1-english"):
+        assert type(pkg().get_provider(spec)).__name__ == "OpenAICompatibleProvider"
+
+
 def test_an_unknown_vendor_is_refused_with_the_known_list() -> None:
     with pytest.raises(ValueError) as caught:
         pkg().get_provider("nope:model")

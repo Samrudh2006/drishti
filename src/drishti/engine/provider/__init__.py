@@ -81,6 +81,16 @@ def instantiate(module: Any, suffix: str, rest: str, config: Config, **extra: An
     raise ValueError(f"{module.__name__} has no create() or *{suffix} class")
 
 
+DEFAULT_MODELS: dict[str, str] = {
+    # The one Groq model this product has actually called: five real calls on this
+    # spec proved it. Speech to text and text to speech have no default on purpose -
+    # whisper large v3 turbo and Orpheus were the design's picks and neither has been
+    # called here, and Orpheus is where the Telugu gap lives. Naming either explicitly
+    # still resolves; a first-run default must not be a model nobody has called.
+    "groq": "qwen/qwen3.8-27b",
+}
+
+
 def get_provider(spec: str, config: Config | None = None) -> Provider:
     """The adapter for `spec`. Raises for a vendor we do not serve, by name."""
     config = config or Config()
@@ -90,6 +100,12 @@ def get_provider(spec: str, config: Config | None = None) -> Provider:
         raise ValueError(f"unknown provider vendor {vendor!r}; known: {', '.join(sorted(VENDORS))}")
     # fake, chatgpt (= Codex's default model) and llamacpp (the alias the loaded GGUF
     # answers to) have a model without one being written in the spec.
+    if not model:
+        # A vendor with a default the product has actually called gets it, and the spec
+        # is rewritten so everything downstream sees a spec with a model in it.
+        model = DEFAULT_MODELS.get(vendor, "")
+        if model:
+            spec = f"{vendor}:{model}"
     if not model and vendor not in ("fake", "chatgpt", "codex", "llamacpp", "llama.cpp", "llama-cpp"):
         raise ValueError(f"provider spec {spec!r} needs a model, e.g. {vendor}:<model>")
     try:
