@@ -313,8 +313,11 @@ def test_a_field_that_ignores_posted_text_falls_back_and_says_the_pointer_moved(
     assert done["pointer"] == "moved", done
     assert done["via"] == "hid-events"
     assert "ignored posted text" in done["because"], done
-    assert actor.drive_calls == ["chord ctrl+a", "type"], (
-        f"the fallback did not replace the field before typing: {actor.drive_calls}"
+    # Proved empty, so typing into it loses nothing and needs no select: the select-and-
+    # replace is gone because on an unread or mismatched field it could delete the person's
+    # own text.
+    assert actor.drive_calls == ["type"], (
+        f"the fallback did more than type into a proved-empty field: {actor.drive_calls}"
     )
 
 
@@ -331,9 +334,10 @@ def test_a_retype_after_posted_text_replaces_the_field_instead_of_appending() ->
     actor = FakeDesktop(read_back=["", "hello"])
     done = actor.run({"line": 'type "hello"', "mode": "background"})
     assert done["pointer"] == "moved", done
-    assert actor.drive_calls == ["chord ctrl+a", "type"], (
-        f"the fallback appended instead of replacing: {actor.drive_calls}"
-    )
+    # An empty field is proved empty, so typing into it loses nothing and needs no select.
+    # The select-and-replace `556173fc` added is gone: on an unread or mismatched field it
+    # could delete what the person had written.
+    assert actor.drive_calls == ["type"], f"the fallback did more than type into a proved-empty field: {actor.drive_calls}"
 
 
 def test_a_posted_type_that_cannot_be_read_says_which_window_it_went_to() -> None:
@@ -343,10 +347,12 @@ def test_a_posted_type_that_cannot_be_read_says_which_window_it_went_to() -> Non
     window the characters were posted to and whether it is a field at all.
     """
     actor = FakeDesktop(read_back=[None])
-    done = actor.run({"line": 'type "hello"', "mode": "background"})
-    assert done["read_back"] == "unreadable", done
-    assert "posted_to" in done, done
-    assert "not a text field" in done.get("why_unreadable", ""), done
+    # An unreadable field is not an empty one: retyping it would either duplicate the line
+    # or overwrite whatever is in it, so the answer is a refusal that says so.
+    with pytest.raises(BackgroundRefused) as refusal:
+        actor.run({"line": 'type "hello"', "mode": "background"})
+    assert "could not read the field back" in str(refusal.value), str(refusal.value)
+    assert actor.drive_calls == [], f"typed into a field it could not read: {actor.drive_calls}"
 
 
 def test_a_background_chord_is_a_refusal_and_not_a_drive() -> None:
@@ -583,7 +589,7 @@ class NotepadReadBack(FakeDesktop):
     ("readable", "accept_posted", "drive_calls", "status"),
     [
         (True, True, [], "match"),
-        (True, False, ["chord ctrl+a", "type"], "match"),
+        (True, False, ["type"], "match"),
         (False, True, [], "unreadable"),
     ],
     ids=["matches", "readable-empty-retries", "empty-table-refused-read-does-not-retry"],
@@ -595,6 +601,13 @@ def test_notepad_gets_the_check_line_once(
 
     monkeypatch.setattr(readback, "DEADLINE_S", 0)
     actor = NotepadReadBack(readable=readable, accept_posted=accept_posted)
+    if not readable:
+        # A field that cannot be read is not a field that is empty: retyping it could
+        # duplicate the line or overwrite the person's own text, so it is refused instead.
+        with pytest.raises(BackgroundRefused):
+            actor.run({"line": 'type "drishti click check"', "mode": "background"})
+        assert actor.drive_calls == [], f"typed into a field it could not read: {actor.drive_calls}"
+        return
     done = actor.run({"line": 'type "drishti click check"', "mode": "background"})
     assert actor.elements_now() == []
     assert actor.value == "drishti click check"

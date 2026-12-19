@@ -30,6 +30,7 @@ STEP_S = 0.05
 
 
 MATCH = "match"
+EMPTY = "empty"
 DIFFERS = "differs"
 UNREADABLE = "unreadable"
 TYPING_UNREADABLE = "I sent the text but could not read the field back, so I did not type it again."

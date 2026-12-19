@@ -607,26 +607,6 @@ class DesktopActor:
         if report.refused:
             raise BackgroundRefused(report.code, report.words)
         if report.fell_back:
-            if verb == "type" and str(args.get("text", "")):
-                # The posted characters may have landed after all: the read that said
-                # otherwise is a read of one control, and a wrong or early one is a
-                # real case (the shipped exe typed the line, read the field, disagreed,
-                # and Drive put a second copy beside the first: read back 2). A retype
-                # that appends cannot tell "nothing landed" from "the read was wrong",
-                # so it replaces instead: select what the field holds, then type over
-                # it. An empty field loses nothing to that, and a field holding our own
-                # line stops holding two.
-                try:
-                    self._chord(["ctrl", "a"])
-                except Exception as exc:
-                    # No silent append: if the field cannot be replaced, the line is a
-                    # refusal with what is known, not a second copy beside the first.
-                    raise BackgroundRefused(
-                        background.POST_REFUSED,
-                        f"{report.window} took the posted text and the field could not be read back, and it "
-                        f"could not be selected to replace either ({exc}), so typing the line again would put "
-                        "a second copy beside whatever is there. Look at the window before relying on it.",
-                    ) from exc
             try:
                 done = self.run({**cmd, "mode": "drive"})
             except TypingMismatch as mismatch:
@@ -683,13 +663,27 @@ class DesktopActor:
                         f"the window the characters were posted to ({control:#x}) is not a text field, "
                         "so there was nothing to read the line back from"
                     )
-            return report, observation
-        if text in shown:
+            return background.refused(
+                background.POST_REFUSED,
+                f"I posted the line to {report.window} and could not read the field back, so I did not "
+                "type it again: retyping a field I cannot read would either duplicate the line or "
+                "overwrite whatever is already in it. Look at the window before relying on it.",
+            ), observation
+        if shown == text or text in shown:
             return report, readback.typing_observation(shown, text)
+        if shown.strip():
+            # The field holds something that is not our line. It may be the person's own
+            # draft, so the one thing not to do is select it and type over it.
+            return background.refused(
+                background.POST_REFUSED,
+                f"I posted the line to {report.window} and the field holds something else "
+                f"({len(shown)} characters that are not the line I sent), so I did not type it "
+                "again: replacing what is there could delete work that is not mine.",
+            ), {"before_retry_read_back": readback.DIFFERS}
         return background.fell_back(
             report.window,
-            f"{report.window} ignored posted text: the field holds {len(shown)} characters, not the requested line",
-        ), {"before_retry_read_back": readback.DIFFERS}
+            f"{report.window} ignored posted text and the field is empty, so real input is the only way left",
+        ), {"before_retry_read_back": readback.EMPTY}
 
     # -- the OS calls -------------------------------------------------------
 
