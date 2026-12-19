@@ -516,7 +516,7 @@ def _enlarged(image: bytes, factor: int) -> bytes | None:
         from PIL import Image
 
         with Image.open(io.BytesIO(image)) as opened:
-            bigger = opened.resize((opened.width * factor, opened.height * factor), Image.LANCZOS)
+            bigger = opened.resize((opened.width * factor, opened.height * factor), Image.Resampling.LANCZOS)
             buffer = io.BytesIO()
             bigger.save(buffer, format="PNG")
             return buffer.getvalue()

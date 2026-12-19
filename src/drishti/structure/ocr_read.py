@@ -95,11 +95,16 @@ def needs_ocr(tree: Sequence[Element], *, asked: str = "") -> bool:
     return False
 
 
-def _inside(box: tuple[int, int, int, int], container: tuple[int, int, int, int]) -> bool:
-    """Whether `box`'s centre lies inside `container`: the word is drawn on the control."""
-    x, y, w, h = box
+def _inside(box: Sequence[int], container: Sequence[int]) -> bool:
+    """Whether `box`'s centre lies inside `container`: the word is drawn on the control.
+
+    Both are a rect's `as_list()` - a list of four - so the parameter is a sequence
+    rather than a tuple: the type says what the function needs, four numbers in order,
+    not the container the caller happened to build.
+    """
+    x, y, w, h = box[0], box[1], box[2], box[3]
     cx, cy = x + w // 2, y + h // 2
-    left, top, width, height = container
+    left, top, width, height = container[0], container[1], container[2], container[3]
     return left <= cx < left + width and top <= cy < top + height
 
 
