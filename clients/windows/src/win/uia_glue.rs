@@ -213,6 +213,37 @@ impl WinAx {
         }
     }
 
+    /// What the element says now, for an element line's effect report: the
+    /// field's value, read exactly the way `act` reads the text it appends to,
+    /// under the same guard. The element came from the table this client built,
+    /// which never lists a password field or anything under one, so the guard
+    /// is the existing one and not a new rule.
+    ///
+    /// `Ok(None)` means the element has no value to read (a button), which is
+    /// not an error; `Err("stale_target")` means it is gone.
+    ///
+    /// Inherent rather than a trait method: the trait's `observe` arrives with
+    /// the input seam's effect reporting, and this is the reading it will
+    /// delegate to.
+    pub fn observe(&mut self, target: TargetBinding, element: &AxElement) -> Result<Option<String>, String> {
+        let start = probe::memo_start_time();
+        let (handle, is_password) = {
+            let found = tree_win::locate(&self.last, element, &start, target).ok_or("stale_target")?;
+            (found.handle, found.is_password)
+        };
+        if is_password {
+            return Err("bad_command: secure text fields are never read".into());
+        }
+        let live = self.store.get(handle).ok_or("stale_target")?.clone();
+        // SAFETY: ValuePattern on a live, non-password element of the target.
+        unsafe {
+            match live.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
+                Ok(p) => p.CurrentValue().map(|v| Some(v.to_string())).map_err(err("observe")),
+                Err(_) => Ok(None),
+            }
+        }
+    }
+
     fn patterns(e: &IUIAutomationElement) -> Patterns {
         // SAFETY: pattern queries on a live element; failures mean "not supported".
         unsafe {
