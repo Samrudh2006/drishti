@@ -110,3 +110,26 @@ def test_a_picture_that_was_drawn_is_reported_with_where_the_words_went(tmp_path
     assert saved.is_file()
     with Image.open(saved) as shown:
         assert shown.size == (320, 240)
+
+
+def test_the_first_picture_says_where_the_words_went_once_per_session(tmp_path: Path, monkeypatch: Any) -> None:
+    """The clause a person needs at the moment they first use it, and only then."""
+    from drishti.providers import image as picture_module
+
+    def drawn(instruction: str, out: Path, **_kwargs: Any) -> Answer:
+        buffer = io.BytesIO()
+        Image.new("RGB", (200, 200), (30, 60, 90)).save(buffer, "PNG")
+        Path(out).write_bytes(buffer.getvalue())
+        return Answer(
+            True,
+            f"made 200x200 picture at {out}, drawn by the image service at images.example.test",
+            {"path": str(out), "width": 200, "height": 200, "bytes": 50, "drawn_by": "images.example.test"},
+        )
+
+    monkeypatch.setattr(picture_module, "generate", drawn)
+    brain = brain_for(tmp_path, "https://images.example.test/{prompt}")
+    first = asyncio.run(brain.direct_artifact("generate an image of a donkey"))
+    second = asyncio.run(brain.direct_artifact("generate an image of a cat"))
+    assert first is not None and second is not None
+    assert "Your words went to images.example.test to be drawn" in first.summary
+    assert "Your words went to" not in second.summary

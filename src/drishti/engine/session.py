@@ -452,6 +452,13 @@ class SessionOurBrain(OurBrain):
             await self._say_line(said)
             return Result("error", error=str(exc), summary=said)
         said = artifact.said or f"I made {artifact.path.name}."
+        if artifact.kind == "image" and artifact.where and not getattr(self, "_picture_words_told", False):
+            # Once per session, at the moment the person first uses it: the words left
+            # this machine to be drawn, and where they went. The sentence that comes back
+            # with every picture names the service; this is the one-time clause that says
+            # the words went there, and it does not repeat.
+            said += f" Your words went to {artifact.where} to be drawn, and nothing else did."
+            self._picture_words_told = True
         front = self.frontmost_app()
         if front:
             said += f" If you meant to type it into {front}, say 'type it into {front}'."

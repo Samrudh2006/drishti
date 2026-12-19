@@ -92,6 +92,9 @@ class Artifact:
     # What to tell the person, when this lane has a truer sentence than "I made it".
     # A picture carries the address its words went to; the writers have nothing to add.
     said: str = ""
+    # The service that produced it, when one did. The session says this once per session,
+    # so a person learns where their words went the first time they use it.
+    where: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -102,6 +105,7 @@ class Artifact:
             "title": self.title,
             "notes": self.notes,
             "said": self.said,
+            "where": self.where,
         }
 
 
@@ -535,7 +539,15 @@ def _picture(instruction: str, path: Path, title: str, config: Any) -> Artifact:
         f"drawn by {answer.data.get('drawn_by')}",
         "the words went to that service to be drawn",
     ]
-    return Artifact(path=path, kind="image", bytes=size, title=title, notes=notes, said=answer.said)
+    return Artifact(
+        path=path,
+        kind="image",
+        bytes=size,
+        title=title,
+        notes=notes,
+        said=answer.said,
+        where=str(answer.data.get("drawn_by") or ""),
+    )
 
 
 def build(
