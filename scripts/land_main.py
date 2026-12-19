@@ -38,6 +38,32 @@ def ci_on_main(repo: str, token: str) -> tuple[str, str, int]:
     return "none", "", 0
 
 
+# Every commit that lands on main carries him as both author and committer. This was a
+# habit for a day, and habits are what let eight commits authored "Instinct Agent
+# <agent@instinct.com>" into the history on 18 December: the committer on those was
+# right, so a check that looked at one field would have passed them. Both fields are
+# checked here, on exactly the commits this push would add.
+HIM = ("Samrudh Dwivedula", "samrudhdwivedula12@gmail.com")
+
+
+def strangers_being_pushed() -> list[str]:
+    """The commits in origin/main..HEAD whose author or committer is not him."""
+    out = subprocess.run(  # noqa: S603 - a fixed command in this repository
+        ["git", "log", "--format=%h|%an|%ae|%cn|%ce|%s", "origin/main..HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    wrong: list[str] = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        sha, author, author_mail, committer, committer_mail, subject = line.split("|", 5)
+        if (author, author_mail) != HIM or (committer, committer_mail) != HIM:
+            wrong.append(f"{sha} author={author} <{author_mail}> committer={committer} <{committer_mail}> {subject}")
+    return wrong
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="push to main, or refuse because ci on main is running")
     parser.add_argument("--repo", default="Samrudh2006/drishti")
@@ -54,6 +80,14 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    strangers = strangers_being_pushed()
+    if strangers:
+        print(
+            "refusing: these commits do not carry him as both author and committer:\n  "
+            + "\n  ".join(strangers),
+            file=sys.stderr,
+        )
+        return 3
     print(f"ci on main is {status} at {head}; pushing")
     if args.dry_run:
         return 0
