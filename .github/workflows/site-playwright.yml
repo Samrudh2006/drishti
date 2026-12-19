@@ -27,6 +27,11 @@ jobs:
     name: Playwright site checks
     runs-on: ubuntu-22.04
     timeout-minutes: 10
+    # The compare page renders 1440x28,700, and at the default heap the desktop worker
+    # is SIGKILLed rather than failing a comparison. One worker and a bigger heap finish
+    # it in about 24 seconds; without them a future red here reads as a page change.
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
     defaults:
       run:
         working-directory: tests/site
@@ -43,7 +48,7 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - name: Check fallback font
         run: test -r /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
-      - run: npm test
+      - run: npm test -- --workers=1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
