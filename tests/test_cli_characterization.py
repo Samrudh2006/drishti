@@ -189,6 +189,7 @@ def test_version_prints_the_build_and_exits_zero(capsys: pytest.CaptureFixture[s
         ("gemini-live:gemini-4-live", "gemini"),
         ("gemini-computer-use:gemini-3.5-flash-lite", "gemini"),
         ("openai-responses:gpt-6", "openai"),
+        ("openai-realtime:x", "openai"),
         ("realtime:x", "openai"),
         ("qwen:qwen3", "dashscope"),
         ("qwen-omni:x", "dashscope"),
@@ -201,8 +202,21 @@ def test_version_prints_the_build_and_exits_zero(capsys: pytest.CaptureFixture[s
         ("unknown-vendor:x", "unknown-vendor"),
     ],
 )
-def test_a_spec_names_the_vendor_whose_key_it_needs(spec: str, vendor: str) -> None:
+def test_a_spec_names_the_vendor_whose_key_it_needs(
+    spec: str, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from drishti.config import Config
+    from drishti.engine import local_llm
+
     assert cli._key_vendor(spec) == vendor
+    cfg = Config(provider=spec, key_envs={vendor: ["DRISHTI_TEST_PLANNER_KEY"]})
+    state = local_llm.LocalState("ready", ("qwen3-vl:8b",))
+    monkeypatch.setattr(local_llm, "device", lambda: local_llm.Device("test", None, "test"))
+    monkeypatch.delenv("DRISHTI_TEST_PLANNER_KEY", raising=False)
+    assert local_llm.choose(cfg, state=state).reason == "no_key"
+    monkeypatch.setenv("DRISHTI_TEST_PLANNER_KEY", "not-sent")
+    choice = local_llm.choose(cfg, state=state)
+    assert choice.spec == spec and not choice.local
 
 
 @pytest.mark.parametrize(
@@ -214,6 +228,10 @@ def test_a_spec_names_the_vendor_whose_key_it_needs(spec: str, vendor: str) -> N
         "fake:demo",
         "nemotron:x",
         "ollama:qwen",
+        "llamacpp:local",
+        "llama.cpp:local",
+        "llama-cpp:local",
+        "demo:scripted",
         "lmstudio:x",
         "vllm:x",
         "openai-compatible:x",
@@ -642,13 +660,17 @@ def test_serve_says_where_the_key_came_from(monkeypatch: pytest.MonkeyPatch) -> 
     assert "model openrouter:google/x uses OPENROUTER_API_KEY, from Drishti.app (Keychain)" in cli.serve_notes(cfg)
 
 
-def test_serve_says_a_missing_key_will_fail_every_task(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Cfg(provider="openrouter:google/x", keys={})
+def test_serve_states_the_missing_key_without_dismissing_the_local_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    from drishti.config import Config
+
+    cfg = Config(provider="openrouter:google/x", decider="local", key_envs={"openrouter": ["OPENROUTER_API_KEY"]})
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv(cli.APP_KEYS_ENV, raising=False)
     notes = cli.serve_notes(cfg)
-    assert any(
-        note.startswith("model openrouter:google/x needs OPENROUTER_API_KEY, which is not set") for note in notes
-    )
+    assert any("which is not set" in note and "local vision model can plan tasks" in note for note in notes)
+    assert not any("tasks will fail" in note for note in notes)
+    cfg.local_llm = "ollama:qwen3-vl:8b"
+    assert any("Your local model: qwen3-vl:8b (ollama); Drishti checks it" in note for note in cli.serve_notes(cfg))
     monkeypatch.setenv(cli.APP_KEYS_ENV, "OPENROUTER_API_KEY")
     notes = cli.serve_notes(cfg)
     assert any("which is not saved in Drishti.app" in note for note in notes)

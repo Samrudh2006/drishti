@@ -37,6 +37,7 @@ from typing import Any, TextIO, cast
 
 from . import APP_NAME, __version__
 from .config import Config, ConfigError, ensure_config_dir, load_config, split_spec
+from .config import key_vendor as _key_vendor
 from .deliver import Refusal, build, route
 from .free_models import FREE_VISION_MODELS, config_block
 from .tasks import TaskOutcome, split_tasks, summarize
@@ -82,47 +83,6 @@ def _config_from_args(args: argparse.Namespace) -> Config:
         cfg.exclude_bundle_ids = list(cfg.exclude_bundle_ids) + list(args.exclude_app)
     _apply_key_envs(cfg, getattr(args, "key_env", None))
     return cfg
-
-
-def _key_vendor(spec: str) -> str | None:
-    """The vendor whose key a spec needs (None = no key needed)."""
-    vendor, rest = split_spec(spec)
-    if vendor in {
-        "local",
-        "heuristic",
-        "none",
-        "fake",
-        "nemotron",
-        "ollama",
-        "lmstudio",
-        "vllm",
-        "openai-compatible",
-        "whisper-local",
-        "chatgpt",
-        "codex",
-        "parakeet",
-        "canary",
-        "whisper",
-    }:
-        return None
-    if vendor == "structured":
-        return _key_vendor(rest)
-    if vendor in {"jev", "typesafe"} and rest.startswith("openrouter:"):
-        return "openrouter"
-    return {
-        "openai-decisions": "openai",
-        "decisions": "openai",
-        "jev": "typesafe",
-        "claude": "anthropic",
-        "google": "gemini",
-        "gemini-live": "gemini",
-        "gemini-computer-use": "gemini",
-        "openai-responses": "openai",
-        "openai-realtime": "openai",
-        "realtime": "openai",
-        "qwen": "dashscope",
-        "qwen-omni": "dashscope",
-    }.get(vendor, vendor)
 
 
 def _vendor_has_key(cfg: Config, spec: str) -> bool:
@@ -1913,23 +1873,26 @@ def serve_notes(cfg: Config) -> list[str]:
 
     if offline.on(cfg):
         spec, _sentence = offline.spec_for(cfg)
-        notes.append(f"offline is on: {spec} answers on this machine, and hosted providers and network features are refused")
+        notes.append(
+            f"offline is on: Drishti will try {spec} on this machine. Hosted providers and network features are refused."
+        )
         return notes
     from_app = os.environ.get(APP_KEYS_ENV)
     key_vendor = _key_vendor(cfg.provider)
     if not _vendor_has_key(cfg, cfg.provider):
-        env = KEY_ENV_FOR.get(key_vendor or "", f"a {key_vendor} key")
+        envs = cfg.key_envs.get(key_vendor or "", [])
+        env = envs[0] if envs else KEY_ENV_FOR.get(key_vendor or "", f"a {key_vendor} key")
         if from_app is not None:
-            notes.append(
-                f"model {cfg.provider} needs {env}, which is not saved in Drishti.app: tasks will fail "
-                "until you paste it in Settings > Models or pick another model"
-            )
+            note = f"model {cfg.provider} needs {env}, which is not saved in Drishti.app. Add it in Settings > Models."
         else:
-            notes.append(
-                f"model {cfg.provider} needs {env}, which is not set: tasks will fail until you export "
-                f"{env}=... before starting this brain, or pick another model. Keys saved in "
-                "Drishti.app reach only the brain the app starts"
-            )
+            note = f"model {cfg.provider} needs {env}, which is not set. Set or export it before starting this brain."
+        # Reachability is decided when a task needs a planner, not at startup.
+        if named := cfg.local_llm.strip():
+            vendor, model = split_spec(named)
+            note += f" Your local model: {model or named} ({vendor}); Drishti checks it when planning starts."
+        elif cfg.local_when_no_key:
+            note += " A ready local vision model can plan tasks without a key; Drishti checks when planning starts."
+        notes.append(note)
     elif key_vendor is not None:
         src = cfg.api_key_source(key_vendor)
         supplied = set(filter(None, (from_app or "").split(",")))

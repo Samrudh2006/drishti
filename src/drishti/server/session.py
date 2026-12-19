@@ -1303,7 +1303,22 @@ class Session:
 
         return get_pointer(self.cfg.pointer, self.cfg)
 
-    def brain(self, provider: Any = None, decider: Any = None, planning: Any = False, model: Any = None) -> Any:
+    def _planner_spec(self, provider: str | None) -> str:
+        if getattr(self.cfg, "demo", False) and not provider:
+            from drishti.engine.provider.fake import DEMO_SPEC
+
+            return DEMO_SPEC
+        return provider or str(self.cfg.provider)
+
+    def brain(
+        self,
+        provider: Any = None,
+        decider: Any = None,
+        planning: Any = False,
+        model: Any = None,
+        *,
+        check_key: bool = False,
+    ) -> Any:
         """planning=True: the provider writes the lines (a task), not the owner (`act`).
         model: a provider object to use instead of building one (instant commands)."""
         cfg = self.cfg
@@ -1317,7 +1332,9 @@ class Session:
         # Drishti: our sink unless the vendored loop is named (engine/select.sink_class).
         from drishti.engine.select import engine_from_env as _engine_choice, gate_class as _gate_class, sink_class
 
-        sink = sink_class(_engine_choice())(self, scripted=planning and scripted(provider or cfg.provider))
+        spec = self._planner_spec(provider)
+        demo = split_spec(spec)[0] == "demo"
+        sink = sink_class(_engine_choice())(self, scripted=planning and (demo or scripted(spec)))
         sink.held.keys = list(self.state.get("held", []))
         guide = self.mode == "guide"
         # Drishti: our own engine unless the vendored loop is named
@@ -1387,13 +1404,12 @@ class Session:
                     pass
             chosen = get_provider(spec, cfg)
         else:
-            if getattr(cfg, "demo", False) and not provider:
-                from drishti.engine.provider.fake import DEMO_SPEC
-
-                hosted = get_provider(DEMO_SPEC, cfg)
-            else:
-                hosted = get_provider(provider or cfg.provider, cfg)
-            chosen = pair(cfg, hosted, tell=say) if wanted else hosted
+            hosted = get_provider(spec, cfg)
+            chosen = pair(cfg, hosted, tell=say) if wanted and not demo else hosted
+            # No separate local probe before choosing: it can disagree with the
+            # planner and used to reject tasks before the local fallback could run.
+            if check_key and chosen is hosted:
+                self.require_key(spec)
         # The client's capture, when this brain runs next to one: asked for a fresh
         # look before a coordinate line goes out, so the picture the coordinates
         # came from is checked against the screen at the moment of the action. Only
@@ -1587,11 +1603,11 @@ class Session:
         if self.turn_busy():
             raise ValueError("busy, stop the active task first")
 
-    def require_key(self, spec: Any) -> Any:
-        """Raise MissingKey when `spec` needs an API key that is not set."""
-        from drishti.cli import _key_vendor
+    def require_key(self, spec: str) -> None:
+        """Raise MissingKey when the selected spec needs an API key that is not set."""
+        from drishti.config import key_vendor
 
-        vendor = _key_vendor(spec)
+        vendor = key_vendor(spec)
         if vendor is not None and self.cfg.api_key(vendor) is None:
             envs = self.cfg.key_envs.get(vendor) or [vendor.upper() + "_API_KEY"]
             raise MissingKey(vendor, envs[0])
@@ -1718,19 +1734,22 @@ class Session:
             )
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
-        if getattr(self.cfg, "adaptive_chains", None):
+        adaptive = bool(getattr(self.cfg, "adaptive_chains", None))
+        if adaptive:
             if provider is not None or decider not in (None, "local"):
                 raise ValueError("Adaptive sessions do not accept per-task provider or paid decider overrides")
-        else:
-            self.require_key(provider or self.cfg.provider)
         # A scripted planner (fake:demo and friends) replays fixed clicks and
         # keys without looking at the screen: never let them reach a real app.
-        if scripted(provider or self.cfg.provider) and not self.scripted_ok(mode or self.mode):
+        spec = self._planner_spec(provider)
+        requested_mode = mode or self.mode
+        if (scripted(spec) and not self.scripted_ok(requested_mode)) or (
+            split_spec(spec)[0] == "demo" and requested_mode not in ("dry-run", "guide")
+        ):
             raise DryRunOnly()
         previous = self.mode
         self.mode = mode or self.mode
         try:
-            b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None)
+            b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None, check_key=not adaptive)
             if speech_end is not None:
                 from drishti.engine.role_brains import RolePlanner
 

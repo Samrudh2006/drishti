@@ -75,7 +75,7 @@ def no_key_ending(name: str, env: str) -> str:
     """
     return (
         f"No key for {name}. Nothing can be planned until a model is set up. "
-        "The way that needs no key: `drishti local` names a model this machine can run. "
+        "Install and start a local model to run without a key; `drishti local` shows how. "
         f"Or add one in Settings > Models, or set {env}, and `drishti free-models` lists "
         "the OpenRouter models that cost nothing."
     )

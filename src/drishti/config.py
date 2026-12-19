@@ -694,3 +694,48 @@ def split_spec(spec: str) -> tuple[str, str]:
     if not sep:
         return vendor.strip().lower(), ""
     return vendor.strip().lower(), rest.strip()
+
+
+def key_vendor(spec: str) -> str | None:
+    """The vendor whose key a spec needs (None = no key needed)."""
+    vendor, rest = split_spec(spec)
+    if vendor in {
+        "local",
+        "heuristic",
+        "none",
+        "fake",
+        "nemotron",
+        "ollama",
+        "llamacpp",
+        "llama.cpp",
+        "llama-cpp",
+        "demo",
+        "lmstudio",
+        "vllm",
+        "openai-compatible",
+        "whisper-local",
+        "chatgpt",
+        "codex",
+        "parakeet",
+        "canary",
+        "whisper",
+    }:
+        return None
+    if vendor == "structured":
+        return key_vendor(rest)
+    if vendor in {"jev", "typesafe"} and rest.startswith("openrouter:"):
+        return "openrouter"
+    return {
+        "openai-decisions": "openai",
+        "decisions": "openai",
+        "jev": "typesafe",
+        "claude": "anthropic",
+        "google": "gemini",
+        "gemini-live": "gemini",
+        "gemini-computer-use": "gemini",
+        "openai-responses": "openai",
+        "openai-realtime": "openai",
+        "realtime": "openai",
+        "qwen": "dashscope",
+        "qwen-omni": "dashscope",
+    }.get(vendor, vendor)

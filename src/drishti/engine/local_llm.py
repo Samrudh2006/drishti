@@ -38,7 +38,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from drishti.config import DEFAULT_BASE_URLS, Config, split_spec
+from drishti.config import DEFAULT_BASE_URLS, Config, key_vendor, split_spec
 from drishti.engine.model_defaults import DEFAULT_MODEL, UPGRADE_MODEL
 from drishti.engine.provider import get_provider, llamacpp, ollama
 from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
@@ -272,10 +272,8 @@ class Choice:
 
 def _hosted_key(config: Config, spec: str) -> bool:
     """Whether a spec's vendor has a key, or needs none. A local spec needs none."""
-    vendor, _model = split_spec(spec)
-    if vendor in LOCAL_VENDORS or vendor not in config.key_envs:
-        return True
-    return bool(config.api_key(vendor))
+    vendor = key_vendor(spec)
+    return vendor is None or vendor not in config.key_envs or bool(config.api_key(vendor))
 
 
 def model_on_machine(config: Config, state: LocalState, spec: str = "") -> str:
@@ -304,6 +302,7 @@ def choose(
     state: LocalState | None = None,
     first_token_s: float | None = None,
     hosted: str = "",
+    probe_local: Callable[[str, Config], LocalState] | None = None,
 ) -> Choice:
     """Local when it is there and quick enough, hosted otherwise, with the reason in words.
 
@@ -319,6 +318,7 @@ def choose(
 
     config = config or Config()
     hosted = hosted or config.provider
+    ask = probe_local or probe
     spec = str(getattr(config, "local_llm", "") or "").strip()
     if not spec and offline.on(config):
         spec = offline.spec_for(config)[0]
@@ -326,7 +326,7 @@ def choose(
         # A local server is only asked when the named provider cannot answer: this
         # never overrides a provider that has a key.
         suggested = suggest(config)
-        found = state if state is not None else probe(suggested.spec, config)
+        found = state if state is not None else ask(suggested.spec, config)
         if found.server == "ready":
             picked = model_on_machine(config, found, suggested.spec)
             if picked:
@@ -344,7 +344,7 @@ def choose(
         sentence = f"local_llm = {spec!r} is not a local backend; local models are {known}. Using {hosted} instead."
         return Choice(hosted, False, "not_local", sentence)
     if state is None:
-        state = probe(spec, config)
+        state = ask(spec, config)
     if state.server != "ready":
         advice = (
             'Fix that address, or set local_llm = "" to stop asking for it.'
@@ -381,12 +381,7 @@ def hosted_usable(config: Config, provider: Provider) -> bool:
     person's own `codex` - is a real fallback and keeps the budget.
     """
     name = str(getattr(provider, "name", "") or "")
-    vendor = name.partition(":")[0].strip().lower()
-    if not vendor or vendor in LOCAL_VENDORS:
-        return True
-    if vendor not in config.key_envs:
-        return True
-    return bool(config.api_key(vendor))
+    return not name or _hosted_key(config, name)
 
 
 _WHY = {
@@ -585,9 +580,8 @@ def pair(
 ) -> Provider:
     """`hosted` with the configured local model in front of it, or `hosted` alone.
 
-    The one call a session makes. With `local_llm` empty - the default - the
-    provider it was given comes back untouched, so a machine with no local model
-    behaves exactly as it did before this existed.
+    If no local model is selected, the provider comes back untouched. A session
+    can then check that exact spec for its key without probing twice.
 
     A local model with nothing usable behind it comes back on its own, with no budget:
     a budget over a provider that cannot answer spends the wait on every turn and then
