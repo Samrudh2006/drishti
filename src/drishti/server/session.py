@@ -2059,6 +2059,14 @@ class Session:
                 if not await self.ring.wait_first():
                     log("elements: no frame arrived before the plan")
                 self.refresh_elements()
+                if getattr(self, "elements_unread", False):
+                    # The plan path says the same sentence as the action path, from the
+                    # same function: the screen could not be read. Said now, before the
+                    # model plans from nothing, so he is never told later that a control
+                    # was missing from a screen nobody read.
+                    from drishti.engine.unread_screen import for_unread
+
+                    await self.emit("say", text=for_unread())
                 # The element count rides `task.updated`, and the publish above went out
                 # before the table was read: the brain said 26 while the client counted
                 # 0, each honest about a different question. Send it again now that the
