@@ -28,10 +28,18 @@ def test_the_image_service_receives_the_words_that_were_asked_for() -> None:
     assert ROLES["image_route"] == ("image generator", "the words you asked to be turned into a picture")
 
 
-def test_the_default_config_names_the_image_service() -> None:
+def test_the_default_config_names_no_image_service() -> None:
+    """Pictures are off until somebody names an address, so there is no line to read."""
     assert "image_route" in ADDRESS_FIELDS
-    body = text(Config())
-    assert "image generator -> image.pollinations.ai" in body, body
+    assert Config().image_route == ""
+    assert "image generator ->" not in text(Config())
+
+
+def test_a_named_image_service_is_on_the_list_with_what_it_receives() -> None:
+    config = Config()
+    config.image_route = "https://stablehorde.net"
+    body = text(config)
+    assert "image generator -> stablehorde.net" in body, body
     assert "the words you asked to be turned into a picture" in body
 
 

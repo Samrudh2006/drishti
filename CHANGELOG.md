@@ -44,16 +44,26 @@ Newest first. Versions follow the tags in this repository.
   rendered as a text card: a file named `donkey.png` full of words, reported as "I made
   it". A poster is words laid out and stays the right answer to "make a poster", "a
   banner" and "a cover"; `image`, `picture` and `graphic` now go to
-  `providers/image.py`, which asks the service named by `config.image_route` for the
-  picture and decodes the reply before saving anything - a format this build can name, at
-  least 64 pixels each way - and otherwise refuses in one sentence that names what went
-  wrong: an empty reply, an HTML error page, a rate limit, a paid plan, an address that
-  cannot be reached, or no address set at all. A save that fails leaves no `.part` file
-  behind, and a JPEG reply is re-encoded once as PNG so the file's own name is true. The
-  default route is free and needs no account, key or card, and it is on the disclosure
-  list (`image generator -> image.pollinations.ai: the words you asked to be turned into
-  a picture`) because the words leave this machine to be drawn. Nothing is written until
-  the picture has decoded, and the sentence that comes back says which address drew it.
+  `providers/image.py`, which asks an image service for the picture and decodes the reply
+  before saving anything - a format this build can name, at least 64 pixels each way -
+  and otherwise refuses in one sentence that names what went wrong: an empty reply, an
+  HTML error page, a rate limit, a paid plan, an address that cannot be reached, or no
+  address set at all. A save that fails leaves no `.part` file behind, and a reply that
+  is not PNG is re-encoded once so the file's own name is true.
+
+  Two shapes sit behind the same call, because two kinds of service draw: one GET with
+  `{prompt}` in the address, and a posted job polled to completion (Stable Horde, the
+  public anonymous key, open source, no account). `config.image_route` is the address
+  and it is empty by default, so a picture request is a refusal until somebody names
+  one: the free one-GET route stamps its own logo in the corner (measured with and
+  without its `nologo` parameter - 5 to 7 percent near-white pixels in the bottom-right
+  crop against 0 in the bottom-left) and allows one picture every 45 seconds per
+  network, and the free queue route measured at queue position ~900 and a 30-minute
+  estimate. A branded picture is not one this product made, and a thirty-minute wait is
+  not a default. The sentence that comes back with a picture says which address drew it
+  and, for the queue, how long it waited; `drishti disclosure` lists the service with
+  every other destination that receives something a person typed. Its 402 for the free
+  tier's own limit is read from the body and reported as a wait, not as a paid plan.
 
 - **The protocol document is written in our words.** 47 descriptions - the document's
   own and every payload and property that had one - were upstream's prose. They are

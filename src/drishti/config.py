@@ -283,10 +283,12 @@ class Config:
     # Where a picture comes from. A picture is not a poster: nothing in this build can
     # draw what "an image of a donkey" asks for, so the words go to a service that
     # draws. This is the address they go to, with {prompt}, {width} and {height} filled
-    # in. The default is free and needs no account, key or card. "" turns pictures off,
-    # and the answer is then one sentence saying so rather than a poster under a .png
-    # name - the wrong answer this field exists to end.
-    image_route: str = "https://image.pollinations.ai/prompt/{prompt}?width={width}&height={height}"
+    # in. It is empty on purpose: the free route this build was tested against stamps its
+    # own logo in the corner of every picture (measured, with and without its `nologo`
+    # parameter), and a branded picture is not one this product made. A person who names
+    # an address here gets pictures from it, with the sentence saying where the words
+    # went; with nothing here, the answer is one sentence saying why there is no picture.
+    image_route: str = ""
     # One utterance can carry several instructions: split them into queued tasks.
     # The guard that read this was reading a field on neither config class, so the
     # setting did nothing and splitting was always on. DRISHTI_QUEUE_SPLIT sets it.

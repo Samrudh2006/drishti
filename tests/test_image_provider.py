@@ -232,3 +232,113 @@ def test_a_save_that_fails_leaves_no_partial_file_behind(tmp_path: Path, monkeyp
             transport=served(a_picture()),
         )
     assert list(tmp_path.iterdir()) == []
+
+
+def horde(after: int = 2, picture_bytes: bytes | None = None) -> httpx.MockTransport:
+    """The three endpoints of a queue service: post a job, poll it, collect it."""
+    import base64
+
+    state = {"polls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/generate/async"):
+            return httpx.Response(202, json={"id": "job-1", "kudos": 6.0})
+        if "/generate/check/" in path:
+            state["polls"] += 1
+            if state["polls"] < after:
+                return httpx.Response(200, json={"done": False, "queue_position": 900, "wait_time": 1800})
+            return httpx.Response(200, json={"done": True, "queue_position": 0, "wait_time": 0})
+        if "/generate/status/" in path:
+            return httpx.Response(
+                200, json={"generations": [{"img": base64.b64encode(picture_bytes or a_picture((256, 256))).decode()}]}
+            )
+        return httpx.Response(404, json={"message": "no such endpoint"})
+
+    return httpx.MockTransport(handler)
+
+
+def test_a_queued_service_is_posted_to_and_collected(tmp_path: Path) -> None:
+    """Stable Horde is a job, not a GET: post, poll, collect, and verify the picture."""
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "donkey.png",
+        route="https://stablehorde.test",
+        transport=horde(),
+        poll_s=0,
+    )
+    assert answer.ok, answer.said
+    assert answer.data["drawn_by"] == "stablehorde.test"
+    assert answer.data["width"] == 256
+    with Image.open(tmp_path / "donkey.png") as saved:
+        assert saved.format == "PNG"
+
+
+def test_the_sentence_says_how_long_the_queue_took(tmp_path: Path) -> None:
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "donkey.png",
+        route="https://stablehorde.test",
+        transport=horde(after=3),
+        poll_s=0,
+    )
+    assert answer.ok, answer.said
+    assert "after waiting" in answer.said
+    assert "waited_s" in answer.data
+
+
+def test_a_job_still_queued_after_the_wait_is_refused_with_the_position(tmp_path: Path) -> None:
+    out = tmp_path / "donkey.png"
+    answer = picture.generate(
+        "generate an image of a donkey",
+        out,
+        route="https://stablehorde.test",
+        transport=horde(after=10_000),
+        timeout_s=0.0,
+        poll_s=0,
+    )
+    assert not answer.ok
+    assert "still queued" in answer.said
+    assert "900" in answer.said
+    assert not out.exists()
+
+
+def test_a_job_that_finishes_empty_is_refused(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/generate/async"):
+            return httpx.Response(202, json={"id": "job-1"})
+        if "/check/" in request.url.path:
+            return httpx.Response(200, json={"done": True})
+        return httpx.Response(200, json={"generations": []})
+
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "donkey.png",
+        route="https://stablehorde.test",
+        transport=httpx.MockTransport(handler),
+        poll_s=0,
+    )
+    assert not answer.ok
+    assert "no picture in it" in answer.said
+
+
+def test_the_service_s_own_free_limit_is_not_called_a_paid_plan(tmp_path: Path) -> None:
+    """A 402 that says FREE_LIMIT is a wait, and saying "pay" would be a lie."""
+    body = {
+        "status": 402,
+        "success": False,
+        "error": {
+            "code": "FREE_LIMIT",
+            "message": "Free limit reached: 1 image every 45 seconds per network. Retry after 43s, or get "
+            "unlimited images with a Pollinations API key",
+        },
+    }
+    answer = picture.generate(
+        "generate an image of a donkey",
+        tmp_path / "donkey.png",
+        route=ROUTE,
+        transport=served(httpx.Response(402, json=body).content, status=402, content_type="application/json"),
+    )
+    assert not answer.ok
+    assert "one picture every 43 seconds" in answer.said
+    assert "paid plan" not in answer.said

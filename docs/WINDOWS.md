@@ -51,7 +51,7 @@ profile: `--setup` shows the page from a checkout on purpose.
 drishti make "make a presentation about Telugu speech models" --out .
 drishti make "write a report about the launch" --format docx
 drishti make "create a poster for the demo" --format png
-drishti make "generate an image of a donkey" --format image
+drishti make "generate an image of a donkey" --format image   # needs image_route, see below
 drishti make "make a video about the build plan" --format mp4
 drishti do "make a poster about the demo, then write a report about the launch"
 ```
@@ -59,12 +59,26 @@ drishti do "make a poster about the demo, then write a report about the launch"
 A poster is this build laying the words of the request out on a card, and it is what
 `--format png` writes. A picture is not: nothing here can draw a donkey, so
 `--format image` (or "generate an image of ...", "make me a picture of ...") sends the
-words to the image service named by `image_route` in the config, which is free and
-needs no account, key or card, and the reply is decoded and measured before anything
-is saved. The sentence that comes back says which address drew it, `drishti
-disclosure` lists it with every other service that receives something you typed, and
-`image_route = ""` turns pictures off: the answer is then one sentence saying so, not
-a poster under a `.png` name.
+words to an image service, and the reply is decoded and measured before anything is
+saved. `image_route` in the config is that address, and it is empty by default, so a
+picture request is one sentence saying no service is set - never a poster under a
+`.png` name.
+
+Two free routes are known, and neither is the default:
+
+- `image_route = "https://stablehorde.net"` - Stable Horde, open source, the public
+  anonymous key, no account and no card, and no mark on the picture. It is a queue:
+  the job is posted and collected, and an anonymous request measured on 2026-12-19 sat
+  at queue position ~900 with a 30-minute estimate. The sentence that comes back says
+  how long it waited.
+- `image_route = "https://image.pollinations.ai/prompt/{prompt}?width={width}&height={height}"`
+  - one GET, a picture in seconds, one picture every 45 seconds per network, and a
+  `pollinations.ai` mark stamped in the bottom-right corner that its `nologo` parameter
+  does not remove. Measured, not assumed.
+
+Whichever is set, the sentence that comes back says which address drew the picture and
+`drishti disclosure` lists it with every other service that receives something you
+typed, because the words leave this machine to be drawn.
 
 `drishti do` splits one instruction into several and carries them out in order:
 "then", "after that", "also", semicolons, numbered lists, sentence boundaries,
