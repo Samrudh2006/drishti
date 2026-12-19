@@ -301,6 +301,17 @@ class Client:
         self._focus_binding: dict[str, Any] | None = None
         self._focus_after_cmd = ""
         self._deadline_timer: threading.Timer | None = None
+        # The element table this client pushes beside its frames. The reader is made once
+        # (a walk is expensive and the session's cache wants the same object), the table
+        # is compared against the last one so an unchanged tree costs one small message,
+        # and the time of the last read keeps a 1 Hz frame loop from walking the tree
+        # every second. A client that cannot act on elements never fills these in: the
+        # brain would only be shown names it cannot press.
+        self._elements_reader: Any = None
+        self._elements_at = 0.0
+        self._elements_signature = ""
+        self._elements_table = ""
+        self._elements_serial = 0
 
     # ------------------------------------------------------------- what we offer
     def modes(self) -> list[str]:
@@ -574,8 +585,91 @@ class Client:
         # screen and building a file from it. Reported when it changes, not with
         # every frame: the brain treats a client.state as a fresh focus report, and
         # one per frame would keep telling it the focus had just moved.
+        await self.elements(width, height)
         await self.state()
         self.report.frames += 1
+
+    ELEMENTS_INTERVAL = 1.0
+    ELEMENTS_READ_S = 1.0
+
+    async def elements(self, width: int, height: int) -> None:
+        """Send the target app's element table beside this frame, when we can act on one.
+
+        The protocol has carried `ax.elements` since the beginning and only the Rust
+        clients ever sent it: the Python client pushed a picture and nothing else, so a
+        brain that is not on this machine - the case the wire exists for - had no way to
+        learn a control's name and every line it wrote was a coordinate. This is the
+        push, from the tree the same client reads before it acts.
+
+        Four rules, each of them a way this stays honest:
+
+        * only when `elements` is one of this client's capabilities. That capability is
+          offered only when there is an actor to carry `press #N` out; a table from a
+          client that cannot press is names the brain is told to use and cannot.
+        * only with a declared target app. The brain accepts tables from a client bound
+          to one app and refuses them otherwise (PROTOCOL.md, `server/session.py`), and a
+          refusal here would be a table sent every second for nothing.
+        * at most once a second, and `unchanged: true` when the tree is the same as the
+          last one: a frame loop runs at 1 Hz and a walk of a real tree costs more than
+          the frame does.
+        * a reader that fails sends nothing at all. An empty table is a claim that the
+          screen has no controls on it, which is the one thing this must never say when
+          the truth is that the read did not happen.
+        """
+        if not self.target_app or "elements" not in self.capabilities():
+            return
+        now = time.monotonic()
+        if now - self._elements_at < self.ELEMENTS_INTERVAL:
+            return
+        self._elements_at = now
+        reader = self._elements_reader
+        if reader is None:
+            try:
+                from drishti.structure.reader import make_reader
+
+                if sys.platform not in ("win32", "linux") and not sys.platform.startswith("linux"):
+                    return  # no reader for this desktop, so no table is claimed
+                reader = make_reader(
+                    "win32" if sys.platform == "win32" else "linux",
+                    timeout_s=self.ELEMENTS_READ_S,
+                )
+            except Exception:
+                return
+            self._elements_reader = reader
+        try:
+            found = await asyncio.to_thread(reader.read)
+        except Exception:
+            return
+        if not found:
+            return
+        from types import SimpleNamespace
+
+        from drishti.client.ax import actionable, table_payload
+
+        payload = table_payload(
+            actionable(found),
+            frame=SimpleNamespace(width=width, height=height, meta={"display": 1}),
+            display=SimpleNamespace(width_pt=self.display[0], height_pt=self.display[1]),
+            frame_seq=self._seq,
+            table_id=self._elements_table or "c0",
+        )
+        if not payload.get("elements"):
+            # Every element was dropped by the frame's own bounds: a scale or an origin
+            # is wrong, and an empty table would read as a screen with no controls.
+            return
+        signature = json.dumps(payload["elements"], sort_keys=True)
+        if signature == self._elements_signature and self._elements_table:
+            await self.send(
+                "ax.elements",
+                {"table": self._elements_table, "frame_seq": self._seq, "frame": [width, height], "unchanged": True},
+            )
+            return
+        self._elements_serial += 1
+        self._elements_table = f"c{self._elements_serial}"
+        self._elements_signature = signature
+        payload["table"] = self._elements_table
+        payload["frame"] = [width, height]
+        await self.send("ax.elements", payload)
 
     async def audio(self, pcm: bytes, *, captured: float | None = None) -> None:
         """One block of speech, in the same envelope the brain already reads frames in.

@@ -41,7 +41,7 @@ from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
 from drishti.engine import consent
 from drishti.engine.routines import Recording
-from drishti.elements import STALE_AFTER_S, ActionList, ElementStore
+from drishti.elements import NO_TABLE_REMOTE, STALE_AFTER_S, ActionList, ElementStore, no_reader_note
 from drishti.pill.feed import PillFeed
 from drishti.engine.types import Frame
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
@@ -53,6 +53,12 @@ from drishti.server import routines, skillreplay
 # the read it is checked against has to answer quickly or the line is refused.
 PLAN_READ_S = 2.0
 ACTION_READ_S = 1.0
+
+# The desktops this build can read a window's controls on, as `platforms.resolve_platform`
+# names them. Windows reads UI Automation; Linux reads AT-SPI (`structure.reader`
+# picks the reader, `structure/atspi_linux.py` is the Linux half). A desktop that is not
+# here has no reader at all, and `refresh_elements` says so instead of reading nothing.
+READER_PLATFORMS = ("windows", "linux")
 
 HEADER = struct.Struct(">BdI")
 ACTION_TIMES_KEPT = 200
@@ -3205,7 +3211,19 @@ class Session:
 
         reader = getattr(self, "_element_reader", None)
         if reader is None:
-            reader = make_reader(timeout_s=float(getattr(self, "_read_deadline", PLAN_READ_S)))
+            # The reader for the machine the client is on, not for the machine this
+            # process happens to run on: a Linux brain next to a Linux client reads
+            # AT-SPI, and a Windows client is read through UI Automation whichever OS
+            # the brain is running. `make_reader` names the platforms the way `sys.platform`
+            # does, which is why "windows" is spelled "win32" here.
+            try:
+                which = resolve_platform(self.platform)
+            except ValueError:
+                which = ""
+            reader = make_reader(
+                platform="win32" if which == "windows" else "linux",
+                timeout_s=float(getattr(self, "_read_deadline", PLAN_READ_S)),
+            )
             self._element_reader = reader
         cache = getattr(self, "_element_cache", None)
         if cache is None:
@@ -3275,9 +3293,21 @@ class Session:
     def refresh_elements(self, *, force: bool = False) -> None:
         """Read the window in front and keep its element table for the next turn.
 
-        A local brain has no client sending `ax.elements`, so on a box that has UIA
-        it reads the tree itself. Off Windows, or with no reader installed, this
-        does nothing: an empty table is honest, a made-up one is not.
+        A local brain has no client sending `ax.elements`, so on a box that has a reader
+        it reads the tree itself: UI Automation on Windows, AT-SPI on Linux
+        (`structure.reader.make_reader` picks, from the machine the client is on). It used
+        to be Windows only, which is why the AT-SPI reader - written, tested, and imported
+        by nothing - was a vocabulary no session ever filled.
+
+        Three cases have nothing to read, and each says why where the planner reads it,
+        because an empty table with no sentence reads as "this screen has no controls on
+        it" - a claim about a screen nobody read:
+
+        * the client is on another machine, so its tree is not ours to read. A client
+          that sends its own `ax.elements` is the only way a remote brain gets a table,
+          and one that has not sent any is told apart from a screen with nothing on it;
+        * the desktop has no reader in this build;
+        * no frame has arrived yet, so there is nothing to read against.
 
         The read is cached for up to three seconds (see `_elements_read`): a repeat
         action against the same window reuses the list, and anything older than the
@@ -3287,23 +3317,43 @@ class Session:
         # could act reported `elements: 0` and there was no way to tell from outside
         # whether the reader was missing, refused, or simply found nothing: the three
         # cases all returned in silence.
-        if not self.same_machine or self.platform != "windows":
-            log(f"elements: not read (same_machine={self.same_machine}, platform={self.platform!r})")
+        try:
+            platform = resolve_platform(self.platform)
+        except ValueError:
+            platform = str(self.platform or "")
+        if not self.same_machine:
+            if self.elements.count == 0:
+                self.elements.note = NO_TABLE_REMOTE
+            log(
+                "elements: not read (the client is on another machine, so its tree is not ours to read; "
+                f"it has sent {self.elements.count} elements of its own)"
+            )
+            return
+        if platform not in READER_PLATFORMS:
+            self.elements.note = no_reader_note(platform)
+            log(f"elements: not read (no accessibility reader for {platform!r} in this build)")
             return
         frame = self.ring.newest()
         if frame is None:
             log("elements: not read (no frame yet)")
             return
         self.elements_unread = False
+        # The Windows reader has its own timeout type and a retry that is only worth
+        # making when the reader is not degraded. The AT-SPI reader has neither, so the
+        # tuple is empty there and no `except` clause of ours can catch anything: the
+        # generic handler below still reports what happened.
+        timeouts: tuple[type[BaseException], ...] = ()
         try:
             from drishti.client import ax as ax_module
             from drishti.client.ax import actionable, table_payload
 
-            from drishti.structure.uia_win import UiaTimeout
+            if platform == "windows":
+                from drishti.structure.uia_win import UiaTimeout
 
+                timeouts = (UiaTimeout,)
             try:
                 found = self._elements_read(force=force)
-            except UiaTimeout:
+            except timeouts:
                 # A window that did not answer is not a window with nothing in it. One
                 # retry, because a provider that hangs once is common and nothing is
                 # being acted on yet; none while the reader is degraded, because that is
@@ -3313,7 +3363,7 @@ class Session:
                 if worker is not None and worker.degraded():
                     raise
                 found = self._elements_read(force=force)
-        except UiaTimeout:
+        except timeouts:
             self.elements_unread = True
             log(
                 f"elements: the screen could not be read within {float(getattr(self, '_read_deadline', PLAN_READ_S)):.2f}s"
@@ -3333,7 +3383,9 @@ class Session:
             frame=frame,
             display=display,
             frame_seq=getattr(frame, "seq", 0),
-            table_id=f"uia-{getattr(frame, 'seq', 0)}",
+            # The id names the reader that made it, so a table from AT-SPI and a table
+            # from UIA cannot be mistaken for each other in a log or by a client.
+            table_id=f"{'uia' if platform == 'windows' else 'atspi'}-{getattr(frame, 'seq', 0)}",
         )
         # What the table carries after the frame's bounds and the wire limit have had
         # their say, said out loud. `the reader found 35` next to a client that counts 0

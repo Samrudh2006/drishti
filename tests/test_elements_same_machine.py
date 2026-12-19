@@ -104,12 +104,37 @@ def test_a_client_elsewhere_gets_none(monkeypatch: Any) -> None:
     assert s.elements.payload is None, "a remote client's brain read a screen that is not its own"
 
 
-def test_a_loopback_client_on_a_non_windows_host_still_gets_none(monkeypatch: Any) -> None:
-    """Same machine is necessary, not sufficient: the reader is Windows-only."""
+def test_a_loopback_client_on_linux_reads_through_atspi(monkeypatch: Any) -> None:
+    """The gate used to say Windows only, so `structure/atspi_linux.py` was never called.
+
+    Same machine is the fact the reader needs; the desktop decides which reader. A
+    Linux client on this machine is read through AT-SPI, and the table reaches the
+    store the same way a Windows one does.
+    """
+    import drishti.structure.reader as seam
+
+    asked: list[str] = []
+
+    def make_reader(**kwargs: Any) -> Any:
+        asked.append(str(kwargs.get("platform")))
+        return SimpleNamespace(read=lambda: [Element()])
+
+    monkeypatch.setattr(seam, "make_reader", make_reader)
+    s = session_with(ws("127.0.0.1"))
+    s.platform = "linux"
+    Session.refresh_elements(s)
+    assert s.elements.payload is not None, "a Linux brain on this machine read nothing"
+    assert s.elements.payload["elements"], s.elements.payload
+    assert asked == ["linux"], asked
+
+
+def test_a_loopback_client_on_macos_still_gets_none(monkeypatch: Any) -> None:
+    """Same machine is necessary, not sufficient: there is no macOS reader in this build."""
     import drishti.structure.reader as seam
 
     monkeypatch.setattr(seam, "make_reader", lambda **_: SimpleNamespace(read=lambda: [Element()]))
     s = session_with(ws("127.0.0.1"))
-    s.platform = "linux"
+    s.platform = "macos"
     Session.refresh_elements(s)
-    assert s.elements.payload is None, "a Linux brain read a Windows tree"
+    assert s.elements.payload is None, "a macOS brain read a tree this build cannot read"
+    assert "no accessibility reader for" in s.elements.note

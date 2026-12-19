@@ -22,12 +22,21 @@ MAX_WIRE_ELEMENTS = 200
 
 # Roles a person acts on. Everything else - panes, groups, static text - is
 # structure, and listing it pushes the button the model needs further down.
+#
+# The names here are the vocabulary's (`structure.elements.ROLE_ACTIONS`), not each
+# reader's own: AT-SPI calls a link a `hyperlink` and a page tab a `tabitem`, so with
+# only the Windows spellings listed, a Linux window's links and tabs sorted behind its
+# static text - and the table is capped, so the back of the list is the part a model
+# never sees. Both spellings are here so the same roles come first whichever reader
+# made the table.
 ACTIONABLE = frozenset(
     {
         "button",
+        "splitbutton",
         "checkbox",
         "combobox",
         "edit",
+        "hyperlink",
         "link",
         "listitem",
         "menuitem",
@@ -35,6 +44,7 @@ ACTIONABLE = frozenset(
         "slider",
         "spinbutton",
         "tab",
+        "tabitem",
         "textfield",
         "toggle",
         "treeitem",

@@ -35,6 +35,24 @@ PROMPT_VALUE_CHARS = 60
 # again here because this is where a line is refused: a table older than this is
 # re-read before the line goes out, and a line that cannot be re-read is not sent.
 STALE_AFTER_S = 3.0
+
+# Why there is no table, when the reason is more than "nothing has arrived yet". The
+# planner is shown these in words, because an empty table with no sentence reads as
+# "this screen has no controls on it" - which is a claim about a screen we never read.
+NO_TABLE_REMOTE = (
+    "The element table is unavailable: this brain is not on the client's machine, so it cannot "
+    "read that screen's controls itself, and the client has sent no table. Act by coordinates."
+)
+
+
+def no_reader_note(platform: str) -> str:
+    """Why there is no table on a desktop this build has no reader for."""
+    return (
+        f"The element table is unavailable: there is no accessibility reader for {platform or 'this desktop'} "
+        "in this build. Act by coordinates."
+    )
+
+
 # help: the AX help text (tooltip); ancestor: the nearest named ancestor of an
 # element without a name of its own; dialog: the title and text of the dialog,
 # sheet or alert around it. The safety gate reads all three.
@@ -226,6 +244,12 @@ class ElementStore:
         self._changed = asyncio.Event()  # frame updates, including unchanged tables
         self._replaced = asyncio.Event()  # Live lookups wait for new contents only
         self.received = 0
+        # Why there is no table, in a sentence the planner is shown, when the answer is
+        # more than "nothing arrived yet": a brain that is not on the client's machine
+        # cannot read that screen's tree, and a desktop with no reader cannot either.
+        # Cleared as soon as a table arrives, so a stale reason cannot outlive the
+        # problem it describes.
+        self.note = ""
 
     @property
     def count(self) -> int:
@@ -238,6 +262,7 @@ class ElementStore:
         return len(getattr(table, "elements", []) or [])
 
     def put(self, table: ElementTable) -> None:
+        self.note = ""
         self.latest = table
         self.received += 1
         self._changed.set()
