@@ -1136,24 +1136,26 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
 async def _voice_start(args: argparse.Namespace, cfg: Config, decider: Any, brain: Any, out: Any) -> Any:
     """Start the voice pipeline; return the first utterance addressed to us
     (possibly a partial, before the user finished speaking)."""
-    from drishti.audio.stt import make_stt
+    from drishti.audio.stt import choose_spec, make_stt
     from drishti.audio.voice import VoicePipeline
     from drishti.audio.sources import mic_chunks, wav_chunks
     from drishti.audio.stt import missing_key
     from drishti.audio.voice import TranscriptionFailed, VoiceDecisionFailed
 
+    # The recogniser that can actually answer: a speech model on this machine when
+    # the named one has no key, and one sentence saying so. Only when neither exists
+    # does voice refuse, and then the sentence names both routes that need no key.
+    stt_spec, stt_note = choose_spec(cfg)
     try:
-        stt = make_stt(cfg.stt, cfg)
+        stt = make_stt(stt_spec, cfg)
     except ValueError as exc:  # unknown spec, or a local STT URL that is not loopback
         raise SystemExit(f"speech-to-text: {exc}") from None
     if missing_key(stt):
         # Listening without a key turns every utterance into a failure that a
         # live microphone never reports: refuse before recording anything.
-        vendor = split_spec(stt.name)[0]
-        raise SystemExit(
-            f"No key for speech to text {stt.name}, so nothing was recorded. Set "
-            f"{KEY_ENV_FOR.get(vendor, 'an API key for ' + vendor)}, pick another --stt, or run drishti doctor."
-        )
+        raise SystemExit(f"{stt_note} Nothing was recorded.")
+    if stt_note:
+        out(stt_note)
     first: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
 
     def on_intent(text: str) -> None:

@@ -503,11 +503,46 @@ class FakeSTT:
         return " ".join(words[:n])
 
 
+def choose_spec(config: Config) -> tuple[str, str]:
+    """The recogniser that will answer, and one sentence when it is not the named one.
+
+    A keyed recogniser with no key cannot answer, and the headline interaction of
+    this product is "hold the keys and say what you want": refusing to listen with
+    the model sitting on the machine is the same mistake as refusing to plan with a
+    local model sitting on the machine. So when the named recogniser's key is
+    missing, a speech model this brain runs itself is used if one is installed
+    (`drishti speech-model install ...`), and the sentence says which one and why.
+    Nothing is downloaded or started here, and a keyed recogniser that can answer is
+    never replaced.
+    """
+    spec = str(getattr(config, "stt", "") or "").strip()
+    if not spec:
+        return spec, ""
+    vendor, _model = split_spec(spec)
+    if vendor in {"fake", LOCAL_VENDOR} or _local_speech().is_local(spec):
+        return spec, ""
+    if vendor not in config.key_envs or config.api_key(vendor):
+        return spec, ""
+    speech = _local_speech()
+    if speech.runtime_available():
+        for name in speech.MODELS:
+            if speech.installed(name):
+                return name, (
+                    f"No key for speech to text {spec}, so the speech model on this machine answers: {name}."
+                )
+    return spec, (
+        f"No key for speech to text {spec}. Two ways need no key: install a speech model on this machine "
+        "(`drishti speech-model install parakeet:v3`), or run a whisper server on this machine and use "
+        "--stt whisper-local. Until one is there, voice cannot listen; typing still works."
+    )
+
+
 def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR or bool(_local_speech().is_local(config.stt))
+    spec = choose_spec(config)[0]
+    return split_spec(spec)[0] == LOCAL_VENDOR or bool(_local_speech().is_local(spec))
 
 
 def make_stt(spec: str, config: Config) -> STT:

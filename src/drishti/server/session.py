@@ -946,8 +946,16 @@ class Session:
     async def listen(self, pcm: Any, *, speech_end: float | None = None) -> Any:
         try:
             failure = None
+            # The recogniser that can answer: the named one when its key is there,
+            # else a speech model on this machine, with one sentence saying which.
+            from drishti.audio.stt import choose_spec
+
+            stt_spec, stt_note = choose_spec(self.cfg)
+            if stt_note and stt_note != getattr(self, "_stt_note", ""):
+                self._stt_note = stt_note
+                await self.emit("say", text=stt_note)
             # Silence is never transcribed (nor sent to a cloud speech service).
-            text = await make_stt(self.cfg.stt, self.cfg).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
+            text = await make_stt(stt_spec, self.cfg).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
             if self.spoken is not None:
                 # The transcript is in hand: the recogniser has run, the upload is behind
                 # it, and the noise tags are cleaned next. This is the end of `recognition`.
