@@ -1149,6 +1149,14 @@ class SetupServer:
 
             # ------------------------------------------------------- plumbing
             def _send(self, code: int, body: bytes, ctype: str) -> None:
+                # One request per connection, deliberately. With keep-alive the handler
+                # thread sits in `handle_one_request` waiting for the browser's next
+                # request on a socket nothing closes, so `drain` finds a busy pool and
+                # every stop leaves its four threads behind - which is what the suite's
+                # thread audit was reporting after every test that opens the page. On
+                # loopback a fresh connection costs nothing, and the pool is there to
+                # answer the page's parallel fetches either way.
+                self.close_connection = True
                 self.send_response(code)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
