@@ -15,6 +15,8 @@ here, where being wrong costs nothing.
 
 from __future__ import annotations
 
+from ..engine import model_defaults
+
 PAGE = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -456,3 +458,9 @@ fetch(BASE + "/api/practice", {cache: "no-store"})
 </script>
 </html>
 """
+
+
+# The last card tells a person how to keep everything on this machine. The command it
+# prints is the model this build actually offers, taken from the one place that names it:
+# the page used to name the 8B while the brain looked for the 2B.
+PAGE = PAGE.replace("ollama pull qwen3-vl:8b", f"ollama pull {model_defaults.DEFAULT_MODEL}")

@@ -214,6 +214,7 @@ PAGE = """<!doctype html>
           </span>
           <div id="progress" class="hidden"><div id="bar"><div id="fill"></div></div><span id="pct"></span></div>
           <span class="note" id="localnote"></span>
+          <span class="note" id="localupgrade"></span>
         </span>
       </li>
       <li><b>A free key.</b>
@@ -421,6 +422,16 @@ function renderLocal(l, pull) {
     if (pull && pull.state === "done") $("localnote").textContent = "Downloaded. Press Check again, then Use this model.";
     else if (pull && pull.state === "failed") $("localnote").textContent = pull.error || "the download stopped";
     else $("localnote").textContent = "";
+  }
+  // The larger model is offered with its price. A person on a machine with a graphics
+  // card can have it; a person without would pay 6 GB and a minute a step, so it is
+  // never downloaded by itself and the number is on the page before the press.
+  const up = l.upgrade || null;
+  const more = $("localupgrade");
+  if (more) {
+    more.textContent = (up && up.spec && l.has)
+      ? ("A larger model is also offered: " + up.model + ", " + up.gb + " GB to download, " + up.why + ". Nothing downloads it unless you press.")
+      : "";
   }
 }
 

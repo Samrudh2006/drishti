@@ -46,6 +46,7 @@ from urllib.parse import urlsplit
 
 from .. import config as config_module
 from .. import readiness
+from ..engine import model_defaults
 from . import firstrun
 from .practice_page import PAGE as PRACTICE_PAGE
 from .setup_page import PAGE
@@ -65,9 +66,11 @@ KEY_VENDORS: tuple[tuple[str, str, str], ...] = (
 
 # The local model the page offers to pull. `local_model()` replaces it with the one
 # this machine can actually run, from `local_llm.suggest`; this stays as the fallback
-# for a build where that measurement cannot run at all.
-LOCAL_MODEL = "ollama:qwen3-vl:8b"
-LOCAL_PULL = "ollama pull qwen3-vl:8b"
+# for a build where that measurement cannot run at all. Both names come from
+# `engine/model_defaults`, which is also where `brain_budget.VISION` comes from: they
+# disagreed once, and the page offered an 8B model while the brain looked for a 2B one.
+LOCAL_MODEL = model_defaults.DEFAULT_SPEC
+LOCAL_PULL = f"ollama pull {model_defaults.DEFAULT_MODEL}"
 
 
 def local_model(cfg: config_module.Config) -> tuple[str, str]:
@@ -117,6 +120,24 @@ def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[s
         "spec": spec,
         "why": why,
         "has": any(name == spec.split(":", 1)[-1] or name.startswith(spec.split(":", 1)[-1] + ":") for name in models),
+        "upgrade": upgrade(),
+    }
+
+
+def upgrade() -> dict[str, Any]:
+    """The larger model, offered with its price rather than downloaded by itself.
+
+    A person on a machine with a graphics card can have a better model than the default,
+    and a person on one without would pay 6.2 GB and a minute a step for it. So it is
+    named, its size is given in bytes, and nothing starts it but a press.
+    """
+    return {
+        "spec": model_defaults.UPGRADE_SPEC,
+        "model": model_defaults.UPGRADE_MODEL,
+        "bytes": model_defaults.UPGRADE_BYTES,
+        "gb": round(model_defaults.UPGRADE_BYTES / 1e9, 1),
+        "pull": f"ollama pull {model_defaults.UPGRADE_MODEL}",
+        "why": "better where a graphics card can run it, and much slower than the default where one cannot",
     }
 
 

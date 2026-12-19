@@ -11,11 +11,16 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from .model_defaults import DEFAULT_MODEL
+
 GIB = 1 << 30
 OLLAMA = "http://127.0.0.1:11434"
 SMALL = "qwen2.5:0.5b"
 PLANNER = "qwen2.5:1.5b"
-VISION = "qwen3-vl:2b"
+# The same name the setup page offers, read from `model_defaults` so the two cannot
+# disagree again: they did, and a run pulled an 8B model twice for a task that asked for
+# the 2B.
+VISION = DEFAULT_MODEL
 
 
 def memory() -> tuple[int, int]:

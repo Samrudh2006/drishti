@@ -34,6 +34,7 @@ from dataclasses import dataclass
 import httpx
 
 from drishti.config import DEFAULT_BASE_URLS, Config, split_spec
+from drishti.engine.model_defaults import DEFAULT_MODEL, UPGRADE_MODEL
 from drishti.engine.provider import get_provider, llamacpp, ollama
 from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
 from .token_budget import OutputBudgetExhausted, TaskOutputBudget
@@ -142,13 +143,13 @@ class Tier:
 
 TIERS: tuple[Tier, ...] = (
     Tier("large", "30B+ class", ("qwen3-vl:32b", "gemma3:27b"), 20.0, "24 GB of VRAM or more"),
-    Tier("mid", "8B-14B quantized", ("qwen3-vl:8b", "gemma3:12b"), 10.0, "12 to 23 GB of VRAM"),
-    Tier("8b", "4B-8B quantized", ("qwen3-vl:8b", "gemma3:4b"), 5.5, "8 GB of VRAM"),
+    Tier("mid", "8B-14B quantized", (UPGRADE_MODEL, "gemma3:12b"), 10.0, "12 to 23 GB of VRAM"),
+    Tier("8b", "4B-8B quantized", (UPGRADE_MODEL, "gemma3:4b"), 5.5, "8 GB of VRAM"),
     # The CPU tier used to name `qwen3:4b`, a text-only model. That made the tier this
     # table recommends to every laptop with no discrete GPU a model that cannot see the
     # screen, which is the one thing this product is for. A 2B vision model of the same
     # family as the 8B the page offers is the smallest thing that can still do the job.
-    Tier("cpu", "2B-4B vision, at CPU speed", ("qwen3-vl:2b", "qwen3-vl:4b"), 3.0, "no usable GPU memory"),
+    Tier("cpu", "2B-4B vision, at CPU speed", (DEFAULT_MODEL, "qwen3-vl:4b"), 3.0, "no usable GPU memory"),
 )
 TIER_KEYS: tuple[str, ...] = tuple(tier.key for tier in TIERS)
 
