@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 35 of the 91 files are byte for byte; the other fifty-six are named here, and each
+  MIT). 34 of the 91 files are byte for byte; the other fifty-seven are named here, and each
   is named here with the commit or the phase that changed it. Three were changed before
   today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
   which the wire contract became ours, and the rest are the input and capture phases
@@ -157,6 +157,9 @@ Kept as reference, not built: the Rust clients in clients/
                                        (the input phase)
     clients/windows/src/winlist.rs     a running app with nothing on screen is told it is
                                        running and out of reach, not to start (the input phase)
+    clients/windows/src/win/probe.rs   liveness keeps gone, exited, denied and unknown apart,
+                                       so an unreadable process is not reported as closed
+                                       (the input phase)
   Nothing in this product builds, imports or ships the three client crates; they are
   kept to read, and scripts/engine_ratio.py counts clients/ separately from product
   code for that reason. clients/protocol is the exception: it is ours, and it is the
