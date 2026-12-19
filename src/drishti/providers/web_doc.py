@@ -21,6 +21,7 @@ against one.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from .base import Answer
@@ -32,6 +33,21 @@ NAME = "browser-docs"
 # and it says so instead of typing into whatever happens to be focused.
 BODY = "#docs-editor"
 TEXT = "#docs-editor"
+
+
+# How long a page is given to put the editor on screen before the refusal.
+READY_S = 5.0
+
+
+def _present(page: Any, selector: str, seconds: float = READY_S) -> bool:
+    """Whether the element is there, asked until a deadline rather than once."""
+    deadline = time.monotonic() + seconds
+    while True:
+        if page.evaluate(f"!!document.querySelector({selector!r})"):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
 
 
 def append_text(url: str, text: str, *, page: Any = None, body: str = BODY, shown: str = TEXT) -> Answer:
@@ -51,15 +67,9 @@ def append_text(url: str, text: str, *, page: Any = None, body: str = BODY, show
     try:
         # The element has to be there. Not its box: a document body can be laid out with
         # no measurable rectangle and still take text, and refusing on that would be a
-        # false negative in the one place the person is watching.
-        import time
-
-        deadline = time.monotonic() + 5.0
-        while not page.evaluate(f"!!document.querySelector({body!r})"):
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(0.1)
-        if not page.evaluate(f"!!document.querySelector({body!r})"):
+        # false negative in the one place the person is watching. Asked until a deadline
+        # rather than once: a page is handed over before it has finished loading.
+        if not _present(page, body, READY_S):
             return Answer.refused(
                 "the page has no document body, so it is not a document this can write to "
                 "(or it is not signed in)"
@@ -75,7 +85,12 @@ def append_text(url: str, text: str, *, page: Any = None, body: str = BODY, show
             {"type": "keyUp", "key": "End", "code": "End", "windowsVirtualKeyCode": 35, "modifiers": 2},
         )
         page.send("Input.insertText", {"text": text})
-        shown_text = str(page.evaluate(f"document.querySelector({shown!r}).textContent") or "")
+        # "" when the body went away between the insert and the read, so a missing element
+        # is a refusal about the text rather than an exception inside the provider.
+        shown_text = str(
+            page.evaluate(f"(() => {{ const el = document.querySelector({shown!r}); return el ? el.textContent : ''; }})()")
+            or ""
+        )
         marker = str(text).strip().splitlines()[0][:40]
         if marker and marker not in shown_text:
             return Answer.refused(
