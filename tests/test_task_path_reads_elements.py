@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from drishti.pill.feed import PillFeed
 from drishti.server.session import Session
 
 
@@ -58,6 +59,11 @@ class Planned(Session):
         # than leaving the wiring it is testing to trip over a missing attribute.
         self.spoken: Any = None
         self.spoken_log: Any = None
+        # The stand-in skips `__init__`, which is where the real session gets its
+        # pill feed, and `plan()` paints into it.
+        self.pill = PillFeed()
+        # And the paint hook it installs, which the stand-in has no client for.
+        self.on_paint: Any = None
 
     async def publish_tasks(self, *_a: Any, **_k: Any) -> None:
         self.order.append("publish")

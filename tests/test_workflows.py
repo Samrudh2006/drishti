@@ -55,17 +55,24 @@ def test_there_is_a_workflow_for_every_gate() -> None:
     assert {"ci.yml", "codeql.yml"} <= names, names
 
 
+# The workflows whose run is the verdict a landing waits for.
+QUEUE_ON_MAIN = {"ci.yml", "windows-engine.yml", "client-exe.yml", "brain-exe.yml", "windows-session.yml"}
+
+
 def test_every_workflow_cancels_the_run_it_replaced() -> None:
     """Without this, five pushes in ten minutes is five full runs of everything."""
     for path in WORKFLOWS:
         body = path.read_text(encoding="utf-8")
         assert "concurrency:" in body, f"{path.name} has no concurrency group"
         assert "group:" in body, f"{path.name} has a concurrency block with no group"
-        if path.name == "ci.yml":
+        if path.name in QUEUE_ON_MAIN:
             # The gate itself queues on main: a cancelled run on main means the next push
-            # inherits a tree nobody checked. Every other workflow cancels its stale run.
+            # inherits a tree nobody checked. The Windows workflows that judge a landing
+            # queue for the same reason - a landing window that loses the run it was
+            # waiting for costs more than the run it saved. Every other workflow cancels
+            # its stale run.
             assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in body, (
-                "ci.yml cancels its run on main, so a push to main is never verified"
+                f"{path.name} cancels its run on main, so a push to main is never verified"
             )
         else:
             assert "cancel-in-progress: true" in body, f"{path.name} queues behind the push it replaced"
