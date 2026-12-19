@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 34 of the 95 files are byte for byte; the other sixty-one are named here, and each
+  MIT). 28 of the 95 files are byte for byte; the other sixty-seven are named here, and each
   is named here with the commit or the phase that changed it. Three were changed before
   today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
   which the wire contract became ours, and the rest are the input and capture phases
@@ -112,6 +112,16 @@ Kept as reference, not built: the Rust clients in clients/
     clients/linux/src/atspi.rs          to_node on the core's nodes
     clients/linux/src/grab_x11.rs       ours, new: our own X11 capture rung, proven
                                         against a real X server
+    clients/linux/src/display.rs        whether the session has an X server to fall
+                                        back to
+    clients/linux/src/pixels.rs         the constant chunk sizes as as_chunks, and the
+                                        16-bit path
+    clients/linux/src/portal_dbus.rs    Private mode reads the window, and the frame
+                                        says which it is
+    clients/linux/src/proc.rs           a process the client may not read is not a
+                                        closed one
+    clients/linux/src/windows.rs        a refusal says what it was waiting for
+    clients/linux/src/x11.rs            a refusal says what it was waiting for
     clients/linux/src/lib.rs            tree_atspi in place of ax, and the platform
                                         the protocol returns
     clients/linux/src/tree_atspi.rs     ax.rs, renamed and rewritten on the core's

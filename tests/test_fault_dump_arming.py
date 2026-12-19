@@ -55,3 +55,18 @@ def test_without_the_variable_nothing_is_armed(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(faulthandler, "dump_traceback_later", lambda *a, **k: armed.append(a))
     cli._arm_fault_dump()
     assert armed == []
+
+
+def test_main_runs_to_completion_when_stderr_has_no_descriptor(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The condition the runner has and this box does not: a captured stderr, and the
+    variable set. main() must reach its own exit code rather than raising."""
+    monkeypatch.setenv("DRISHTI_FAULT_DUMP", "1")
+    monkeypatch.setattr(sys, "stderr", _Captured())
+    monkeypatch.setattr(sys, "__stderr__", _Captured())
+    # argparse is what answers an empty command line, which means main() got past the
+    # arming and reached its own code rather than raising in the hook.
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main([])
+    assert exit_info.value.code == 2
