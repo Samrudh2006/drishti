@@ -200,3 +200,18 @@ def test_the_budget_is_checked_between_elements() -> None:
     reader = UiaReader(None, cache=False, timeout_s=0.5)
     with pytest.raises(UiaTimeout):
         reader.read(root)
+
+
+def test_the_pinned_client_publishes_no_cache_api_so_the_read_is_live() -> None:
+    """`cache=True` is a live read on the client we ship against, and that is the fact.
+
+    `CacheRequest` appears zero times in `uiautomation==2.0.29`, and `CachedName` /
+    `GetCachedChildren` exist there only as commented-out names. So `_cached_root` returns
+    None on the real client and the walk happens live. A test that proved the cache path
+    against a fake proved an API the client does not have; this pins what the reader
+    actually does, which is the coverage that was missing.
+    """
+    uiautomation = pytest.importorskip("uiautomation")
+
+    assert not hasattr(uiautomation, "CreateCacheRequest"), "the pinned client grew a cache API; re-read _cached_root"
+    assert not hasattr(uiautomation, "ElementFromHandleBuildCache")
