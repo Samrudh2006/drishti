@@ -395,37 +395,52 @@ def local_server(
 
 
 def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = None) -> Model:
-    """What this machine can think with, in the order the brain will try it.
+    """Read planner readiness without changing config, starting a server, or pulling a model."""
+    from ..engine import local_llm
 
-    A configured local model comes first because that is what the brain uses
-    first; then a key in the environment; then a local server that is running but
-    is not configured, which the page can save in one press.
-    """
     cfg = cfg or config_module.load_config()
     if getattr(cfg, "demo", False):
         # The demo a person chose on this page: a scripted model, no key, no network.
         # Ready, and labelled so nobody mistakes it for the product thinking.
         return Model("demo", "demo: a scripted model", DEMO_LABEL, "demo = true")
-    configured = str(getattr(cfg, "local_llm", "") or "").strip()
-    if configured:
-        vendor, _, model = configured.partition(":")
-        try:
-            found = (probe or _probe_local)(configured, cfg)
-        except Exception:
-            found = None
-        models = tuple(str(name) for name in (getattr(found, "models", ()) or ()))
-        if model and (model in models or f"{model}:latest" in models):
-            return Model(
-                "local",
-                f"your local model: {model}",
-                f"{vendor} on this machine answered with it, and your config names it",
-                configured,
-            )
+
+    # The setup page must follow the same choice as the planner, including a ready
+    # vision model it can use without a key. Reuse each server's model list if we
+    # later need to show the manual setup offer; one readiness check, one read per backend.
+    looked: dict[str, local_llm.LocalState | Exception] = {}
+
+    def read(spec: str, config: config_module.Config) -> local_llm.LocalState:
+        vendor, _ = config_module.split_spec(spec)
+        if vendor not in looked:
+            try:
+                seen = (probe or _probe_local)(spec, config)
+                looked[vendor] = local_llm.LocalState(seen.server, tuple(seen.models))
+            except Exception as exc:
+                looked[vendor] = exc
+        state = looked[vendor]
+        if isinstance(state, Exception):
+            raise state
+        return state
+
+    try:
+        choice = local_llm.choose(cfg, probe_local=read)
+    except Exception:
+        choice = None  # local_server below supplies the failed read's detail
+    if choice and choice.local:
+        vendor, model = config_module.split_spec(choice.spec)
+        detail = (
+            f"{vendor} on this machine answered with it; Drishti will use it without a key or restart"
+            if choice.reason == "no_key"
+            else f"{vendor} on this machine answered with it"
+        )
+        return Model("local", f"your local model: {model}", detail, choice.spec)
     for vendor, env, label in KEY_VENDORS:
         if cfg.api_key(vendor):
             source = cfg.api_key_source(vendor) or env
             return Model("key", f"{label} free tier", f"a key is set in {source}", source)
-    running, failure = local_server(cfg, probe)
+    # Still offer a deliberate config change when the shared chooser did not
+    # select a local model, for example when automatic fallback was disabled.
+    running, failure = local_server(cfg, read)
     if running is not None:
         vendor, models = running
         return Model(

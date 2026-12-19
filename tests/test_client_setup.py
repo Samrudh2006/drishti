@@ -82,12 +82,20 @@ def test_nothing_at_all_says_so_and_the_page_names_both_free_ways() -> None:
     assert "Download the model" in setup.PAGE and "Use this key" in setup.PAGE
 
 
-def test_a_local_server_that_is_running_is_offered_not_claimed() -> None:
+def test_a_running_local_model_is_automatic_unless_fallback_is_disabled() -> None:
     def running(spec: str, cfg: Any) -> Found:
         return Found("ready", ("qwen3-vl:8b",)) if spec.startswith("ollama:") else Found("not installed")
 
-    found = setup.detect(config_module.Config(), probe=running)
-    assert not found.ready, "a server Drishti is not set to use is not a model it can think with"
+    cfg = config_module.Config()
+    found = setup.detect(cfg, probe=running)
+    assert found.ready and found.kind == "local"
+    assert found.source == "ollama:qwen3-vl:8b" and not found.offer
+    assert "without a key or restart" in found.detail
+    assert cfg.local_llm == "", "automatic selection does not write config"
+
+    cfg.local_when_no_key = False
+    found = setup.detect(cfg, probe=running)
+    assert not found.ready
     assert found.offer == "ollama:qwen3-vl:8b"
     assert "reopen" in found.detail
 
@@ -259,8 +267,8 @@ def test_check_again_reads_the_machine_a_second_time(server: Any) -> None:
     code, payload = post(url + "api/check")
     assert code == 200
     second = payload["state"]["model"]
-    assert second["offer"] == "ollama:qwen3-vl:8b", "the second reading found the local server"
-    assert second["ready"] is False, "and still does not claim it, because nothing is set to use it"
+    assert second["source"] == "ollama:qwen3-vl:8b", "the second reading found the local server"
+    assert second["ready"] is True and not second["offer"], "no config save or restart is needed"
 
 
 def test_the_page_can_save_a_local_model(server: Any, state_dir: Path) -> None:
