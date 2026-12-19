@@ -387,7 +387,9 @@ def test_the_opened_setup_page_reads_the_client_report_and_quits_the_client(monk
         client.report.errors.append({"message": "A window could not be read."})
         state = json.loads(get(url + "api/state")[1])
         assert state["complete"] is True
-        assert state["task"]["tasks"] == [{"title": "open Notepad and type hello", "state": "done"}]
+        # The id rides each row because the row's own buttons send it back: a dismiss
+        # that matched on a title could dismiss the wrong task.
+        assert state["task"]["tasks"] == [{"task_id": None, "title": "open Notepad and type hello", "state": "done"}]
         assert state["task"]["errors"] == ["A window could not be read."]
         assert post(url + "api/quit")[1]["accepted"] is True
         assert client._quit_requested.is_set()

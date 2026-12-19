@@ -390,6 +390,23 @@ function renderMachine(m) {
   box.textContent = "This machine is missing: " + (m.missing || []).join("; ");
 }
 
+async function actOnTask(action, taskId, button) {
+  // One press, one event. A refusal comes back in the session's own words instead of a
+  // button that looks pressed and changed nothing.
+  button.disabled = true;
+  try {
+    const data = await post("/api/task", {action: action, task_id: taskId});
+    if (data && data.accepted === false && data.error) {
+      const line = document.createElement("p");
+      line.className = "bad";
+      line.textContent = data.error;
+      button.closest("li").appendChild(line);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderTask(t) {
   const box = $("said");
   box.innerHTML = "";
@@ -415,7 +432,20 @@ function renderTask(t) {
     const li = document.createElement("li");
     const name = document.createElement("span"); name.textContent = task.title || "(no title)";
     const st = document.createElement("span"); st.className = "st " + (task.state || ""); st.textContent = task.state || "";
-    li.appendChild(name); li.appendChild(st); ul.appendChild(li);
+    li.appendChild(name); li.appendChild(st);
+    // A list a person can see and cannot act on is a reading, not a control surface.
+    // Each press is one of the brain's own three task events, sent by this session.
+    if (task.task_id !== null && task.task_id !== undefined) {
+      [["activate", "Run again"], ["dismiss", "Dismiss"], ["finish", "Done"]].forEach((pair) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "task-act";
+        button.textContent = pair[1];
+        button.addEventListener("click", () => actOnTask(pair[0], task.task_id, button));
+        li.appendChild(button);
+      });
+    }
+    ul.appendChild(li);
   });
   if (ul.children.length) box.appendChild(ul);
   if (t.said && t.said.length) {

@@ -272,6 +272,27 @@ def _say_through(box: dict[str, Any], text: str) -> tuple[bool, str]:
     return (True, "")
 
 
+def _task_from_setup(box: dict[str, Any], action: str, task_id: int) -> tuple[bool, str]:
+    """Send one task-list press over the session the page belongs to.
+
+    Same crossing as `_say_through`: the page is served from a thread, the session lives
+    on the event loop. A press with no session answers with a sentence, because a button
+    that does nothing and says nothing is the complaint this page exists to avoid.
+    """
+    client = box.get("client")
+    loop = box.get("loop")
+    if client is None or loop is None:
+        return (False, "the session is not open yet; try again in a moment")
+    try:
+        asyncio.run_coroutine_threadsafe(client.task_action(action, task_id), loop).result(timeout=10.0)
+    except Exception as exc:
+        from drishti.client import applog
+
+        applog.write(f"setup: the session did not take the task press ({type(exc).__name__})")
+        return (False, "Drishti couldn't send that to the session. Wait a moment, then try again.")
+    return (True, "")
+
+
 def _quit_from_setup(box: dict[str, Any]) -> bool:
     client = box.get("client")
     if client is None:
@@ -347,6 +368,7 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         say=lambda text: _say_through(box, text),
         task=lambda: first_page.task_state(getattr(box.get("client"), "report", None)),
         quit_client=lambda: _quit_from_setup(box),
+        task_action=lambda action, task_id: _task_from_setup(box, action, task_id),
         speech_exe=brainhost.beside_client(),
         practice=canvas,
         consent=lambda: (
@@ -1078,8 +1100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Said once, on stderr, because the process that dies inside this import never
             # reaches the exit line: this is the only place the state can be seen from.
             print(
-                f"[drishti] this thread was already in the {already} apartment; "
-                "comtypes will be asked to join it",
+                f"[drishti] this thread was already in the {already} apartment; comtypes will be asked to join it",
                 file=sys.stderr,
                 flush=True,
             )

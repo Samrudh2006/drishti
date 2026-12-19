@@ -664,6 +664,18 @@ class Client:
             )
         return name
 
+    async def task_action(self, action: str, task_id: int) -> None:
+        """Re-run, dismiss or finish a task from the app's list.
+
+        The three are one control surface and one sender. The brain handles them in one
+        case, and until this existed the app could show the task list and do nothing
+        with it: a list that reads the brain's state and cannot act on it is a control
+        surface with no controls.
+        """
+        if action not in ("activate", "dismiss", "finish"):
+            raise ValueError("unknown task action")
+        await self.send(f"task.{action}", {"task_id": int(task_id)})
+
     async def frame(self, jpeg: bytes, *, width: int, height: int, captured: float | None = None) -> None:
         """Hand over one captured frame, in the protocol's own framing.
 

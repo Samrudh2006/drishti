@@ -145,7 +145,10 @@ def _model_bytes(spec: str) -> int:
     `engine/model_defaults`; a model the page was not told the size of reports 0 and
     the page says nothing rather than inventing a number.
     """
-    sizes = {model_defaults.DEFAULT_SPEC: model_defaults.DEFAULT_BYTES, model_defaults.UPGRADE_SPEC: model_defaults.UPGRADE_BYTES}
+    sizes = {
+        model_defaults.DEFAULT_SPEC: model_defaults.DEFAULT_BYTES,
+        model_defaults.UPGRADE_SPEC: model_defaults.UPGRADE_BYTES,
+    }
     return int(sizes.get(spec, 0))
 
 
@@ -162,8 +165,14 @@ def speech_status_lines(exe: Path | None) -> list[str]:
         if getattr(sys, "frozen", False):
             raise OSError("no packaged brain was found")
         argv = [sys.executable, "-m", "drishti", "speech-model", "status"]
-    result = subprocess.run(argv, capture_output=True, text=True, timeout=12, check=True,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    result = subprocess.run(
+        argv,
+        capture_output=True,
+        text=True,
+        timeout=12,
+        check=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
     return result.stdout.splitlines()
 
 
@@ -181,7 +190,10 @@ def speech_state(
     labels = {"openai": "OpenAI", "groq": "Groq", "gemini": "Gemini", "deepseek": "DeepSeek"}
     if vendor in labels and cfg.api_key(vendor):
         if offline.on(cfg):
-            return {"kind": "configured", "detail": "Voice is configured for a hosted service. Offline mode is on. You can still type."}
+            return {
+                "kind": "configured",
+                "detail": "Voice is configured for a hosted service. Offline mode is on. You can still type.",
+            }
         return {"kind": "hosted", "detail": f"Hold Ctrl + Alt + Space to speak. {labels[vendor]} is set up for voice."}
     if vendor == stt.LOCAL_VENDOR:
         return {"kind": "configured", "detail": "Voice is configured to use your local Whisper server."}
@@ -202,7 +214,10 @@ def speech_state(
     if vendor not in labels and not local_speech.is_local(cfg.stt) and vendor != "swanada":
         return {"kind": "configured", "detail": "Voice uses a custom setup. You can still type."}
     if offline.on(cfg):
-        return {"kind": "needs-model", "detail": "Voice needs a speech model. Offline mode is on, so downloads are off. You can still type."}
+        return {
+            "kind": "needs-model",
+            "detail": "Voice needs a speech model. Offline mode is on, so downloads are off. You can still type.",
+        }
     model = cfg.stt if local_speech.is_local(cfg.stt) or vendor == "swanada" else local_speech.DEFAULT
     command = "drishti" if exe is None else "& '" + str(exe).replace("'", "''") + "'"
     return {
@@ -258,7 +273,11 @@ class Puller:
     @staticmethod
     def _popen(argv: list[str]) -> Any:
         return subprocess.Popen(  # noqa: S603 - the argv is built here, not by a caller
-            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
 
@@ -465,8 +484,10 @@ def local_server(
         if vendor == "ollama":
             ollama_answered = getattr(found, "server", "") == "ready"
             models = tuple(
-                sorted((model for model in models if model_sees(model)),
-                       key=lambda model: model != model_defaults.DEFAULT_MODEL)
+                sorted(
+                    (model for model in models if model_sees(model)),
+                    key=lambda model: model != model_defaults.DEFAULT_MODEL,
+                )
             )
         if models:
             return (vendor, models), "", ollama_answered
@@ -775,7 +796,8 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             TASK_STEP,
             "One request that worked",
             found,
-            evidence or {
+            evidence
+            or {
                 "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
                 "starting": "The task session is still starting.",
             }.get(str(task.get("status", "")), "No request has finished yet."),
@@ -793,7 +815,13 @@ def task_state(report: Any) -> dict[str, Any]:
     for task in report.tasks:
         if not isinstance(task, dict):
             continue
-        tasks.append({"title": str(task.get("title", "")), "state": str(task.get("state", ""))})
+        tasks.append(
+            {
+                "task_id": task.get("task_id"),
+                "title": str(task.get("title", "")),
+                "state": str(task.get("state", "")),
+            }
+        )
     said = [str(line) for line in (getattr(report, "said", []) or [])]
     errors = [str(error.get("message") or "") for error in report.errors if isinstance(error, dict)]
     return {"status": "available", "tasks": tasks[-8:], "said": said[-4:], "errors": [e for e in errors if e][-2:]}
@@ -946,6 +974,7 @@ class SetupServer:
         consent: Callable[[], dict[str, Any]] | None = None,
         answer_consent: Callable[[bool, str], Any] | None = None,
         quit_client: Callable[[], bool] | None = None,
+        task_action: Callable[[str, int], tuple[bool, str]] | None = None,
         speech_exe: Path | None = None,
     ) -> None:
         self.cfg = cfg
@@ -962,6 +991,9 @@ class SetupServer:
         self.phones = phones
         self._say = say
         self._quit_client = quit_client
+        # What the task list's own buttons do. None means this launch has no session to
+        # act on, and the route says so instead of a press that changes nothing.
+        self._task_action = task_action
         self._speech_exe = speech_exe
         self._speech: dict[str, str] | None = None
         self._speech_lock = threading.Lock()
@@ -1361,6 +1393,21 @@ class SetupServer:
                 if rest == "api/quit":
                     accepted = setup._quit_client is not None and setup._quit_client()
                     self._json(HTTPStatus.OK, {"accepted": accepted})
+                    return
+                if rest == "api/task":
+                    action = str(body.get("action", ""))
+                    task_id = body.get("task_id")
+                    if action not in ("activate", "dismiss", "finish") or type(task_id) is not int:
+                        self._json(HTTPStatus.BAD_REQUEST, {"accepted": False, "error": "unknown task action"})
+                        return
+                    if setup._task_action is None:
+                        self._json(
+                            HTTPStatus.OK,
+                            {"accepted": False, "error": "the session is not open yet", "state": setup.state()},
+                        )
+                        return
+                    accepted, why = setup._task_action(action, task_id)
+                    self._json(HTTPStatus.OK, {"accepted": accepted, "error": why, "state": setup.state()})
                     return
                 if rest == "api/phone":
                     if setup.phones is not None:
