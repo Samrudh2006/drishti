@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from typing import Any
 
 import pytest
@@ -12,6 +14,40 @@ from drishti.client.app import Client
 
 def client() -> Client:
     return Client("ws://127.0.0.1:1/v1/session", mode="drive", platform="windows", seconds=1)
+
+
+def test_a_hundred_deadlines_do_not_make_a_hundred_threads() -> None:
+    """The shape that aborted CPython on Windows: one thread created per arm.
+
+    The Windows suite died with `Windows fatal exception: code 0x80000003` in a thread
+    that was garbage-collecting during its own bootstrap, while a deadline was armed
+    from a thread that was itself starting. The abort is CPython's; a thread per arm
+    is ours, and this is the number that says it is gone: a hundred arms, at most one
+    thread. A `threading.Timer` fails this test a hundred to one.
+    """
+    from drishti.client.deadline import arm
+
+    before = threading.active_count()
+    handles = [arm(30.0, lambda: None) for _ in range(100)]
+    after = threading.active_count()
+    for handle in handles:
+        handle.cancel()
+    assert after - before <= 1, f"{after - before} threads for 100 deadlines"
+    assert not any(handle.is_alive() for handle in handles), "a cancelled deadline stayed armed"
+
+
+def test_a_deadline_fires_once_and_a_cancelled_one_never() -> None:
+    """The two answers a deadline gives, on the one thread that carries all of them."""
+    from drishti.client.deadline import arm
+
+    fired: list[str] = []
+    due = arm(0.02, lambda: fired.append("due"))
+    gone = arm(0.02, lambda: fired.append("gone"))
+    gone.cancel()
+    due.join(2.0)
+    time.sleep(0.1)
+    assert fired == ["due"], fired
+    assert not due.is_alive() and not gone.is_alive()
 
 
 def test_the_watchdog_exits_when_there_is_no_console(monkeypatch: pytest.MonkeyPatch) -> None:

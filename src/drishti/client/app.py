@@ -30,6 +30,7 @@ from typing import Any, Callable, cast
 
 from . import selection as selection_client
 from . import trouble
+from .deadline import Deadline, arm as arm_deadline_after
 from .desktop import on_the_desktop
 from .dispatch import Dispatcher
 from drishti.engine import selectionwire
@@ -301,7 +302,7 @@ class Client:
         self._focus_report: dict[str, Any] | None = None
         self._focus_binding: dict[str, Any] | None = None
         self._focus_after_cmd = ""
-        self._deadline_timer: threading.Timer | None = None
+        self._deadline_timer: Deadline | None = None
         # The element table this client pushes beside its frames. The reader is made once
         # (a walk is expensive and the session's cache wants the same object), the table
         # is compared against the last one so an unchanged tree costs one small message,
@@ -786,7 +787,7 @@ class Client:
             )
             self._reported_app, self._focus_report, self._focus_binding = name, focus, binding
 
-    def arm_deadline(self) -> threading.Timer | None:
+    def arm_deadline(self) -> Deadline | None:
         """End the process at the deadline even if the loop cannot get there.
 
         `None` for `seconds` means there is no deadline: the client is the program a
@@ -824,9 +825,7 @@ class Client:
             return None
         if self._deadline_timer is not None:
             return self._deadline_timer
-        timer = threading.Timer(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
-        timer.daemon = True
-        timer.start()
+        timer = arm_deadline_after(self.seconds + self.GRACE + self.EXIT_MARGIN, stop)
         self._deadline_timer = timer
         return timer
 

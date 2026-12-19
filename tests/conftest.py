@@ -280,6 +280,12 @@ def a_test_leaves_nothing_running(
     for thread in threading.enumerate():
         if thread in before or thread is threading.current_thread():
             continue
+        # The process's own deadline thread: one for the whole run, started on the
+        # first arm and never per test. It is the shape that replaced a thread per
+        # arm (see src/drishti/client/deadline.py), so counting it as a leak would
+        # report the fix as the fault.
+        if thread.name == "drishti-deadline":
+            continue
         thread.join(0.25)
         if thread.is_alive():
             left.append(thread)
