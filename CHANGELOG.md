@@ -39,6 +39,22 @@ Newest first. Versions follow the tags in this repository.
   Automation and a password check the input path has not made. Type-checked for
   Windows and tested on Linux; nothing in it has run on a real Windows desktop.
 
+- **A picture request gets a picture, or one sentence saying why not.** "generate an image
+  of a donkey" was answered by the artifact lane with kind `png`, which `write_png`
+  rendered as a text card: a file named `donkey.png` full of words, reported as "I made
+  it". A poster is words laid out and stays the right answer to "make a poster", "a
+  banner" and "a cover"; `image`, `picture` and `graphic` now go to
+  `providers/image.py`, which asks the service named by `config.image_route` for the
+  picture and decodes the reply before saving anything - a format this build can name, at
+  least 64 pixels each way - and otherwise refuses in one sentence that names what went
+  wrong: an empty reply, an HTML error page, a rate limit, a paid plan, an address that
+  cannot be reached, or no address set at all. A save that fails leaves no `.part` file
+  behind, and a JPEG reply is re-encoded once as PNG so the file's own name is true. The
+  default route is free and needs no account, key or card, and it is on the disclosure
+  list (`image generator -> image.pollinations.ai: the words you asked to be turned into
+  a picture`) because the words leave this machine to be drawn. Nothing is written until
+  the picture has decoded, and the sentence that comes back says which address drew it.
+
 - **The protocol document is written in our words.** 47 descriptions - the document's
   own and every payload and property that had one - were upstream's prose. They are
   rewritten against what the code does, and three of them were false: `started` on a

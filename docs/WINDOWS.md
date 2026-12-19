@@ -51,9 +51,20 @@ profile: `--setup` shows the page from a checkout on purpose.
 drishti make "make a presentation about Telugu speech models" --out .
 drishti make "write a report about the launch" --format docx
 drishti make "create a poster for the demo" --format png
+drishti make "generate an image of a donkey" --format image
 drishti make "make a video about the build plan" --format mp4
 drishti do "make a poster about the demo, then write a report about the launch"
 ```
+
+A poster is this build laying the words of the request out on a card, and it is what
+`--format png` writes. A picture is not: nothing here can draw a donkey, so
+`--format image` (or "generate an image of ...", "make me a picture of ...") sends the
+words to the image service named by `image_route` in the config, which is free and
+needs no account, key or card, and the reply is decoded and measured before anything
+is saved. The sentence that comes back says which address drew it, `drishti
+disclosure` lists it with every other service that receives something you typed, and
+`image_route = ""` turns pictures off: the answer is then one sentence saying so, not
+a poster under a `.png` name.
 
 `drishti do` splits one instruction into several and carries them out in order:
 "then", "after that", "also", semicolons, numbered lists, sentence boundaries,
