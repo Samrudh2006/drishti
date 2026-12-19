@@ -24,6 +24,7 @@ to "which reader would this platform use", not "which object does a session hold
 
 from __future__ import annotations
 
+import atexit
 import sys
 from typing import Any, Callable
 
@@ -126,12 +127,22 @@ def reader_for(platform: str) -> Callable[..., list[Element]] | None:
 
 
 def shared_reader() -> Any:
-    """The process-backed reader for this process's one-shot reads."""
+    """The process-backed reader for this process's one-shot reads.
+
+    Stopped at exit as well as on request. A helper left running when the interpreter is
+    finalising is a daemon thread still blocked in `readline` on a pipe, and a thread that
+    is still inside a lock while the rest of the interpreter is being torn down is the
+    shape the Windows runner has faulted on before (conftest.py records run 50363672725:
+    0x80000003 during a garbage collection, in a thread that was on its way out). Closing
+    here means the pipe ends, the pump thread returns, and nothing of ours is running while
+    the interpreter goes.
+    """
     global _SHARED
     if _SHARED is None:
         from .reader_process import ProcessReader
 
         _SHARED = ProcessReader(on_death=_log_death)
+        atexit.register(close_shared)
     return _SHARED
 
 

@@ -558,3 +558,27 @@ def test_the_cli_turns_itself_into_the_helper(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(win_helper, "main", lambda: called.append("helper") or 7)
     assert cli.main([ELEMENT_HELPER_FLAG]) == 7
     assert called == ["helper"]
+
+
+def test_closing_a_reader_leaves_no_pump_thread_behind(tmp_path: Path) -> None:
+    """`close()` must end the thread that reads the helper's answers, not just the process.
+
+    That thread is a daemon blocked in `readline` until the pipe ends, so a reader that is
+    closed while it lives hands the next test a live thread - which is what the dump of run
+    50519195143 shows, a `reader_process._pump` thread alive while an unrelated client test
+    was in flight. The suite closes the shared helper after every test for that reason
+    (tests/conftest.py), and this is the property that makes closing it mean something.
+    """
+    import threading
+    import time
+
+    reader = ProcessReader(argv=child(tmp_path, "answer"))
+    reader.read(reader.window())
+    assert [t for t in threading.enumerate() if t.name == "element-helper"], "the pump thread never started"
+    reader.close()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if not [t for t in threading.enumerate() if t.name == "element-helper" and t.is_alive()]:
+            return
+        time.sleep(0.02)
+    raise AssertionError("a pump thread was still running five seconds after close()")
