@@ -9,6 +9,7 @@ import pytest
 from PIL import Image, PngImagePlugin
 
 from evaluate import center_hits, iou, load_dataset, score
+from indic import indic_query, miss_stage
 from wire import decode_frame, decode_query, frame_packet, validate_result
 
 
@@ -105,3 +106,24 @@ def test_holdout_requires_exact_manifest_identity_and_rejects_tampered_image(tmp
     (tmp_path / "png/test.png").write_bytes(b"different")
     with pytest.raises(ValueError, match="image hash mismatch"):
         load_dataset(tmp_path, "test", sha)
+
+
+def test_indic_route_does_not_depend_on_screen_or_english_words():
+    assert indic_query("సేవ్ చేయండి")
+    assert indic_query("खोलें")
+    assert indic_query("Press సేవ్ చేయండి")
+    for query in ("Save", "Café", "123", "\u0301", "日本語", "Tamizh"):
+        assert not indic_query(query)
+
+
+def test_failure_attribution_keeps_geometry_reading_and_matching_distinct():
+    t = (10, 20, 70, 60)
+    r = {"candidate_source": "control-box", "candidates": [], "recognized": []}
+    assert miss_stage("button", t, "नाम", r, False, iou, center_hits) == "control-proposal-missing"
+    r["candidates"] = [t]
+    assert miss_stage("button", t, "नाम", r, False, iou, center_hits) == "region-reading-empty"
+    r["recognized"] = [{"box": t, "text": "पता"}]
+    assert miss_stage("button", t, "नाम", r, False, iou, center_hits) == "reading-different-from-target"
+    r["recognized"][0]["text"] = "नाम"
+    assert miss_stage("button", t, "नाम", r, False, iou, center_hits) == "matching-after-exact-reading"
+    assert miss_stage("icon", t, "नाम", r, False, iou, center_hits) == "no-rendered-text"

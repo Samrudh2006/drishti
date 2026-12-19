@@ -20,6 +20,9 @@ METHODS = (
     "ocr-refine",
     "menu-bands",
     "menu-match",
+    "ocr-en-unicode",
+    "indic-crop",
+    "indic-fallback",
 )
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 Box = tuple[int, int, int, int]
@@ -72,10 +75,9 @@ def milliseconds(value) -> float:
 
 
 def validate_result(record: dict, size: tuple[int, int]) -> dict:
-    if set(record) not in (
-        {"candidates", "selected", "match_ms", "match_cpu_ms"},
-        {"candidates", "selected", "match_ms", "match_cpu_ms", "decode_score"},
-    ):
+    required = {"candidates", "selected", "match_ms", "match_cpu_ms"}
+    allowed = required | {"decode_score", "route", "candidate_source", "recognized", "cold_query_ms"}
+    if not required <= record.keys() <= allowed:
         raise ValueError("invalid detector result envelope")
     confidence = record.get("decode_score")
     if confidence is not None and (
@@ -86,7 +88,26 @@ def validate_result(record: dict, size: tuple[int, int]) -> dict:
     selected = None if record["selected"] is None else box(record["selected"], size)
     if selected is not None and selected not in choices:
         raise ValueError("detector selected an unreported candidate")
+    recognized = []
+    for row in record.get("recognized", []):
+        if set(row) != {"box", "text"} or not isinstance(row["text"], str) or len(row["text"]) > 240:
+            raise ValueError("invalid recognized OCR record")
+        rectangle = box(row["box"], size)
+        if rectangle not in choices:
+            raise ValueError("recognized text attached to an unreported box")
+        recognized.append({"box": rectangle, "text": row["text"]})
+    source = record.get("candidate_source")
+    if source not in (None, "glyph", "control-box"):
+        raise ValueError("unknown candidate source")
+    route = record.get("route")
+    if route not in (None, "english", "indic-primary", "indic-crop"):
+        raise ValueError("unknown OCR route")
+    cold = record.get("cold_query_ms")
     return {
+        "route": route,
+        "candidate_source": source,
+        "recognized": recognized,
+        "cold_query_ms": None if cold is None else milliseconds(cold),
         "candidates": choices,
         "selected": selected,
         "match_ms": milliseconds(record["match_ms"]),

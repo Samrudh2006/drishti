@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from PIL import Image
+from indic import indic_query, miss_stage
 from wire import METHODS, Box, box, frame_packet, milliseconds, validate_result
 
 HERE = Path(__file__).resolve().parent
@@ -175,6 +176,11 @@ def summary(examples: list[dict], timings: list[dict]) -> dict:
         "screen_wall_ms": stats([t["screen_ms"] for t in timings]),
         "screen_cpu_ms": stats([t["screen_cpu_ms"] for t in timings if t["screen_cpu_ms"] is not None]),
         "first_query_wall_ms": stats([t["first_query_ms"] for t in timings]),
+        "failure_stages": dict(Counter(r["failure_stage"] for r in positives if r["failure_stage"] is not None)),
+        "route_counts": dict(Counter(r["route"] for r in examples if r["route"] is not None)),
+        "cold_query_wall_ms_including_screen": stats(
+            [r["cold_total_wall_ms"] for r in examples if r["cold_total_wall_ms"] is not None]
+        ),
         "query_wall_ms_including_screen": stats([r["total_wall_ms"] for r in examples]),
         "query_cpu_ms_including_screen": stats([r["total_cpu_ms"] for r in examples if r["total_cpu_ms"] is not None]),
     }
@@ -204,7 +210,7 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
         # provider options, or enabled network service are passed to the worker.
         env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "LANG", "LC_ALL") if key in os.environ}
         env.update(PYTHONPATH=str(REPO / "src"), PYTHONNOUSERSITE="1", HOME=clean_dir, OMP_THREAD_LIMIT="1")
-        if method in {"ocr-unicode", "contour-ocr", "tinyclip", "goclick"}:
+        if method in {"ocr-unicode", "contour-ocr", "tinyclip", "goclick", "indic-crop", "indic-fallback"}:
             if assets is None:
                 raise ValueError(f"--assets is required for {method}")
             asset_dir = assets.resolve()
@@ -212,7 +218,7 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
             if asset_dir.is_relative_to(corpus_dir) or corpus_dir.is_relative_to(asset_dir):
                 raise ValueError("detector assets and ground-truth corpus must be in separate trees")
             env["DRISHTI_VISION_ASSETS"] = str(asset_dir)
-            if method in {"ocr-unicode", "contour-ocr"}:
+            if method in {"ocr-unicode", "contour-ocr", "indic-crop", "indic-fallback"}:
                 tessdata = asset_dir / "tessdata"
                 if not (tessdata / "configs" / "tsv").is_file():
                     raise ValueError(
@@ -249,6 +255,13 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
                         cpu = timing["screen_cpu_ms"]
                         match_cpu = record["match_cpu_ms"]
                         case = query.get("case") or ("icon_only" if gt and gt["role"] == "icon" else query["kind"])
+                        query_is_indic = indic_query(query["query"])
+                        stage = None
+                        if gt and record["candidate_source"] is not None:
+                            stage = miss_stage(
+                                gt["role"], truth, gt["label"], record, outcome["safe_center"], iou, center_hits
+                            )
+                        cold = record["cold_query_ms"]
                         all_examples.append(
                             {
                                 "screen": screen["id"],
@@ -257,6 +270,9 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
                                 "query": query["query"],
                                 "language": screen.get("language", "en"),
                                 "case": case,
+                                "target_script": "indic" if query_is_indic else "other",
+                                "failure_stage": stage,
+                                "cold_total_wall_ms": None if cold is None else timing["screen_ms"] + cold,
                                 "visual_findable": screen.get("visual_audit", {}).get(query["query"], "not_audited"),
                                 "role": gt["role"] if gt else None,
                                 "truth": truth,
@@ -298,6 +314,10 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
         sections[f"language_role:{lang}:{role}"] = group_summary(
             [r for r in all_examples if r["language"] == lang and r["role"] == role]
         )
+    for lang, script in sorted({(r["language"], r["target_script"]) for r in all_examples}):
+        sections[f"language_script:{lang}:{script}"] = group_summary(
+            [r for r in all_examples if r["language"] == lang and r["target_script"] == script]
+        )
     return {"summary": sections, "examples": all_examples, "timings": all_timings}
 
 
@@ -329,7 +349,21 @@ def main() -> None:
         selected = [subset[k] for k in sorted(subset)]
     audit_sha = load_audit(args.dataset, sha, selected)
     tesseract = None
-    if any(m in {"ocr", "ocr-unicode", "contour-ocr", "ocr-refine", "menu-bands", "menu-match"} for m in methods):
+    if any(
+        m
+        in {
+            "ocr",
+            "ocr-unicode",
+            "contour-ocr",
+            "ocr-refine",
+            "menu-bands",
+            "menu-match",
+            "ocr-en-unicode",
+            "indic-crop",
+            "indic-fallback",
+        }
+        for m in methods
+    ):
         tesseract = subprocess.check_output(["tesseract", "--version"], encoding="utf-8", timeout=10).splitlines()[0]
     result = {
         "manifest_sha256": sha,
