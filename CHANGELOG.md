@@ -4,6 +4,21 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- **One line installs it, on Windows today and on Linux as soon as a release carries the
+  tarball.** `scripts/install/install.ps1` resolves the newest release from the GitHub
+  API, downloads the installer with the `.sha256` published beside it, refuses the
+  download unless the two digests agree, and runs it silently for the account - no
+  administrator, no winget, no tag written into the script. `scripts/install/install.sh`
+  is the same for the Linux tarball: it refuses on anything but Linux x86_64, checks the
+  tarball against its published digest, and hands it to the installer inside it, which
+  needs no root and writes only under XDG paths. Both say one sentence and stop when the
+  digest does not match, when the release publishes no digest, when there is no network,
+  and when the platform is not the one the script is for. `docs/INSTALL.md` is the page,
+  including why winget is not the front door while its manifest is in review.
+  `tests/test_install_scripts.py` proves the shell script's refusal by putting a `curl`
+  of its own first on PATH; the PowerShell script has never run on Windows, and the test
+  says so rather than implying otherwise.
+
 - **Background mode really posts to the app, and says what it did.** The mode was
   offered to anyone who named an app, and the shipped Python client carried every line
   out with `SendInput`: the pill promised "your pointer stays yours" while the pointer
