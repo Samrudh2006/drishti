@@ -77,6 +77,12 @@ ALLOWED = {
     ("tests/test_engine_ratio.py", f'(tmp_path / "src" / "{UPSTREAM}").mkdir(parents=True)'): "simulated upstream source tree fixture",
     ("tests/test_engine_ratio.py", f'(tmp_path / "src" / "{UPSTREAM}" / "b.py").write_text'): "simulated upstream source file fixture",
     ("tests/test_engine_local_speech.py", f'assert "{UPSTREAM}" not in str(local().models_root()).lower()'): "checks the model path uses the current name",
+    ("docs/RESEARCH-NOTES.md", "### " + UPSTREAM + " - MIT - a described target is resolved by name, and a model is the fallback"):
+        "the research note lists the neighbours this pass read, and the upstream is one of them",
+    ("src/drishti/brain/loop.py", "no pixel to guess (" + UPSTREAM + "'s `find`). An instruction that names nothing we"):
+        "credits the upstream for the idea this comment describes, in a comment and not in the product",
+    ("src/drishti/engine/aim.py", UPSTREAM + "'s `find` \"resolves a described target from the target app's accessibility"):
+        "credits the upstream for the idea in the docstring of the module that follows it",
 }
 
 # This root dotfile is a tracked product surface even though it has no suffix.

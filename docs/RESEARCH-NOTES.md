@@ -66,6 +66,77 @@ machines and both are testable without a microphone.
 
 **Lands in:** a new `drishti/voice/turns.py`, with tests, and then the live loop.
 
+## Second pass, 18 December 2026: five neighbours, one idea each
+
+Read from their own repositories on 18 December 2026, not from a summary of them. The
+question for each was one thing it does better than this tree does, concretely enough
+to implement or to refuse.
+
+### freefall - MIT - a described target is resolved by name, and a model is the fallback
+
+Its README lists `find` among the tools: "resolves a described target from the target
+app's accessibility tree first and falls back to a grounding model". Our `point "..."`
+line did the opposite - it went straight to the pointer lane, so an instruction that
+named a control the element table already held still cost a model call and came back
+as a pixel nothing had checked.
+
+**Taken:** the order. `engine/aim.py` names the control an instruction means, and the
+pointer-lane engine presses it by id without asking the pointer at all. The pointer
+runs when the name route does not land, and it runs only then.
+
+**Not taken:** their grounding fallback, because this tree has no grounder in the
+engine that has the pointer lane. That half is a lane of work, not a patch.
+
+### opensky - MIT - a proposed mark is checked before it is clicked
+
+Its grounding benchmark stops its clock "when Opensky has checked the proposed mark",
+and every attempt counts, including misses. Their check is against their own DOM.
+
+**Taken:** the check, against the app's own tree. `aim.check` reads the control under a
+proposed point and compares it with the words of the instruction: a point on a
+different control that a click would fire is refused and named, and every verdict that
+is not a check says so (`unchecked`, `off_control`, `no_target`) rather than counting
+as one. In the engine that carries no pointer lane, the same reading is used on the
+coordinate clicks it does send: the line's own report now says which control the point
+landed on, so a pixel that was 40 px off is visible to the next turn instead of reading
+as a plain success.
+
+**Not taken:** their published per-model pointing numbers. They need a model and a
+screenshot set; the checker is the half that can be built and tested without one.
+
+### microsoft/UFO - MIT - hybrid visual and accessibility detection
+
+Its README lists "Visual + UIA Detection - Hybrid control detection for robustness",
+and "Speculative Multi-Action - Batch predictions, 51% fewer LLM calls".
+
+**Taken:** the hybrid, with an order. A name beats a pixel: when the table names the
+control, the pixel is never asked for, and when a pixel is proposed anyway it is read
+back against the table. That is the two routes in one decision rather than two
+detectors voting.
+
+**Not taken:** batching predictions. Our loop already streams several lines per turn,
+and the change gate counts a step only when the screen shows it happened; predicting
+the next turn's actions ahead of that evidence would trade the one axis this tree is
+ahead on for latency.
+
+### bytedance/UI-TARS - Apache-2.0 - a strict parser for a model's own action string
+
+The model writes `Thought: ... Action: click(start_box='(100,200)')`, and
+`parse_action_to_structure_output` turns it into a typed action before anything runs,
+with the coordinate space made explicit.
+
+**Taken:** nothing new - it is already here. `engine/commands.py` refuses a line it
+cannot parse, and the grounder path (`engine/live/resolve.py`) already reads the
+provider's coordinate space (`coordinate_space`, `NORM1000`, `grid_to_frame`) before
+turning a box into a frame pixel.
+
+**Not taken:** the grounding model itself, which is the thing UI-TARS is actually
+better at and is not a mechanism this repository can copy.
+
+### microsoft/CUAWright, pipecat, livekit, Hybrid-Computer-Use
+
+Already recorded in the first pass above, and unchanged by this one.
+
 ## What we deliberately did not take
 
 - Anything under GPL or AGPL, including tables of constants. A licence check is the

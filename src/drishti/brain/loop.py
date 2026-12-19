@@ -19,6 +19,7 @@ from typing import Any, Callable, TextIO, Protocol
 from drishti.redact import redact
 from drishti.act.events import HeldState, OSEvent
 from drishti.act.executor import ExecResult
+from drishti.engine import aim
 from drishti.engine.mapping import Mapping
 from drishti.clock import ActionTiming, SessionClock
 from drishti import draw
@@ -1093,29 +1094,46 @@ class Brain:
             self.killswitch.trigger(why)
 
     async def _point(self, cmd: Command, timing: ActionTiming, frame: Frame) -> None:
-        """Hand one instruction to the pointer lane; gate and run each line it returns."""
+        """One described target: by name first, by the pointer lane second.
+
+        A control the element table names is pressed by id, with no model call and
+        no pixel to guess (freefall's `find`). An instruction that names nothing we
+        can read goes to the pointer lane, and every click it returns is checked
+        against the instruction before it is pressed, so a point on a different
+        named control is refused and said out loud rather than pressed (opensky's
+        checked mark). A window that publishes no names - a canvas, a game - is the
+        case the check cannot cover, and the verdict says so instead of implying a
+        check that did not happen.
+        """
         timing.extra["verdict"] = "allow"
-        if self.pointer is None:
-            timing.dispatched_t = self.clock.now()
-            timing.extra["error"] = "no_pointer"
-            self.confirmed.append(f"{cmd.raw} (error: no pointer lane)")
-            self.feedback.append(
-                "point is unavailable here: it needs DRISHTI_POINTER and a client with a target app. "
-                "Use click/move/scroll lines instead."
-            )
-            self._finish_timing(timing)
-            return
+        instruction = cmd.args["text"]
+        refusals: list[str] = []
         sub_index = 0
 
-        async def dispatch(line: str) -> bool:
+        async def dispatch(line: str, from_screen: bool = True) -> bool:
             nonlocal sub_index
             if self.killswitch.stopped or self.interrupted.is_set():
                 return False
             f = self.ring.newest() or frame
-            sub = parse_line(line, width=f.width, height=f.height)
+            sub = parse_line(line, width=f.width, height=f.height, elements=self.table)
             if not isinstance(sub, Command) or sub.verb == "point":
                 return False
-            sub.origin = Source.SCREEN_PROPOSAL
+            if sub.verb in ("click", "double") and "x" in sub.args:
+                # The control under the point, read from the app's own tree, against
+                # the words of the instruction. A point on a different control that a
+                # click would fire is not sent.
+                got = aim.check(instruction, int(sub.args["x"]), int(sub.args["y"]), self.table)
+                timing.extra["aim_verdict"] = got.verdict
+                self._log("aim", instruction=instruction, verdict=got.verdict, line=line, sentence=got.sentence)
+                if got.refuses:
+                    self.print(f"  NOT SENT {line}: {got.sentence}")
+                    self.confirmed.append(f"{line} (not sent: {got.sentence})")
+                    self.feedback.append(got.sentence)
+                    refusals.append("wrong_target")
+                    return False
+            # A line the pointer lane returned came from the screen; one the name
+            # route wrote came from the instruction, and the gate is told which.
+            sub.origin = Source.SCREEN_PROPOSAL if from_screen else cmd.origin
             sub_index += 1
             now = self.clock.now()
             t = ActionTiming(timing.turn, timing.index, f"{line}  [point {sub_index}]", f.t, now, now, now, now)
@@ -1130,11 +1148,52 @@ class Brain:
                 raise
             last = self.timings[-1] if self.timings else None
             ok = last is t and t.extra.get("verdict") != "deny" and not t.extra.get("error")
+            if not ok:
+                refusals.append(str(t.extra.get("verdict") or t.extra.get("error") or "refused"))
             if not ok and self.stops_on_refused_line:
                 self.killswitch.trigger(f"{line} inside {cmd.raw} was denied or failed")
             return ok
 
-        instruction = cmd.args["text"]
+        # The name route first: a control the table names needs no pointer and no
+        # pixel, and it works with the pointer lane switched off.
+        target = aim.named(instruction, self.table)
+        if target is not None:
+            line = target.line()
+            timing.extra["aim_route"] = "name"
+            self.print(f"point: {instruction!r} -> {line} ({element_describe(target.element)}, from the element table)")
+            if await dispatch(line, from_screen=False):
+                timing.dispatched_t = self.clock.now()
+                self.confirmed.append(f"{cmd.raw} (by name: {element_describe(target.element)})")
+                self._log(
+                    "point",
+                    instruction=instruction,
+                    status="by_name",
+                    detail=element_describe(target.element),
+                    lines=[line],
+                )
+                self._finish_timing(timing)
+                return
+            # The gate decided, or the line was refused: asking the pointer for the
+            # same thing would be asking a second way for the answer already given.
+            if refusals and refusals[-1] in ("deny", "confirm", "declined", "wrong_target"):
+                timing.dispatched_t = self.clock.now()
+                self._finish_timing(timing)
+                return
+            # The name route itself did not land (a stale table, a client that cannot
+            # press by id). The pointer lane is asked instead, and the reason is kept.
+            self.feedback.append(f"press #{target.n} did not press it; asking the pointer lane for {instruction!r}")
+            timing.extra["aim_route"] = "name_failed"
+        if self.pointer is None:
+            timing.dispatched_t = self.clock.now()
+            timing.extra["error"] = "no_pointer"
+            self.confirmed.append(f"{cmd.raw} (error: no pointer lane)")
+            self.feedback.append(
+                "point is unavailable here: it needs DRISHTI_POINTER and a client with a target app. "
+                "Use click/move/scroll lines instead."
+            )
+            self._finish_timing(timing)
+            return
+        timing.extra.setdefault("aim_route", "pointer")
         self.print(f"point: {instruction!r} -> {self.pointer.name}")
         result = await self.pointer.point(
             instruction,

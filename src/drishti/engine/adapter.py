@@ -37,6 +37,7 @@ from drishti.redact import redact
 from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
 
+from . import aim
 from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
@@ -975,6 +976,34 @@ class OurBrain:
             table = inner
         return table
 
+    def _landed(self, decision: Any) -> str:
+        """The control a coordinate line lands on, in words, or "".
+
+        A click written as coordinates goes where the model said, and until this
+        existed nothing told the model what was actually there: the table it was
+        shown was never read back against the point. So a click 40 px off was
+        reported as `sent click`, the next turn had no reason to look again, and the
+        run could carry on as if it had pressed what it meant to.
+
+        This reads the point against the app's own tree, so the line's own report
+        says `sent click, and it landed on button "Save"`. Opensky checks a proposed
+        mark before it is clicked, against its own DOM; this is the same check in the
+        one place this engine has a name to check against. It does not refuse the
+        line: a coordinate click is also how a canvas, a cell and a row are clicked,
+        where a name under the point is the target and not a mistake.
+        """
+        if decision.verb not in ("click", "double") or decision.on_element:
+            return ""
+        rows = self._rows()
+        if not rows:
+            return ""
+        under = aim.named_under(rows, int(decision.x), int(decision.y))
+        if under is None:
+            return ""
+        from drishti.engine.commands import element_describe
+
+        return element_describe(under[1])
+
     def _table_id(self) -> str | None:
         """The client's own id for the table this turn was shown.
 
@@ -1312,7 +1341,11 @@ class OurBrain:
             return Outcome(True, verified=False, detail=f"sent {verb} (not an action)")
         if decision.verb in TYPING_VERBS:
             return self._outcome_typed(result, decision, f"sent {verb}")
-        return self._outcome(result, f"sent {verb}")
+        outcome = self._outcome(result, f"sent {verb}")
+        landed = self._landed(decision)
+        if landed:
+            outcome.detail = f"{outcome.detail}, and it landed on {landed}"
+        return outcome
 
     def _outcome_typed(self, result: Any, decision: Decision, detail: str) -> Outcome:
         """A typed line, judged by the field when the client could read it back.
