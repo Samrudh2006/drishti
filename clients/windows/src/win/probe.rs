@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 
-use freefall_client_core::privacy::{ProcessProbe, WindowInfo};
+use freefall_client_core::privacy::{Liveness, ProcessProbe, WindowInfo};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, RECT, WAIT_TIMEOUT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::System::Threading::{
@@ -41,16 +41,34 @@ fn open(pid: u32) -> Option<Process> {
         .map(Process)
 }
 
-/// The creation time of a running process (FILETIME ticks), None when the
-/// pid is gone, has exited, or cannot be opened.
-pub fn start_time(pid: u32) -> Option<u64> {
-    let p = open(pid)?;
+/// What the desktop says about a process, with the four cases kept apart.
+///
+/// `OpenProcess` failing is not one answer: `ERROR_INVALID_PARAMETER` means no
+/// process has that pid, and `ERROR_ACCESS_DENIED` means one does and this
+/// client may not look at it - a protected process, or another integrity
+/// level. Reporting the second as "not running" is the client being wrong
+/// about what is on screen.
+pub fn liveness(pid: u32) -> Liveness {
+    if pid == 0 {
+        return Liveness::Gone;
+    }
+    // SAFETY: query access plus SYNCHRONIZE; the handle is owned by Process.
+    let p = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) } {
+        Ok(h) => Process(h),
+        Err(e) => {
+            return match e.code().0 as u32 & 0xFFFF {
+                87 => Liveness::Gone,    // ERROR_INVALID_PARAMETER: no such pid
+                5 => Liveness::Denied,   // ERROR_ACCESS_DENIED: it exists, we may not look
+                _ => Liveness::Unknown,
+            };
+        }
+    };
     // A process object outlives its process while anyone holds a handle.
     // Signalled means exited. (GetProcessTimes' exit time is undefined while
     // the process runs, so it cannot answer this.)
     // SAFETY: a zero timeout wait on a handle we own.
     if unsafe { WaitForSingleObject(p.0, 0) } != WAIT_TIMEOUT {
-        return None;
+        return Liveness::Exited;
     }
     let (mut created, mut exited, mut kernel, mut user) = (
         FILETIME::default(),
@@ -59,9 +77,22 @@ pub fn start_time(pid: u32) -> Option<u64> {
         FILETIME::default(),
     );
     // SAFETY: four valid out pointers for the duration of the call.
-    unsafe { GetProcessTimes(p.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
-    let t = winlist::filetime(created.dwLowDateTime, created.dwHighDateTime);
-    (t != 0).then_some(t)
+    match unsafe { GetProcessTimes(p.0, &mut created, &mut exited, &mut kernel, &mut user) } {
+        Ok(()) => {
+            let t = winlist::filetime(created.dwLowDateTime, created.dwHighDateTime);
+            if t == 0 { Liveness::Unknown } else { Liveness::Running(t) }
+        }
+        Err(_) => Liveness::Unknown,
+    }
+}
+
+/// The creation time of a running process (FILETIME ticks), None when the
+/// pid is gone, has exited, or cannot be opened.
+pub fn start_time(pid: u32) -> Option<u64> {
+    match liveness(pid) {
+        Liveness::Running(t) => Some(t),
+        _ => None,
+    }
 }
 
 /// [`start_time`] remembered per pid for one read (a tree has thousands of
@@ -200,6 +231,9 @@ pub struct WinProbe;
 impl ProcessProbe for WinProbe {
     fn start_time(&self, pid: u32) -> Option<u64> {
         start_time(pid)
+    }
+    fn liveness(&self, pid: u32) -> Liveness {
+        liveness(pid)
     }
 }
 

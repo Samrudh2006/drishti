@@ -145,9 +145,42 @@ pub fn plan_capture(
     })
 }
 
+/// What a probe can say about a process.
+///
+/// `Option<u64>` said two things at once and lost the rest: no start time
+/// meant gone, exited, not allowed to look, or not askable on this platform,
+/// and every caller read it as "not running". A process this client may not
+/// open is still on screen, so the client said the app was closed while it was
+/// running. Each case is named here, and `Unknown` exists so a platform that
+/// cannot tell does not have to guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Liveness {
+    /// Running, with the creation time that pins a pid to one instance.
+    Running(u64),
+    /// The process object exists and is signalled: it has exited.
+    Exited,
+    /// No process has this pid.
+    Gone,
+    /// The pid exists and this probe is not allowed to look at it.
+    Denied,
+    /// This platform cannot tell these apart, and says so.
+    Unknown,
+}
+
 /// Answers whether a pid is still the same process.
 pub trait ProcessProbe {
     fn start_time(&self, pid: u32) -> Option<u64>;
+    /// What this probe can say about a process.
+    ///
+    /// The default is the floor, not a decision: it can report a running
+    /// process because `start_time` proved one, and for everything else it
+    /// says it cannot tell rather than reporting "not running".
+    fn liveness(&self, pid: u32) -> Liveness {
+        match self.start_time(pid) {
+            Some(t) => Liveness::Running(t),
+            None => Liveness::Unknown,
+        }
+    }
 }
 
 /// Checks every frame before it is sent. In Private mode the first frame from
@@ -175,12 +208,19 @@ impl FrameGuard {
             return false;
         }
         let Some(binding) = self.binding else { return true };
+        // A frame is dropped in every case but a live, unchanged target, and
+        // the reason says which case it was: "the process cannot be read" is
+        // not "the target exited", and a person reading the log can tell.
         let why = if owner != Some(binding) {
             Some("frame not from the bound target")
-        } else if probe.start_time(binding.pid) != Some(binding.start_time) {
-            Some("target exited or its pid was reused")
         } else {
-            None
+            match probe.liveness(binding.pid) {
+                Liveness::Running(t) if t == binding.start_time => None,
+                Liveness::Running(_) => Some("target exited or its pid was reused"),
+                Liveness::Exited | Liveness::Gone => Some("target exited or its pid was reused"),
+                Liveness::Denied => Some("the target's process cannot be read (denied)"),
+                Liveness::Unknown => Some("the target's process cannot be read"),
+            }
         };
         if let Some(why) = why {
             self.tripped = Some(why.to_string());
@@ -226,6 +266,81 @@ mod tests {
         fn start_time(&self, _pid: u32) -> Option<u64> {
             self.0
         }
+    }
+
+    /// A probe that answers whatever it was told, for the cases a real
+    /// platform only produces rarely.
+    struct Says(Liveness);
+    impl ProcessProbe for Says {
+        fn start_time(&self, _pid: u32) -> Option<u64> {
+            match self.0 {
+                Liveness::Running(t) => Some(t),
+                _ => None,
+            }
+        }
+        fn liveness(&self, _pid: u32) -> Liveness {
+            self.0
+        }
+    }
+
+    /// Every answer the probe can give drops a frame it cannot vouch for, and
+    /// the reason says which answer it was: "cannot be read" is not "exited".
+    #[test]
+    fn a_frame_is_dropped_with_the_reason_the_probe_actually_gave() {
+        let binding = TargetBinding { pid: 42, start_time: 7 };
+        let scope = CaptureScope::Private {
+            display: 1,
+            binding,
+            name: "notepad".into(),
+        };
+        let case = |l: Liveness| {
+            let mut g = FrameGuard::new(&scope);
+            let allowed = g.allow(Some(binding), &Says(l));
+            (allowed, g.tripped().map(str::to_string))
+        };
+        assert_eq!(case(Liveness::Running(7)), (true, None), "the same instance");
+        assert_eq!(
+            case(Liveness::Running(8)).1.as_deref(),
+            Some("target exited or its pid was reused"),
+            "a reused pid"
+        );
+        assert_eq!(
+            case(Liveness::Exited).1.as_deref(),
+            Some("target exited or its pid was reused")
+        );
+        assert_eq!(
+            case(Liveness::Gone).1.as_deref(),
+            Some("target exited or its pid was reused")
+        );
+        // The case that used to be reported as an exit: the process is there
+        // and this client may not look at it.
+        assert_eq!(
+            case(Liveness::Denied).1.as_deref(),
+            Some("the target's process cannot be read (denied)")
+        );
+        assert_eq!(
+            case(Liveness::Unknown).1.as_deref(),
+            Some("the target's process cannot be read")
+        );
+        // A frame from another process is still its own reason.
+        let mut g = FrameGuard::new(&scope);
+        assert!(!g.allow(Some(TargetBinding { pid: 9, start_time: 1 }), &Says(Liveness::Running(7))));
+        assert_eq!(g.tripped(), Some("frame not from the bound target"));
+    }
+
+    /// The trait's default is the floor: a platform that only knows start
+    /// times reports a running process and says it cannot tell otherwise,
+    /// rather than calling an unreadable process gone.
+    #[test]
+    fn a_probe_that_only_knows_start_times_says_it_cannot_tell() {
+        struct Only(Option<u64>);
+        impl ProcessProbe for Only {
+            fn start_time(&self, _pid: u32) -> Option<u64> {
+                self.0
+            }
+        }
+        assert_eq!(Only(Some(5)).liveness(1), Liveness::Running(5));
+        assert_eq!(Only(None).liveness(1), Liveness::Unknown);
     }
 
     #[test]
