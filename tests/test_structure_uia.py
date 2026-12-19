@@ -222,15 +222,15 @@ def test_the_window_can_be_picked_by_title(monkeypatch: pytest.MonkeyPatch) -> N
     from drishti.structure import win_windows
 
     auto = HandleAuto()
-    monkeypatch.setattr(
-        win_windows,
-        "list_windows",
-        lambda **_: [FakeWindow(11, "Calculator"), FakeWindow(22, "Notepad")],
-    )
+    windows = [FakeWindow(11, "Calculator"), FakeWindow(22, "Untitled - Notepad")]
+    monkeypatch.setattr(win_windows, "list_windows", lambda **_: windows)
+    # The title is read from user32, not from the element: a window can be titled there
+    # and publish no UI Automation name at all, and matching on the name returned nothing
+    # for a window that was plainly there.
+    monkeypatch.setattr(win_windows, "_title", lambda _api, hwnd: {11: "Calculator", 22: "Untitled - Notepad"}[hwnd])
+    monkeypatch.setattr(win_windows, "_load", lambda _name: object())
     reader = UiaReader(auto)
     assert reader.window("notepad").Name == "Notepad"
-    # Every listed window is asked for its name now, so the matched one is the last asked;
-    # the alternative is reading titles in this process, which faults on a dead handle.
     assert auto.asked[-1] == 22, "the handle that was asked for was not the matched window's"
     assert reader.window().Name == "Calculator"
     with pytest.raises(UiaUnavailable, match="no window title contains"):
@@ -298,10 +298,35 @@ def test_a_named_window_is_read_when_no_automation_object_was_passed(monkeypatch
         "list_windows",
         lambda **_: [FakeWindow(11, "the window in front"), FakeWindow(33, "drishti-element-probe")],
     )
+    titles = {11: "the window in front", 33: "drishti-element-probe"}
+    monkeypatch.setattr(win_windows, "_title", lambda _api, hwnd: titles[hwnd])
+    monkeypatch.setattr(win_windows, "_load", lambda _name: object())
 
     names = [element.name for element in read_elements(title_contains="probe")]
     assert "Save" in names, names
     assert "Cancel" not in names, f"read the window in front instead of the named one: {names}"
-    # The name now comes from the element, so the list is asked handle by handle until one
-    # matches; the one that was read is the last one asked.
+    # The title now comes from user32 and the element is only asked for once a title has
+    # matched, so the one that was read is the last one asked.
     assert auto.asked[-1] == 33, f"the handle came from somewhere other than the window list: {auto.asked}"
+
+
+def test_a_window_with_no_automation_name_is_still_found_by_its_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The case that made the Windows click check report an empty screen.
+
+    The check asked for "Notepad", the window was there - its own rectangle lookup found it
+    seconds later - and the reader returned nothing, because the match was on UI Automation's
+    `CurrentName` and that window published none. A person saying "type in Notepad" gets the
+    same empty answer, so this is the product's lookup and not the check's.
+    """
+    from drishti.structure import win_windows
+
+    auto = HandleAuto()
+    auto.by_handle[22] = FakeControl("WindowControl", "")  # user32 has a title; UIA has none
+    monkeypatch.setattr(win_windows, "list_windows", lambda **_: [FakeWindow(22, "Untitled - Notepad")])
+    monkeypatch.setattr(win_windows, "_title", lambda _api, hwnd: "Untitled - Notepad")
+    monkeypatch.setattr(win_windows, "_load", lambda _name: object())
+
+    found = UiaReader(auto).window("notepad")
+    assert found is auto.by_handle[22], "a window titled by user32 and unnamed by UIA must still be found"

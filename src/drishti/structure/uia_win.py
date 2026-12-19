@@ -202,31 +202,35 @@ class UiaReader:
         # current thread sits in uiautomation.GetNextSiblingControl inside GetChildren,
         # called from this function, while a window was being created. A native fault is
         # not an exception and no `except` catches it, so the fix is not to make the call:
-        # EnumWindows already lists the top-level windows with their titles and handles,
-        # it is behind the desktop lock, and `ControlFromHandle` is the same call
-        # `GetForegroundControl` makes rather than a new hazard. It is also cheaper: no
-        # tree walk to find a window we already know.
-        from .win_windows import list_windows
+        # EnumWindows already lists the top-level windows with their handles, and
+        # `ControlFromHandle` is the same call `GetForegroundControl` makes rather than a
+        # new hazard. It is also cheaper: no tree walk to find a window we already know.
+        from .win_windows import _load, _title, list_windows
 
-        # The name comes from the element, not from `list_windows`: reading a window's
-        # title in this process means asking a window that may already be gone, and that
-        # call faults rather than raising.
+        # The title comes from user32, not from UI Automation's `CurrentName`, because a
+        # window can be titled by user32 and publish no name at all. That is not a corner
+        # case: the Windows click check asked for "Notepad", the window was there and the
+        # check's own rectangle lookup found it seconds later, and this function returned
+        # nothing because UIA's name for it was empty. The person who says "type in
+        # Notepad" gets the same empty answer.
         #
-        # The `except` below is NOT what makes this safe, and the comment that used to sit
-        # here said it was: it claimed UI Automation answers a dead window with an error
-        # the `except` sees. On a76b895c's run `ControlFromHandle` faulted with an access
-        # violation on a window that had gone, and an access violation is not an exception.
-        # What makes this safe is where it runs: this function is only reachable inside the
-        # helper process, so the same fault kills a child and the caller gets ReaderDied.
+        # `_title` is the one read in this tree that has been narrowed twice after two
+        # aborts, and it still cannot be made safe in a process we care about: it asks the
+        # window's message queue and a handle that has gone faults. That is why this runs
+        # only in the helper (see IN_THE_HELPER): the fault kills a child and the caller
+        # gets ReaderDied. If this reintroduces a fault, that is the next thing to look at.
+        api = _load("user32")
         for found in list_windows(titles=False):
             try:
-                element = auto.ControlFromHandle(found.hwnd)
-                name = str(getattr(element, "CurrentName", "") or "")
+                title = _title(api, found.hwnd)
             except Exception:
                 continue
-            if title_contains.lower() not in name.lower():
+            if title_contains.lower() not in title.lower():
                 continue
-            return element
+            try:
+                return auto.ControlFromHandle(found.hwnd)
+            except Exception:
+                continue
         raise UiaUnavailable(f"no window title contains {title_contains!r}")
 
     # -- one window's name -------------------------------------------------
