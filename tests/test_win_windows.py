@@ -194,6 +194,12 @@ def test_the_reader_skips_a_cloaked_window_by_title(monkeypatch: pytest.MonkeyPa
     from drishti.structure import win_windows
 
     monkeypatch.setattr(win_windows, "list_windows", lambda **_: [SimpleNamespace(hwnd=11, title="Notes - open")])
+    # Two more seams, because the title no longer comes from UI Automation: the reader asks
+    # user32 for each listed handle (`_title`), which needs a Windows ctypes build to load.
+    # The skip being tested is the enumeration's - a cloaked window is not in the list - and
+    # these two only let the match happen on this host.
+    monkeypatch.setattr(win_windows, "_load", lambda name: object())
+    monkeypatch.setattr(win_windows, "_title", lambda api, hwnd: "Notes - open")
     auto = Auto()
     reader = uia_win.UiaReader(auto)
     assert reader.window("notes").NativeWindowHandle == 11
