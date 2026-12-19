@@ -55,5 +55,21 @@ def test_the_helper_is_the_only_place_that_sets_the_flag() -> None:
     root = Path(__file__).resolve().parent.parent
     helper = (root / "src" / "drishti" / "structure" / "win_helper.py").read_text(encoding="utf-8")
     assert "uia_win.IN_THE_HELPER = True" in helper, "the helper must mark itself"
+    assert "\n    uia_win.IN_THE_HELPER = True" in helper, "the flag belongs in main(), not at import"
     source = (root / "src" / "drishti" / "structure" / "uia_win.py").read_text(encoding="utf-8")
     assert "IN_THE_HELPER = False" in source, "the default outside the helper is False"
+
+
+def test_importing_the_helper_module_does_not_mark_this_process_as_the_helper() -> None:
+    """The bug this caught on 642a7e69: the parent imports `win_helper` for its flag.
+
+    `client/__main__.py` does `from ...win_helper import FLAG, main`, and with the flag set
+    at import time every session's own process was marked as the helper, so the refusal in
+    `uia_win.window` never fired and the Windows run died in `ControlFromHandle` again.
+    """
+    import importlib
+
+    from drishti.structure import uia_win
+
+    importlib.import_module("drishti.structure.win_helper")
+    assert uia_win.IN_THE_HELPER is False, "importing the helper module must not mark this process"

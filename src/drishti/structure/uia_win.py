@@ -187,7 +187,7 @@ class UiaReader:
         the run at 17%. `reader.read_elements` asks the helper for the same read, and a
         fault there costs a child process.
         """
-        if not IN_THE_HELPER and sys.platform == "win32":
+        if not IN_THE_HELPER and sys.platform == "win32" and self._auto is None:
             raise UiaUnavailable(
                 "the window lookup runs in the element helper process, not here: a UIA call on a "
                 "window that has gone faults instead of raising, and a fault in this process ends "

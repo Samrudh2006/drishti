@@ -54,9 +54,10 @@ from typing import Any, BinaryIO
 from . import uia_win
 from .uia_win import UiaTimeout, UiaUnavailable
 
-# This module is the helper process and nothing else runs it, so every UIA call it makes
-# is the kind that may fault. That is the point: a fault here kills a child.
-uia_win.IN_THE_HELPER = True
+# The flag is NOT set here. This module is imported by the parent too - `client/__main__.py`
+# imports `FLAG` and `main` from it - so setting it at import marked every session's process
+# as the helper and the refusal in `uia_win.window` never fired. It is set in `main`, which
+# only the child runs.
 
 __all__ = ["FAULT_ENV", "FLAG", "VERSION", "main", "serve"]
 
@@ -287,7 +288,13 @@ def serve(requests: BinaryIO, answers: BinaryIO) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the helper on this process's own stdin and stdout."""
+    """Run the helper on this process's own stdin and stdout.
+
+    This is the one place that knows it is the helper process, so it is the one place that
+    says so. Every UIA call this process makes may fault, and that is the point: a fault
+    here kills a child, not the session.
+    """
+    uia_win.IN_THE_HELPER = True
     protocol = sys.stdout.buffer
     _prepare()
     return serve(sys.stdin.buffer, protocol)
