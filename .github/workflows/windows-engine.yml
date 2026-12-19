@@ -121,7 +121,7 @@ jobs:
         env:
           DRISHTI_FAULT_DUMP: "1"
         run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
-        run: python scripts/ci/windows_engine_session.py --scenario ${{ matrix.scenario }} --report windows-engine-${{ matrix.scenario }}.txt
+
       - name: keep the report
         if: always()
         uses: actions/upload-artifact@v7
