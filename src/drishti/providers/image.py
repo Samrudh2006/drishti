@@ -95,6 +95,22 @@ _WIDE = re.compile(r"\b(wide|landscape|horizontal|banner|panorama)\b", re.IGNORE
 _TALL = re.compile(r"\b(tall|portrait|vertical|upright)\b", re.IGNORECASE)
 
 
+# The sentences a person reads, defined once. The capability registry quotes the product
+# rather than paraphrasing it, so it imports these instead of carrying a second copy: two
+# copies of a sentence a person reads is how they drift apart. The refusals that name a
+# host, a status or a queue position are built where the fact is known, because a constant
+# cannot hold the number.
+REFUSAL = (
+    "I cannot make a picture: no image service is set on this machine, and drawing one here "
+    "would only lay the words out on a poster, not draw what you asked for"
+)
+NOTHING_TO_DRAW = "there was nothing in that request to draw a picture of"
+NO_TOKEN = (
+    "I cannot make a picture: no Cloudflare token is set on this machine (CLOUDFLARE_API_TOKEN), "
+    "and the image service needs one"
+)
+
+
 class NotAPicture(ValueError):
     """What came back cannot be shown as a picture. The message is the reason."""
 
@@ -325,10 +341,7 @@ def _cloudflare(
     prompt = prompt_from(instruction)
     token = next((os.environ.get(name, "") for name in CLOUDFLARE_TOKEN_ENVS if os.environ.get(name)), "")
     if not token:
-        return Answer.refused(
-            "I cannot make a picture: no Cloudflare token is set on this machine (CLOUDFLARE_API_TOKEN), "
-            "and the image service needs one"
-        )
+        return Answer.refused(NO_TOKEN)
     host = urlsplit(route).hostname or CLOUDFLARE_HOST
     # The model's own parameter list is `prompt` and `steps` and nothing else: it draws
     # at its own size and hands back `image` in base64, so a width or a height sent here
@@ -418,12 +431,9 @@ def generate(
     """
     prompt = prompt_from(instruction)
     if not prompt:
-        return Answer.refused("there was nothing in that request to draw a picture of")
+        return Answer.refused(NOTHING_TO_DRAW)
     if not str(route).strip():
-        return Answer.refused(
-            "I cannot make a picture: no image service is set on this machine, and drawing one here "
-            "would only lay the words out on a poster, not draw what you asked for"
-        )
+        return Answer.refused(REFUSAL)
     from ..config import check_base_url
 
     try:

@@ -456,3 +456,11 @@ def test_cloudflare_sends_a_jpeg_and_the_format_is_named_from_the_bytes(tmp_path
     with Image.open(tmp_path / "red-apple.png") as saved:
         assert saved.format == "PNG"
         assert saved.size == (1024, 1024)
+
+
+def test_the_refusal_is_one_constant_the_registry_can_quote(tmp_path: Path) -> None:
+    """A sentence a person reads is defined once, so a second copy cannot drift."""
+    assert picture.REFUSAL.startswith("I cannot make a picture: no image service is set")
+    answer = picture.generate("generate an image of a donkey", tmp_path / "d.png", route="")
+    assert answer.said == picture.REFUSAL
+    assert picture.generate("generate an image", tmp_path / "d.png", route=ROUTE).said == picture.NOTHING_TO_DRAW
