@@ -201,14 +201,22 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
 
         from drishti.harness import Harness
 
+        class WaitingHarness(Harness):
+            async def _answer(self, cmd: dict[str, Any]) -> None:
+                # Keep the first command in flight while the other two arrive.
+                # With sleeps the first command can finish before stop.
+                pass
+
         async def run() -> Any:
-            harness = Harness(url, mode="background", platform="windows", target_app="Notepad")
+            harness = WaitingHarness(url, mode="background", platform="windows", target_app="Notepad")
             await harness.open()
             try:
                 await harness.frame()
-                for utterance in ("open Notepad", "type hello", "open Calculator"):
-                    await harness.say(utterance)
-                    await asyncio.sleep(0.3)
+                await harness.say("open Notepad")
+                await harness.pump(seconds=6.0, stop_when=lambda r: bool(r.commands))
+                assert len(harness.result.commands) == 1, harness.result.states
+                await harness.say("type hello")
+                await harness.say("open Calculator")
                 await harness.stop()
                 await harness.pump(
                     seconds=6.0, stop_when=lambda r: bool(r.tasks) and r.tasks[-1].get("state") == "stopped"
@@ -225,5 +233,52 @@ def test_stop_ends_the_running_task_and_keeps_the_queue(tmp_path: Path) -> None:
         assert "type hello" in last and "open Calculator" in last, last
         assert last["type hello"] == "queued", last
         assert last["open Calculator"] == "queued", last
+    finally:
+        stop_after(proc, handle)
+
+
+def test_an_instant_open_completes_after_waiting_behind_another(tmp_path: Path) -> None:
+    from drishti.harness import Harness
+
+    proc, log, handle = start(tmp_path, 'stop "the model should not plan these opens"\n')
+    try:
+        url = url_from(log)
+        assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
+
+        class WaitingHarness(Harness):
+            async def _answer(self, cmd: dict[str, Any]) -> None:
+                if len(self.result.commands) != 1:
+                    await super()._answer(cmd)
+
+            async def release_first(self) -> None:
+                await super()._answer(self.result.commands[0])
+
+        async def run() -> None:
+            harness = WaitingHarness(url, mode="dry-run")
+            await harness.open()
+            try:
+                await harness.frame()
+                await harness.say("open Notepad")
+                await harness.pump(seconds=6, stop_when=lambda r: bool(r.commands))
+                assert len(harness.result.commands) == 1, harness.result.states
+                await harness.say("open Calculator")
+                await harness.pump(
+                    seconds=6, stop_when=lambda r: any(t["title"] == "open Calculator" for t in r.tasks)
+                )
+                assert any(
+                    t["title"] == "open Calculator" and t["state"] == "queued" for t in harness.result.tasks
+                ), harness.result.states
+                assert len(harness.result.commands) == 1, "the queued command ran before its turn"
+                await harness.release_first()
+                await harness.pump(seconds=6, stop_when=lambda r: all_settled(r, 2))
+                assert harness.result.done_titles == ["open Notepad", "open Calculator"], harness.result.states
+                assert [cmd["line"] for cmd in harness.result.commands] == [
+                    builtin_open_line("Notepad"), builtin_open_line("Calculator")
+                ]
+                assert not harness.result.errors, harness.result.errors
+            finally:
+                await harness.close()
+
+        asyncio.run(run())
     finally:
         stop_after(proc, handle)

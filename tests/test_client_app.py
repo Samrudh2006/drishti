@@ -256,11 +256,10 @@ def test_a_picture_taken_after_the_task_started_lets_it_finish(tmp_path: Path) -
             try:
                 await harness.frame(jpeg_bytes(200))
                 await harness.say("open Notepad")
-                await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.tasks))
-                assert harness.result.tasks, "the brain never started a task"
                 # The task is visible before the open; only a post-command frame
                 # can prove the thing it did changed the screen.
-                await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.commands))
+                await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.tasks and res.commands))
+                assert harness.result.tasks, "the brain never started a task"
                 assert harness.result.commands, "the brain never sent the open line"
                 await harness.frame(jpeg_bytes(40), captured=time.time())
                 await harness.pump(

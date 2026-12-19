@@ -16,6 +16,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import stat
 import sys
 import time
 from contextlib import suppress
@@ -187,6 +188,16 @@ _WINDOWS_ROOTS = (
 _LAUNCH_SUFFIXES = (".lnk", ".exe", ".url", ".appref-ms")
 
 
+def _junction(path: Path) -> bool:
+    """Path.is_junction is only available starting in Python 3.12."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return path.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
+
+
 def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
     """Walk each configured tree once, omitting aliases and already covered subtrees."""
     candidates: dict[Path, None] = {}
@@ -201,11 +212,15 @@ def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
     entries: list[AppEntry] = []
     for folder in folders:
         by_suffix: dict[str, list[Path]] = {suffix: [] for suffix in _LAUNCH_SUFFIXES}
-        for directory, _subdirs, files in os.walk(folder, followlinks=False):
+        for directory, subdirs, files in os.walk(folder, followlinks=False):
+            # os.walk's flag excludes symlinks but not Windows junctions. A
+            # junction can send a cold scan back to a tree it already walked.
+            base = Path(directory)
+            subdirs[:] = [name for name in subdirs if not _junction(base / name)]
             for name in files:
                 suffix = os.path.splitext(name)[1].lower()
                 if suffix in by_suffix:
-                    path = Path(directory) / name
+                    path = base / name
                     with suppress(OSError):
                         if path.is_file():
                             by_suffix[suffix].append(path)
