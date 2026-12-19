@@ -79,11 +79,17 @@ def _script_numbers(tree: Path) -> dict[str, int]:
     )
     assert run.returncode == 0, f"engine_ratio.py failed in {tree}: {run.stderr}"
     data = json.loads(run.stdout)
-    ours = data["ours"][0] if isinstance(data.get("ours"), list) else data["ours"]
+    ours = data["ours"] if isinstance(data.get("ours"), list) else [data["ours"]]
     ref = data["reference"][0] if isinstance(data.get("reference"), list) else data["reference"]
+    # The protocol phase made one Rust crate ours, so `ours` is two rows now: the
+    # Python package and that crate. Both are numbers a document quotes, so both are
+    # returned; a tree with one row keeps the shape it had.
+    rust = ours[1] if len(ours) > 1 else {"lines": 0, "files": 0}
     return {
-        "ours_lines": ours["lines"],
-        "ours_files": ours["files"],
+        "ours_lines": ours[0]["lines"],
+        "ours_files": ours[0]["files"],
+        "ours_rust_lines": rust["lines"],
+        "ours_rust_files": rust["files"],
         "ref_lines": ref["lines"],
         "ref_files": ref["files"],
     }
@@ -172,15 +178,24 @@ def test_the_numbers_in_the_documents_are_what_the_scripts_print(tmp_path: Path)
         r"At `([0-9a-f]{7})`: ([\d,]+) lines of ours in (\d+) files",
         "README.md",
     )
+    (rust_lines,) = _numbers(
+        readme,
+        r"([\d,]+) lines of Rust that is ours in `clients/protocol`",
+        "README.md",
+    )
     ref_lines, ref_files = _numbers(
         readme,
-        r"and ([\d,]+) lines of Rust in (\d+) files under `clients/`",
+        r"and ([\d,]+) lines of Rust in (\d+) files kept for reference and not part of the product",
         "README.md",
     )
     numbers = ratio(commit)
     assert (_int(ours_lines), int(ours_files)) == (numbers["ours_lines"], numbers["ours_files"]), (
         f"README.md says {ours_lines} lines in {ours_files} files at {commit}; "
         f"scripts/engine_ratio.py prints {numbers['ours_lines']} in {numbers['ours_files']}"
+    )
+    assert _int(rust_lines) == numbers["ours_rust_lines"], (
+        f"README.md says {rust_lines} lines of our Rust at {commit}; "
+        f"the script prints {numbers['ours_rust_lines']}"
     )
     assert (_int(ref_lines), int(ref_files)) == (numbers["ref_lines"], numbers["ref_files"]), (
         f"README.md says {ref_lines} lines of Rust in {ref_files} files at {commit}; "
