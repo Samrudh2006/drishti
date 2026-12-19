@@ -179,7 +179,10 @@ jobs:
       # quietly stopped running gets noticed.
       - name: pytest (the windows-marked tests run here and only here)
         timeout-minutes: 30
-        run: pytest -q -rs --ignore=tests/test_client_setup.py
+        # -v, not -q: on 19 December the suite reached 50 percent, printed 61 more tests,
+        # then said nothing for twenty-two minutes until this cap ended it, and a log of
+        # dots cannot say which test stopped. The name in the last line is the whole point.
+        run: pytest -v -rs --ignore=tests/test_client_setup.py
       - name: the client pieces that need a real desktop
         run: pytest -q -m windows -v -rs
 
