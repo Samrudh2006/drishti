@@ -4,6 +4,10 @@ Newest first. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Nothing yet.
+
+## 0.1.9 - 2026-12-19
+
 - **Music is the daily case, so it is driven the way he actually talks.** "play
   kesariya" with no app named now plays it on the player that is already playing, or
   on YouTube, instead of falling to a sentence about an unnamed player; "play
