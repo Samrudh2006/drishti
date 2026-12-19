@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 
+from tests.brainport import builtin_open_line, cache_without_installed_apps
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
@@ -31,6 +33,9 @@ def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, Any]:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
+    data_dir = tmp_path / "data"
+    cache_without_installed_apps(data_dir)
+    env["DRISHTI_DATA_DIR"] = str(data_dir)
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
     handle = log.open("wb")
@@ -95,7 +100,7 @@ def test_two_direct_instructions_produce_one_line_each(tmp_path: Path) -> None:
 
         result = asyncio.run(drive())
         lines = [str(command.get("line", "")) for command in result.commands]
-        assert lines == ['open "Notepad"', 'type "hello"'], lines
+        assert lines == [builtin_open_line("Notepad"), 'type "hello"'], lines
         # Neither task can be "done" here: this client's frames never change, so the
         # change check has nothing to show an effect with, and the product says so
         # instead of claiming success. What the lines above prove is that both

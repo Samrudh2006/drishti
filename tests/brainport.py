@@ -11,8 +11,10 @@ TCP connect before anyone tries to use the address.
 
 from __future__ import annotations
 
+import json
 import re
 import socket
+import sys
 import time
 from pathlib import Path
 
@@ -36,3 +38,23 @@ def ready_url(log: Path, seconds: float = 45.0) -> str | None:
                 pass
         time.sleep(0.02)
     return None
+
+
+_BUILTIN_TARGETS = {"Notepad": "notepad.exe", "Calculator": "calc.exe", "Paint": "mspaint.exe"}
+
+
+def cache_without_installed_apps(data_dir: Path) -> None:
+    """Pin the app inventory for protocol tests so the built-in resolver is deterministic.
+
+    These tests exercise the real client, resolver and task queue, not the set of apps
+    installed on this GitHub image. Scanning the real tree and the effects of a slow
+    index build have separate tests in test_launcher and test_open_answers_while_the_index_builds.
+    """
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "apps.json").write_text(json.dumps({"built_at": time.time(), "entries": []}), encoding="utf-8")
+
+
+def builtin_open_line(name: str) -> str:
+    """The expected wire target when the test brain has no installed-app overrides."""
+    target = _BUILTIN_TARGETS[name] if sys.platform == "win32" else name
+    return f'open "{target}"'

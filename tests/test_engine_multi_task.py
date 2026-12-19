@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tests.brainport import builtin_open_line, cache_without_installed_apps
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
@@ -31,6 +33,9 @@ def start(
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan_path)
+    data_dir = tmp_path / "data"
+    cache_without_installed_apps(data_dir)
+    env["DRISHTI_DATA_DIR"] = str(data_dir)
     # One still frame per run: the frame-change done check would refuse every done
     # here. This file is about three utterances reaching the right plans in order,
     # so it runs with the check off; the check is covered by a moving screen in
@@ -69,7 +74,7 @@ def all_settled(result: Any, expect: int = 1) -> bool:
     last: dict[str, str] = {}
     for task in result.tasks:
         last[str(task.get("title"))] = str(task.get("state"))
-    return len(last) >= expect and all(state in ("done", "stopped", "failed") for state in last.values())
+    return len(last) >= expect and all(state in ("done", "unverified", "stopped", "failed") for state in last.values())
 
 
 def drive(url: str, utterances: tuple[str, ...], seconds: float = 60.0) -> Any:
@@ -159,7 +164,7 @@ def test_three_instant_instructions_run_in_order(tmp_path: Path) -> None:
         assert last["open Calculator"] == "unverified", last
         assert last["open Paint"] == "unverified", last
         lines = [str(command.get("line", "")) for command in result.commands]
-        assert lines == ['open "Notepad"', 'open "Calculator"', 'open "Paint"'], lines
+        assert lines == [builtin_open_line(name) for name in ("Notepad", "Calculator", "Paint")], lines
     finally:
         stop_after(proc, handle)
 

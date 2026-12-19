@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.brainport import builtin_open_line, cache_without_installed_apps
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 LISTENING = re.compile(r"ws://127\.0\.0\.1:(\d+)/v1/session")
@@ -40,12 +42,14 @@ def start(tmp_path: Path) -> tuple[subprocess.Popen[bytes], Path, object]:
     env = dict(os.environ)
     env["DRISHTI_ENGINE"] = "ours"
     env["DRISHTI_FAKE_SCRIPT_FILE"] = str(script)
+    data_dir = tmp_path / "data"
+    cache_without_installed_apps(data_dir)
+    env["DRISHTI_DATA_DIR"] = str(data_dir)
     # The brain now keeps its task store in the data folder, so a run that does not say
     # where that is reads and writes the person's own ~/.drishti: this file would leave
     # its "open Notepad" in his queue, and the next test would start with it already
     # there (an active task from the previous test makes the new one queue instead of
     # take the slot). Each test gets its own folder.
-    env["DRISHTI_DATA_DIR"] = str(tmp_path / "data")
     env["DRISHTI_HOME"] = str(tmp_path / "home")
     path = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
@@ -123,7 +127,7 @@ def test_the_client_carries_the_session_and_answers_every_line(tmp_path: Path) -
         # The brain sends the lines it decides on, and this run decided one. What
         # this asserts is the client's side of the contract: every line it was sent
         # was carried out and acknowledged, none was dropped.
-        assert lines == ['open "Notepad"'], report
+        assert lines == [builtin_open_line("Notepad")], report
         assert all(command["ok"] for command in report["commands"]), report  # type: ignore[union-attr]
         assert all(command["via"] == "dry-run" for command in report["commands"]), report  # type: ignore[union-attr]
         # One picture, resent: every frame carries the time it was made, and that is
@@ -254,6 +258,10 @@ def test_a_picture_taken_after_the_task_started_lets_it_finish(tmp_path: Path) -
                 await harness.say("open Notepad")
                 await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.tasks))
                 assert harness.result.tasks, "the brain never started a task"
+                # The task is visible before the open; only a post-command frame
+                # can prove the thing it did changed the screen.
+                await harness.pump(seconds=20.0, stop_when=lambda res: bool(res.commands))
+                assert harness.result.commands, "the brain never sent the open line"
                 await harness.frame(jpeg_bytes(40), captured=time.time())
                 await harness.pump(
                     seconds=25.0,
