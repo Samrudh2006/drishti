@@ -12,7 +12,9 @@ Three jobs, and none of them installs anything:
 - `choose()` and `LocalFirst` keep the hosted provider behind the local one. A
   local model that is not running, not pulled, or too slow to produce a first
   token hands the turn to the hosted provider, and says so in one sentence
-  instead of failing quietly or stalling.
+  instead of failing quietly or stalling. When there is no usable provider behind
+  it - no key for the hosted vendor, and nothing local to fall back to - the local
+  model is used as it is, with no budget at all.
 
 No model is downloaded here, and none is bundled in the exe: a local model is
 something the person installs and starts, and this module only reads what is
@@ -50,6 +52,7 @@ __all__ = [
     "choose",
     "device",
     "handover",
+    "hosted_usable",
     "pair",
     "probe",
     "report",
@@ -306,6 +309,25 @@ def choose(
     return Choice(spec, True, "", "")
 
 
+def hosted_usable(config: Config, provider: Provider) -> bool:
+    """Whether the provider behind the local one can actually answer a turn.
+
+    A hosted vendor with no key is not a fallback: it is a provider that raises at the
+    first call. Sitting the local model in front of it means every turn waits out
+    `local_first_token_s` and then fails on the missing key, which on a machine whose
+    only model is the local one is the difference between a slow answer and no answer.
+    A vendor that needs no key - a server on this machine, the scripted demo, the
+    person's own `codex` - is a real fallback and keeps the budget.
+    """
+    name = str(getattr(provider, "name", "") or "")
+    vendor = name.partition(":")[0].strip().lower()
+    if not vendor or vendor in LOCAL_VENDORS:
+        return True
+    if vendor not in config.key_envs:
+        return True
+    return bool(config.api_key(vendor))
+
+
 _WHY = {
     "timeout": "was too slow",
     "unusable": "answered with something unusable",
@@ -456,12 +478,19 @@ def pair(
     The one call a session makes. With `local_llm` empty - the default - the
     provider it was given comes back untouched, so a machine with no local model
     behaves exactly as it did before this existed.
+
+    A local model with nothing usable behind it comes back on its own, with no budget:
+    a budget over a provider that cannot answer spends the wait on every turn and then
+    fails on a missing key, instead of using the model that is on this machine.
     """
     choice = choose(config, state=state)
     if not choice.local:
         return hosted
+    local = get_provider(choice.spec, config)
+    if not hosted_usable(config, hosted):
+        return local
     budget = float(getattr(config, "local_first_token_s", 4.0) or 4.0)
-    return LocalFirst(get_provider(choice.spec, config), hosted, budget=budget, tell=tell)
+    return LocalFirst(local, hosted, budget=budget, tell=tell)
 
 
 def report(

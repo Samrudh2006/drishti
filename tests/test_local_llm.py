@@ -484,3 +484,49 @@ def test_a_local_answer_leaves_the_marks_on_the_local_provider() -> None:
     assert collect(pair) == ["local answer"]
     assert pair.timing is local.timing
     assert pair.timing.first_token_at is not None
+
+
+# ------------------------------------------------- the provider behind the local one
+
+
+def test_a_local_model_with_no_hosted_key_is_used_with_no_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dead end this exists for: a local model, no key, and a budget over nothing.
+
+    With no key for the hosted vendor, `LocalFirst` would wait out `local_first_token_s`
+    on every turn and then fail on the missing key - a machine that has a working model
+    on it, answering nothing. The local provider comes back on its own instead.
+    """
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    config = Config()
+    config.local_llm = "ollama:qwen3-vl:2b"
+    hosted = FakeProvider("openrouter:google/gemini-3.1-flash-lite")
+    chosen = local_llm.pair(config, hosted, state=local_llm.LocalState("ready", ("qwen3-vl:2b",)))
+    assert not isinstance(chosen, local_llm.LocalFirst)
+    assert chosen is not hosted
+    assert chosen.name == "ollama:qwen3-vl:2b"
+
+
+def test_a_local_model_with_a_key_still_gets_the_handover(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-a-real-one")
+    config = Config()
+    config.local_llm = "ollama:qwen3-vl:2b"
+    hosted = FakeProvider("openrouter:google/gemini-3.1-flash-lite", chunks=["hosted answer"])
+    chosen = local_llm.pair(config, hosted, state=local_llm.LocalState("ready", ("qwen3-vl:2b",)))
+    assert isinstance(chosen, local_llm.LocalFirst)
+    assert chosen.hosted is hosted
+
+
+def test_a_hosted_provider_that_needs_no_key_keeps_the_budget() -> None:
+    """The demo and a server on this machine answer with no key, so they are a fallback."""
+    config = Config()
+    config.local_llm = "ollama:qwen3-vl:2b"
+    hosted = FakeProvider("demo:scripted", chunks=["scripted answer"])
+    chosen = local_llm.pair(config, hosted, state=local_llm.LocalState("ready", ("qwen3-vl:2b",)))
+    assert isinstance(chosen, local_llm.LocalFirst)
+
+
+def test_off_still_returns_the_hosted_provider_untouched(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    config = Config()
+    hosted = FakeProvider("openrouter:google/gemini-3.1-flash-lite")
+    assert local_llm.pair(config, hosted) is hosted
