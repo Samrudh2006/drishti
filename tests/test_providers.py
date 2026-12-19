@@ -172,9 +172,16 @@ def test_a_page_with_no_cell_box_is_refused_in_words(tmp_path: Path) -> None:
 
 
 def test_a_row_with_no_cell_is_refused_rather_than_guessed(tmp_path: Path) -> None:
+    """The request is answered before the browser is asked about.
+
+    On a machine with no Chrome this used to answer "this computer has no Chrome to open
+    the sheet in" - a different cause, told confidently. The macos lane of run
+    50420176268 failed on that sentence.
+    """
     answer = web_sheet.append_rows("file:///ignored", [["one"]], first_cell="")
     assert not answer.ok
     assert "needs the cell to start at" in answer.said
+    assert "Chrome" not in answer.said
 
 
 def test_no_rows_is_a_refusal_not_an_empty_success() -> None:

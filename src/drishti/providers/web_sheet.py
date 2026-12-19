@@ -77,6 +77,14 @@ def append_rows(
     """
     if not rows:
         return Answer.refused("there was no row to add")
+    # The request is checked before anything is opened: a row with no cell to start at
+    # is refused on its own terms. Asking the browser first made a machine with no
+    # Chrome answer "this computer has no Chrome", which is a different cause told
+    # confidently - the macos lane of run 50420176268 failed on exactly that sentence.
+    if not first_cell.strip():
+        return Answer.refused(
+            "this provider needs the cell to start at, because a guessed cell lands on somebody's data"
+        )
     opened = page is None
     if opened:
         from drishti.browser import cdp
