@@ -414,11 +414,22 @@ impl<T: Transport> Client<T> {
             }
             // Events this client has nothing to do with, named one by one so a
             // new event has to be looked at rather than falling into a bucket.
+            // Ink is received and this client draws nothing: the drawing
+            // layer belongs to the platform client, not to this core. Both
+            // lines exist so a future report of missing ink can tell a brain
+            // that never emitted from a client that dropped it.
+            BrainEvent::InkDraw(ink) => {
+                self.log
+                    .push(format!("ink: draw {:?} {} field(s)", ink.shape, ink.params.len()));
+                let said = "ink: received, this client draws nothing";
+                if !self.log.iter().any(|l| l == said) {
+                    self.log.push(said.to_string());
+                }
+            }
             BrainEvent::TaskUpdated(_)
             | BrainEvent::SafetyStarted(_)
             | BrainEvent::SafetyFinished(_)
             | BrainEvent::ConsentRequest(_)
-            | BrainEvent::InkDraw(_)
             | BrainEvent::ClockReport(_)
             | BrainEvent::LiveState(_)
             | BrainEvent::LiveTranscript(_)
