@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 37 of the 91 files are byte for byte; the other fifty-four are named here, and each
+  MIT). 35 of the 91 files are byte for byte; the other fifty-six are named here, and each
   is named here with the commit or the phase that changed it. Three were changed before
   today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
   which the wire contract became ours, and the rest are the input and capture phases
@@ -147,12 +147,16 @@ Kept as reference, not built: the Rust clients in clients/
                                        test reads the source to say so (the protocol phase)
     clients/windows/src/hooks.rs       an auto-repeat is not a press: a held Esc interrupts
                                        once instead of stopping the session (the input phase)
+    clients/windows/src/keys.rs        a hold that ended outside Freefall refuses the batch
+                                       by name, so ctrl+s cannot go out as s (the input phase)
     clients/windows/src/win/input.rs   `WinInput::observe`: the element's value or name read
                                        before and after an action, so an element line's result
                                        says what changed (the input phase)
     clients/windows/src/win/monitor.rs the monitor asks the hook thread what is held, and
                                        drops a mouse move once 512 events are waiting
                                        (the input phase)
+    clients/windows/src/winlist.rs     a running app with nothing on screen is told it is
+                                       running and out of reach, not to start (the input phase)
   Nothing in this product builds, imports or ships the three client crates; they are
   kept to read, and scripts/engine_ratio.py counts clients/ separately from product
   code for that reason. clients/protocol is the exception: it is ours, and it is the
