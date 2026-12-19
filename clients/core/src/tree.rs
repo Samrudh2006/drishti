@@ -47,7 +47,14 @@ pub struct Node {
     /// Password or other protected text: never listed, nor anything under it.
     pub secure: bool,
     pub owner: Option<TargetBinding>,
+    /// The box in the frame the model is shown. This is the space every table
+    /// decision is made in: the cap, the reading order and the bounds test.
     pub rect: [i64; 4],
+    /// The same box in screen points - what a pointer can reach. A separate
+    /// field rather than a convention, because reading the frame box as though
+    /// it were screen is how a press lands between the control and the top-left
+    /// corner on any downscaled capture. None when the backend could not say.
+    pub screen: Option<[i64; 4]>,
     pub children: Vec<Node>,
 }
 
@@ -82,6 +89,11 @@ pub struct Drops {
     pub off_frame: u32,
     /// A role the table does not list (groups, windows, and anything unknown).
     pub unlisted: u32,
+    /// Listed, but the backend could not express its box in screen points, so a
+    /// pointer could not be aimed at it. Counted, not hidden - and not one of
+    /// the drops, because the element is in the table: `total` counts what is
+    /// not, `no_screen` says what is in it without a place to aim at.
+    pub no_screen: u32,
     /// Past [`MAX_ELEMENTS`].
     pub over_budget: u32,
 }
@@ -91,15 +103,16 @@ impl Drops {
         self.secure + self.foreign + self.off_frame + self.unlisted + self.over_budget
     }
 
-    /// `16 dropped (secure 1, foreign 3, off-frame 2, unlisted 9, over budget 1)`
+    /// `16 dropped (secure 1, foreign 3, off-frame 2, unlisted 9, no screen box 0, over budget 1)`
     pub fn summary(&self) -> String {
         format!(
-            "{} dropped (secure {}, foreign {}, off-frame {}, unlisted {}, over budget {})",
+            "{} dropped (secure {}, foreign {}, off-frame {}, unlisted {}, no screen box {}, over budget {})",
             self.total(),
             self.secure,
             self.foreign,
             self.off_frame,
             self.unlisted,
+            self.no_screen,
             self.over_budget
         )
     }
@@ -163,7 +176,12 @@ pub fn table(roots: &[Node], binding: TargetBinding, frame: [u32; 2]) -> Table {
                 None
             };
             match (group, inside) {
-                (Some(g), true) => self.found.push((g, n)),
+                (Some(g), true) => {
+                    if n.screen.is_none() {
+                        self.drops.no_screen += 1;
+                    }
+                    self.found.push((g, n));
+                }
                 (Some(_), false) => self.drops.off_frame += 1,
                 (None, _) => {}
             }
@@ -402,12 +420,13 @@ mod tests {
                 foreign: 2,
                 off_frame: 1,
                 unlisted: 3, // window, group, mystery
+                no_screen: 4, // the fixture's nodes carry no screen box
                 over_budget: 0,
             }
         );
         assert_eq!(
             t.summary(),
-            "4 of 12 elements; 8 dropped (secure 2, foreign 2, off-frame 1, unlisted 3, over budget 0)"
+            "4 of 12 elements; 8 dropped (secure 2, foreign 2, off-frame 1, unlisted 3, no screen box 4, over budget 0)"
         );
     }
 
@@ -483,6 +502,38 @@ mod tests {
         assert_eq!(typed_in(&[app.clone()], " hello "), Some("hello".into()));
         assert_eq!(typed_in(&[app], "   "), None);
         assert_eq!(ReadBack::new("hello", 1).looks_taken(), 0);
+    }
+
+
+    #[test]
+    fn the_bounds_test_is_about_the_frame_and_the_screen_box_is_its_own_space() {
+        // A node whose screen box is far outside the frame but whose frame box
+        // is inside: the table keeps it, because the frame is what the model is
+        // shown. Reading the screen box here is how a downscaled capture drops
+        // every element it has.
+        let mut inside = node("button", "Save", [10, 10, 80, 24]);
+        inside.screen = Some([4000, 3000, 160, 48]);
+        let kept = table(&[inside], APP, [400, 300]);
+        assert_eq!(kept.elements.len(), 1);
+        assert_eq!(kept.drops.off_frame, 0);
+
+        // The other way round: a frame box outside the frame is dropped as
+        // off-frame even when its screen box looks plausible.
+        let mut outside = node("button", "Away", [900, 900, 80, 24]);
+        outside.screen = Some([100, 100, 80, 24]);
+        let dropped = table(&[outside], APP, [400, 300]);
+        assert_eq!(dropped.elements.len(), 0);
+        assert_eq!(dropped.drops.off_frame, 1);
+
+        // A listed element the backend could not place on the screen is kept
+        // and counted, not silently dropped: a pointer cannot be aimed at it,
+        // and that is a fact the caller needs, not a hole in the table.
+        let mut nowhere = node("button", "Floating", [10, 10, 80, 24]);
+        nowhere.screen = None;
+        let counted = table(&[nowhere], APP, [400, 300]);
+        assert_eq!(counted.elements.len(), 1);
+        assert_eq!(counted.drops.no_screen, 1);
+        assert!(counted.summary().contains("no screen box 1"), "{}", counted.summary());
     }
 
     #[test]

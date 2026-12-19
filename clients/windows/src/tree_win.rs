@@ -133,6 +133,9 @@ pub struct Element {
     pub process_id: u32,
     /// BoundingRectangle mapped to frame pixels by the reader.
     pub rect: [i64; 4],
+    /// The same box in screen pixels, before the mapping: what a pointer can
+    /// reach. Filled by the reader, never recomputed from the frame box.
+    pub screen: Option<[i64; 4]>,
     pub children: Vec<Element>,
 }
 
@@ -179,6 +182,8 @@ pub fn to_node(e: &Element, start_time: &dyn Fn(u32) -> Option<u64>) -> Node {
             start_time,
         }),
         rect: e.rect,
+        // The reader filled this before mapping the box into frame pixels.
+        screen: e.screen,
         children: if e.is_password {
             Vec::new()
         } else {

@@ -274,6 +274,9 @@ impl WinAx {
 
 fn map_rects(e: &mut Element, region: [f64; 4], frame: [u32; 2]) {
     let r = e.rect;
+    // Kept before the mapping: the frame box and the screen box are two
+    // spaces, and the pointer needs the second one.
+    e.screen = Some(r);
     e.rect = tree::frame_rect([r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64], region, frame);
     for c in &mut e.children {
         map_rects(c, region, frame);

@@ -96,6 +96,9 @@ pub fn to_node(a: &Accessible, app: TargetBinding) -> Node {
         secure,
         owner: Some(app),
         rect: a.rect,
+        // The AT-SPI walk maps extents into the frame before this; the screen
+        // box is filled by the walk that still has the extents.
+        screen: None,
         children: if secure {
             Vec::new()
         } else {
