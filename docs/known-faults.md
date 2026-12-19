@@ -75,22 +75,21 @@ two test files - each starts its own server and its own harness, so the state is
 It is written down rather than closed because a red that reproduces one time in some orderings
 is what becomes an unexplained CI failure later; whoever next sees it has the command.
 
-## An instruction can be accepted and never put on the wire
+## A test closed a socket before reading a frame it had already been sent
 
-`tests/test_engine_multi_task.py::test_stop_ends_the_running_task_and_keeps_the_queue` passes
-five times out of five on Linux at `760a9146` and failed on `windows-313` of run `50533154200`
-with `{'open Notepad': 'stopped', 'type hello': 'queued'}` - `open Calculator` left no task and
-no sentence.
+Was recorded here as "an instruction can be accepted and never put on the wire". **That was
+wrong, and the entry is replaced rather than kept.** `test_engine_multi_task.py`'s pump ended
+on `r.tasks[-1].state == "stopped"`, and ending the pump closes the connection. On a slow
+runner the third instruction was still in the socket at that moment: the stop had been read and
+published, the pump saw its condition, `harness.close()` ran, and the frame that had already
+been sent was never read by anybody and reported by nothing. A probe that sends the third
+instruction after the stop has landed shows it becomes a task - a late frame is visible, not
+lost.
 
-The stop and the instructions travel on the same socket, so they are ordered: anything that
-reached the wire before the stop is read before it, and `c9fee0c1` admits each of those as a
-queued task. So the loss is before the send - **the client accepted the third instruction and
-did not put it on the wire before the stop overtook it.** On a fast box the three sends land
-first; on a slow runner they do not.
+So the product kept the guarantee and the test was lying about it. The rule: **a harness waits
+for the accounting, not for a state** - the stop landed and each waiting instruction exists as a
+task, or a sentence says it was not taken. `test_stop_keeps_what_was_sent.py` and the pump in
+`test_engine_multi_task.py` now wait for that.
 
-**"Read off the wire" is not "sent by the person", and the guarantee is a two-party property:**
-the client must put what it accepted on the wire or name what it did not, and the server must
-admit what it read or name it. The server half exists. The client half does not.
-
-Two shapes, neither taken yet: the client does not stop until its accepted work is on the wire,
-or the stop waits for the send queue to drain. A design change, not a patch at 2am.
+This is the mirror of the other greens in this file: eleven times a green did not test what it
+claimed; this was the first **red** that did not.
