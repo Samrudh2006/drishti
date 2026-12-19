@@ -34,8 +34,9 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
+from typing import TypedDict
 
-__all__ = ["PhraseTable", "TABLES", "spoken_command"]
+__all__ = ["PhraseTable", "TABLES", "TableInfo", "inventory", "spoken_command"]
 
 # Punctuation a person ends a sentence with, in the scripts these tables carry. It is
 # stripped from the end only: a quote is never stripped, because quoted text is text to
@@ -234,7 +235,120 @@ _PORTUGUESE = PhraseTable(
     },
 )
 
-TABLES: tuple[PhraseTable, ...] = (_CHINESE, _URDU, _BANGLA, _PORTUGUESE)
+# -- Korean, from upstream#951 (a Korean speaker's own list) --------------------------
+# Korean puts the verb last and is written with spaces, so these are whole phrases and
+# nothing else: the polite endings the issue normalises away ("해줘", "해주세요") are
+# written into each phrase rather than stripped by a rule this table would have to guess
+# at. The phrases the issue lists for copy, paste and closing a tab are not here: the
+# English grammar has no family for them, and mapping them to one it does have would
+# press the wrong key.
+_KOREAN = PhraseTable(
+    code="ko",
+    name="Korean",
+    source="upstream#951, atukunare",
+    phrases={
+        "스크롤 아래로": "scroll down",
+        "스크롤 내려줘": "scroll down",
+        "아래로 스크롤": "scroll down",
+        "스크롤 다운": "scroll down",
+        "스크롤 위로": "scroll up",
+        "스크롤 올려줘": "scroll up",
+        "스크롤 업": "scroll up",
+        "페이지 아래로": "scroll down a page",
+        "한 페이지 내려줘": "scroll down a page",
+        "페이지 위로": "scroll up a page",
+        "한 페이지 올려줘": "scroll up a page",
+        "반 페이지 내려줘": "scroll down half a page",
+        "맨 위로": "scroll up a lot",
+        "맨 아래로": "scroll down a lot",
+        "찾기": "find",
+        "페이지에서 찾기": "find",
+        "뒤로": "back",
+        "뒤로 가기": "back",
+        "이전 페이지": "back",
+        "앞으로": "go forward",
+        "앞으로 가기": "go forward",
+        "새로고침": "reload",
+        "리프레시": "reload",
+        "새 탭": "new tab",
+        "새 탭 열어줘": "new tab",
+        "다음 탭": "next tab",
+        "다음 탭으로 가줘": "next tab",
+        "이전 탭": "previous tab",
+        "이전 탭으로 이동해줘": "previous tab",
+        "확대": "zoom in",
+        "줌 인": "zoom in",
+        "축소": "zoom out",
+        "줌 아웃": "zoom out",
+        "클릭": "click",
+        "여기 클릭": "click",
+        "눌러": "click",
+        "더블클릭": "double click",
+        "두 번 클릭": "double click",
+        "우클릭": "right click",
+        "오른쪽 클릭": "right click",
+        "다시": "again",
+        "한 번 더": "again",
+        "계속": "again",
+        "조금 더": "a little more",
+        "좀 더": "a little more",
+    },
+)
+
+# -- Tamil and Tanglish, from upstream#999 (a Tamil speaker's own list) ---------------
+# Tamil is verb-final, and the issue writes both the Tamil script and the romanised
+# Tanglish people actually type, English loanwords inside a Tamil sentence included.
+# Every phrase here is whole, so the mixed-script ones are exact strings rather than a
+# rule about where the English word starts. The verb-last forms the issue shows for an
+# arbitrary app or key ("chrome open pannu", "enter press pannu") are not in this list:
+# they are composed by the Tamil grammar in `instant.py`, which is the one place a name
+# or a chord can be read out of the sentence.
+_TAMIL = PhraseTable(
+    code="ta",
+    name="Tamil and Tanglish",
+    source="upstream#999, tusharravindran",
+    phrases={
+        "கீழே ஸ்க்ரோல் பண்ணு": "scroll down",
+        "கீழே scroll பண்ணு": "scroll down",
+        "keela scroll pannu": "scroll down",
+        "mela scroll pannu": "scroll up",
+        "konjam keela scroll pannu": "scroll down a little",
+        "3 thadava keela scroll pannu": "scroll down 3",
+        "மூணு தடவை கீழே ஸ்க்ரோல்": "scroll down 3",
+        "keela 5 thadava scroll": "scroll down 5",
+        "rendu page keela": "scroll down 2 pages",
+        "ரெண்டு பக்கம் கீழே": "scroll down 2 pages",
+        "ara page mela": "scroll up half a page",
+        "adutha page": "scroll down a page",
+        "அடுத்த பக்கம்": "scroll down a page",
+        "மறுபடியும்": "again",
+        "marupadiyum": "again",
+        "இன்னும் கொஞ்சம்": "a little more",
+        "innum konjam": "a little more",
+        "பின்னாடி போ": "back",
+        "pinnadi po": "back",
+        "back போ": "back",
+        "munnadi po": "go forward",
+        "reload pannu": "reload",
+        "புது டேப் திற": "new tab",
+        "புது tab open பண்ணு": "new tab",
+        "இந்த page-ல தேடு": "find",
+        "அன்டூ பண்ணு": "undo",
+        "செயல்தவிர்": "undo",
+        "undo pannu": "undo",
+        "adutha tab": "next tab",
+        "பெரிதாக்கு": "zoom in",
+        "zoom in pannu": "zoom in",
+        "சிறிதாக்கு": "zoom out",
+        "இங்கே கிளிக் பண்ணு": "click",
+        "inga click pannu": "click",
+        "டபுள் கிளிக் பண்ணு": "double click",
+        "rendu thadava click pannu": "double click",
+        "right click பண்ணு": "right click",
+    },
+)
+
+TABLES: tuple[PhraseTable, ...] = (_CHINESE, _URDU, _BANGLA, _PORTUGUESE, _KOREAN, _TAMIL)
 
 
 def spoken_command(text: str) -> tuple[str, str] | None:
@@ -249,3 +363,22 @@ def spoken_command(text: str) -> tuple[str, str] | None:
         if canonical is not None:
             return canonical, table.code
     return None
+
+
+class TableInfo(TypedDict):
+    """One row of the published count: which language, how many phrases, who wrote them."""
+
+    code: str
+    name: str
+    phrases: int
+    source: str
+
+
+def inventory() -> list[TableInfo]:
+    """Every language table: its code, its name, how many phrases it ships and who wrote
+    them. This is the number the product may quote, counted here from the tables
+    themselves rather than written down anywhere a table can drift away from."""
+    return [
+        {"code": table.code, "name": table.name, "phrases": len(table.phrases), "source": table.source}
+        for table in TABLES
+    ]

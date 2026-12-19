@@ -908,10 +908,20 @@ class _Language:
     refusals: frozenset[str]
     refusal_endings: tuple[str, ...]
     only: frozenset[str]  # words only this language has
+    # The case suffix a name itself can carry, as Tamil writes it ("Safari-a thira").
+    # Empty for the languages whose names are written bare.
+    accusative_suffixes: tuple[str, ...] = ()
 
     def tag_for(self, phrase: str) -> str:
         """What the intent reports this sentence was said in."""
         return self.script_name if self.script.search(phrase) else self.latin_name
+
+    def bare(self, name: str) -> str:
+        """A name without the case suffix this language writes onto it, if any."""
+        for suffix in self.accusative_suffixes:
+            if name.casefold().endswith(suffix.casefold()) and len(name) > len(suffix) + 1:
+                return name[: -len(suffix)]
+        return name
 
 
 _TELUGU = _Language(
@@ -950,7 +960,47 @@ _HINDI = _Language(
     refusal_endings=(),
     only=_HI_ONLY,
 )
-_LANGUAGES = (_TELUGU, _HINDI)
+# Tamil and Tanglish, the third verb-final language this grammar carries. The words are
+# the ones the speaker in upstream#999 wrote in the phrases this build ships: pannu is
+# the light verb, thira opens, azhuthu and amukku press, po goes. Nothing is guessed at
+# beyond those - a Tamil sentence this grammar cannot read goes to the planner, never to
+# the English families, because "type pannu" would otherwise type the word "pannu".
+_TA_SCRIPT = re.compile(r"[\u0b80-\u0bff]")
+
+_TA_OPEN = frozenset({"open", "thira", "thirakka", "திற", "திறக்க"})
+_TA_PRESS = frozenset({"press", "azhuthu", "amukku", "அழுத்து", "அமுக்கு"})
+_TA_TYPE = frozenset({"type", "டைப்"})
+_TA_GO = frozenset({"po", "poga", "போ"})
+_TA_FIND = frozenset({"thedu", "தேடு"})
+_TA_DO = frozenset({"pannu", "pannunga", "pannanga", "sey", "seyya", "பண்ணு", "பண்ணுங்க", "செய்", "செய்ய"})
+# The case particles that say where or to whom: a name carrying one is being talked
+# about rather than named, which is the planner's business.
+_TA_PARTICLE = frozenset({"la", "ku", "ல", "கு", "லே", "க்கு"})
+# The particle after the thing being acted on, and the suffix form the same particle
+# takes when it is written onto the name itself ("Safari-a thira").
+_TA_ACCUSATIVE = frozenset({"a", "ai", "ஐ"})
+_TA_ACCUSATIVE_SUFFIXES = ("-a", "-ai", "-ஐ")
+
+_TAMIL = _Language(
+    script=_TA_SCRIPT,
+    script_name="ta",
+    latin_name="tanglish",
+    do=_TA_DO,
+    open=_TA_OPEN,
+    type=_TA_TYPE,
+    press=_TA_PRESS,
+    kottu=frozenset(),
+    change=frozenset(),
+    go=_TA_GO,
+    find=_TA_FIND,
+    particles=_TA_PARTICLE,
+    accusative=_TA_ACCUSATIVE,
+    refusals=frozenset(),
+    refusal_endings=(),
+    only=frozenset(),
+    accusative_suffixes=_TA_ACCUSATIVE_SUFFIXES,
+)
+_LANGUAGES = (_TELUGU, _HINDI, _TAMIL)
 
 
 def _tag(word: str) -> str | None:
@@ -1082,7 +1132,7 @@ def _name(said: list[str], language: _Language) -> str | None:
         words.pop()
     if not words:
         return None
-    name = " ".join(words)
+    name = language.bare(" ".join(words))
     low = [word.lower() for word in words]
     if (
         len(name) > MAX_OPEN_CHARS

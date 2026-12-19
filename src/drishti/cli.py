@@ -2686,6 +2686,27 @@ def _cmd_skills(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_languages(args: argparse.Namespace) -> int:
+    """Every language the instant lane answers without a model call, counted.
+
+    The number a person or a page may quote is this one: it is counted from the tables
+    that actually answer, so it cannot drift away from what the build does.
+    """
+    from .instant_phrases import inventory
+
+    rows = inventory()
+    total = sum(int(row["phrases"]) for row in rows)
+    if getattr(args, "json", False):
+        print(json.dumps({"languages": rows, "total": total}, ensure_ascii=False))
+        return 0
+    width = max(len(str(row["name"])) for row in rows)
+    for row in rows:
+        print(f"{str(row['code']):>3}  {str(row['name']):<{width}}  {row['phrases']:>3} phrases  {row['source']}")
+    print(f"{len(rows)} languages, {total} phrases: whole commands a native speaker wrote, each one")
+    print("rewritten to an English phrase the local grammar already answers.")
+    return 0
+
+
 def _cmd_lessons(args: argparse.Namespace) -> int:
     """What this machine has learned from its own failed lines, and how to forget it."""
     from .config import load_config
@@ -3690,6 +3711,12 @@ def build_parser() -> argparse.ArgumentParser:
     status.set_defaults(func=_cmd_status)
     disclosure = sub.add_parser("disclosure", help="every service that receives a screen, a word or a voice")
     disclosure.set_defaults(func=_cmd_disclosure)
+
+    languages = sub.add_parser(
+        "languages", help="the languages the instant lane answers, and how many phrases each ships"
+    )
+    languages.add_argument("--json", action="store_true")
+    languages.set_defaults(func=_cmd_languages)
 
     lessons = sub.add_parser("lessons", help="what this machine has learned from its own failed lines")
     lessons.add_argument("--forget", default="", help="forget one app's lessons, or 'all'")

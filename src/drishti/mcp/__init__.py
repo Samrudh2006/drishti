@@ -145,6 +145,16 @@ def build(bridge: Any = None, host: str = "127.0.0.1", port: int = 8766, *, http
         ]
 
     @m.tool()
+    async def drishti_elements() -> dict[str, Any]:
+        """Read the accessibility element table for the current frame: number, role, name,
+        box and whether each control is enabled, in the same rows the planner is shown.
+        A read: nothing is pressed, and the mode does not change. Name a control with the
+        number in a drishti_act line (`press #4`, `type #4 "text"`); those lines go through
+        the same safety gate, confirmation and freshness check as the model's own."""
+        value: Any = await bridge.call("elements")
+        return cast("dict[str, Any]", value)
+
+    @m.tool()
     async def drishti_run_task(
         text: str,
         mode: Mode | None = None,

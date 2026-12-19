@@ -45,7 +45,7 @@ from drishti.elements import STALE_AFTER_S, ActionList, ElementStore
 from drishti.pill.feed import PillFeed
 from drishti.engine.types import Frame
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
-from drishti.server import routines
+from drishti.server import routines, skillreplay
 
 # How long the session will wait for a window to answer, in seconds. Two numbers,
 # because the two callers want different things: a plan can go on without a table, so
@@ -422,6 +422,10 @@ class Session:
         # Every acting line the client acknowledged: what the plan guard counts, because
         # it is the one record both engines share (the brain's own `confirmed` is not).
         self.posted_lines: list[str] = []
+        # Skills whose recorded steps have been shown in this session. Once per skill,
+        # not per step: the recording is a transcript and is shown before the action,
+        # and the yes is about the whole run rather than each line of it.
+        self.skills_previewed: set[str] = set()
         # A skill offered at the end of a run that worked, waiting for a yes or a no.
         # At most one: the next offer replaces it rather than queueing behind it.
         self.pending_offer: Any = None
@@ -591,6 +595,28 @@ class Session:
         if self.ws is not None and payload:
             self.media_seq += 1
             await self.ws.send(HEADER.pack(kind, self.clock.now(), self.media_seq) + payload)
+
+    def _stream_said(self, b: Any) -> Any:
+        """Give this run's `said` list a callback that sends each line as it lands."""
+        from drishti.streaming import SaidStream
+
+        existing = getattr(b, "said", None)
+        if isinstance(existing, SaidStream):
+            existing._on_line = self._stream_say  # noqa: SLF001 - the run owns one stream
+            return existing
+        stream = SaidStream(existing or [], self._stream_say)
+        b.said = stream
+        return stream
+
+    def _stream_say(self, line: str) -> bool:
+        """Send one line now. False when there is no client to send it to."""
+        if self.ws is None:
+            return False
+        try:
+            asyncio.get_running_loop().create_task(self.emit("say", text=line))
+        except RuntimeError:
+            return False
+        return True
 
     async def label(self, value: Any) -> Any:
         if value in ("Paused", "Listening", "Model busy"):
@@ -1854,6 +1880,76 @@ class Session:
         except TypeError:
             return self.tasks.add(text, activate=activate)
 
+    def recorded_skill(self, request: str) -> tuple[Any, Any] | None:
+        """The saved skill this request names, and its recording, when one can replay.
+
+        The same strict match the prompt uses (`intelligence.covers`): a skill's steps
+        count only when one of its own trigger phrases is in the request, or all of its
+        content words are, so "what is the weather" cannot be answered with a plan that
+        reads a receipt. A skill with no recording is the prompt's business and not this
+        path's, and a dry run or guide session never replays anything: nothing is carried
+        out there in the first place.
+        """
+        if self.mode in ("dry-run", "guide"):
+            return None
+        from drishti.intelligence import covers, open_skills
+        from drishti.record import Recording
+        from drishti.skills import match
+
+        found = match(request, open_skills(getattr(self.cfg, "data_dir", "")))
+        if found is None or not covers(found, request):
+            return None
+        recording = Recording.load(found.path)
+        if recording is None or not recording.steps:
+            return None
+        return found, recording
+
+    async def _show_plan(self, t: Any, steps: list[str], binding: Any) -> bool:
+        """Put the steps on screen and wait for a go.
+
+        Shared by the planner's plan and by a saved skill's recorded steps: the one
+        property worth defending against every competitor is that the transcript is
+        shown before the action, and a recording is a transcript. While the plan is
+        pending the sink refuses every acting line, so a client that ignores the mode
+        cannot make the engine click; a stop while it is on screen leaves it there and
+        runs nothing.
+        """
+        await self.emit("computer.plan", task=t.id, steps=steps, hash=binding.digest)
+        self.pill.plan_shown(steps)
+        self.paint()
+        self.pending_plan = (t.id, steps)
+        try:
+            return await self._await_go()
+        finally:
+            # The slot belongs to this task and to no other. Left behind, it would
+            # refuse the next task's first acting line for a plan nobody is waiting on.
+            if self.pending_plan is not None and self.pending_plan[0] == t.id:
+                self.pending_plan = None
+
+    async def _preview_skill(self, t: Any, skill: str, recording: Any) -> bool:
+        """Show a saved skill's recorded steps once per session, before it runs.
+
+        A recording is a transcript, and the transcript is shown before the action -
+        the same rule the planner's plan follows, through the same plan slot, so there
+        is one place that decides what a person sees before the engine acts. Once per
+        session per skill, not per step: a workflow the person recorded is not a model
+        deciding, and the yes is about the whole run.
+        """
+        seen = self.skills_previewed
+        if skill in seen:
+            return True
+        steps = skillreplay.steps_text(recording)
+        if not steps:
+            seen.add(skill)
+            return True
+        from drishti.engine import planbinding
+
+        binding = planbinding.shown(t.id, steps)
+        approved = await self._show_plan(t, steps, binding)
+        if approved:
+            seen.add(skill)
+        return approved
+
     async def _preview_then_run(self, b: Any, t: Any) -> Any:
         """Show the plan, wait for a go, and only then let the brain act.
 
@@ -1876,17 +1972,7 @@ class Session:
         from drishti.engine import planbinding
 
         binding = planbinding.shown(t.id, steps)
-        await self.emit("computer.plan", task=t.id, steps=steps, hash=binding.digest)
-        self.pill.plan_shown(steps)
-        self.paint()
-        self.pending_plan = (t.id, steps)
-        try:
-            approved = await self._await_go()
-        finally:
-            # The slot belongs to this task and to no other. Left behind, it would
-            # refuse the next task's first acting line for a plan nobody is waiting on.
-            if self.pending_plan is not None and self.pending_plan[0] == t.id:
-                self.pending_plan = None
+        approved = await self._show_plan(t, steps, binding)
         if not approved:
             # Not a success: nothing ran. The task is ended as stopped so the
             # client cannot show a finished task that did nothing.
@@ -2039,9 +2125,12 @@ class Session:
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh()
-                # What this run has already told the client, so the lines below are
-                # only the new ones: `b.said` accumulates across a task's turns.
-                sent_before = len(getattr(b, "said", None) or [])
+                # Every line the run says reaches the client when it is said, not when
+                # the run is over: a task that works for a minute is not a minute of
+                # silence. What this run has already told the client is remembered, so
+                # the sweep below is only the lines streaming did not take.
+                stream = self._stream_said(b)
+                sent_before = len(stream)
                 # The element table is what lets the model name a control instead of
                 # guessing a pixel, and it was only ever read on the `call()` RPC path
                 # (observe, run_task, act, decide). A task a person starts does not go
@@ -2080,7 +2169,32 @@ class Session:
                     self.spoken.mark("asked")
                 try:
                     if routine is None:
-                        result = await self._preview_then_run(b, t)
+                        result: Any = None
+                        saved = self.recorded_skill(t.title)
+                        if saved is not None:
+                            # A saved workflow runs its own steps first, through the same
+                            # dispatcher every other line goes through. The planner is
+                            # asked only when one of them no longer matches the screen,
+                            # and the person is told that it happened and where.
+                            skill, recording = saved
+                            if not await self._preview_skill(t, skill.name, recording):
+                                self.stopped.add(t.id)
+                                self.tasks.note("the saved steps were shown and not approved; nothing was run", t.id)
+                                result = _PlanWaiting(status="stopped", summary="saved steps shown, waiting for a go")
+                            else:
+                                attempt = await skillreplay.replay(b, skill.name, recording)
+                                if attempt.result is not None:
+                                    result = attempt.result
+                                elif attempt.step is not None:
+                                    await self.emit(
+                                        "say", text=skillreplay.fell_back(skill.name, attempt.done, attempt.step)
+                                    )
+                                    hint = skillreplay.handoff(skill.name, recording, attempt.done, attempt.step)
+                                    b = self.planning = self.brain(planning=True)
+                                    b.hints.append(hint)
+                                    b.private_hints.append(hint)
+                        if result is None:
+                            result = await self._preview_then_run(b, t)
                     else:
                         result = await routines.replay(b, routine)
                         if result is None:
@@ -2103,7 +2217,7 @@ class Session:
                 # so a run whose lines are only in `b.said` reaches a person as
                 # "transcript: (none)" - a working run that looks broken. The one `say`
                 # the brain emitted before this was a hardcoded notice.
-                for line in (getattr(b, "said", None) or [])[sent_before:]:
+                for line in stream.unsent(sent_before):
                     if line.strip():
                         await self.emit("say", text=line)
                 said = " ".join(b.said[-2:])
@@ -3404,7 +3518,7 @@ class Session:
         why. An embedded brain with no client is also this machine, and an address
         we cannot place is not.
         """
-        return self.same_machine and str(op) in ("observe", "run_task", "act", "decide")
+        return self.same_machine and str(op) in ("observe", "elements", "run_task", "act", "decide")
 
     async def call(self, op: Any, **args: Any) -> Any:
         # A paused PC refuses work wherever the request came from: the pill, the
@@ -3435,6 +3549,50 @@ class Session:
                     tasks=await self.call("tasks"),
                     confirms=self.pending_asks(),
                     paused=self.controls.read().paused,
+                )
+            case "elements":
+                # The element table as a read. It names what is on screen and presses
+                # nothing, so an outside agent can choose a control by name instead of
+                # guessing a pixel - and any line it then sends goes through the same
+                # dispatcher and the same gate the model's own lines go through.
+                if not await self.ring.wait_first():
+                    raise ValueError("no screen frame")
+                frame = self.ring.newest()
+                if frame is None:
+                    raise ValueError("no screen frame")
+                table = self.elements.for_frame(frame.width, frame.height)
+                if table is None:
+                    self.refresh_elements(force=True)
+                    table = self.elements.for_frame(frame.width, frame.height)
+                if table is None:
+                    return dict(
+                        read=False,
+                        count=0,
+                        elements=[],
+                        frame=dict(seq=frame.seq, width=frame.width, height=frame.height),
+                        note="the screen could not be read, so there is no element table",
+                    )
+                from drishti.engine.commands import element_name, element_role
+
+                return dict(
+                    read=True,
+                    count=len(table),
+                    truncated=table.truncated,
+                    table=table.table,
+                    frame=dict(seq=frame.seq, width=frame.width, height=frame.height),
+                    elements=[
+                        dict(
+                            n=number,
+                            role=element_role(element),
+                            name=element_name(element),
+                            x=element["x"],
+                            y=element["y"],
+                            w=element["w"],
+                            h=element["h"],
+                            enabled=element.get("enabled") is not False,
+                        )
+                        for number, element in table.elements.items()
+                    ],
                 )
             case "confirm":
                 return self.pending_asks()
