@@ -2289,13 +2289,24 @@ def deterministic_verdict(before: Any, after: Any, task: str, summary: str) -> b
                     return True
     if appeared:
         return True
+    # The text the person asked for, on screen now and not before, is evidence in its
+    # own right and it is checked before the "the table changed, so I cannot tell"
+    # exits below. On 19 December a real `type hello into Notepad` ended unverified
+    # because the field's own row changed when it filled - a change the comparison
+    # could not interpret - and the answer it was looking for was sitting in the row
+    # it had just decided it could not read.
+    from .textcheck import requested_text
+
+    wanted = requested_text(task)
+    if wanted:
+        needle = wanted.strip().lower()
+        was = _table_values(before)
+        if needle and needle not in was and any(needle in value for value in _table_values(after)):
+            return True
     if vanished or set(first) != set(second):
         return None
     if any(first[number] != second[number] for number in first):
         return None
-    from .textcheck import requested_text
-
-    wanted = requested_text(task)
     if wanted:
         needle = wanted.strip().lower()
         if any(needle in value for value in _table_values(after)):

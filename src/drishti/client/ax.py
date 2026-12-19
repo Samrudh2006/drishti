@@ -173,6 +173,16 @@ def table_payload(
         title = str(getattr(element, "name", None) or getattr(element, "title", "") or "").strip()
         if title:
             item["title"] = title[:120]
+        # The text inside a field, which the reader has always read (`uia_win._value`
+        # asks GetValuePattern for edit, combobox, document, spinner and text roles)
+        # and this payload has never carried. Without it the done-verdict cannot see
+        # what was typed: it looks for the requested word among the table's values,
+        # finds no `value` key anywhere, and ends a real run "the screen does not show
+        # it yet". On 19 December that is exactly how `type hello into Notepad` ended
+        # unverified on a real Windows desktop, with the word in the field.
+        value = str(getattr(element, "value", "") or "").strip()
+        if value:
+            item["value"] = value[:120]
         dialog = str(getattr(element, "dialog", "") or "").strip()
         if dialog:
             item["dialog"] = dialog[:120]
