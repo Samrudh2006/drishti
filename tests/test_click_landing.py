@@ -134,7 +134,13 @@ def test_the_numbers_a_model_writes_are_the_numbers_the_client_is_given(tmp_path
     # fail with an empty list and no reason, because the log lives in tmp_path and the
     # job does not upload it: the next run says why instead of needing a guess.
     assert sent == ["click 122 82"], f"{sent}\n--- brain log ---\n{log[-4000:]}"
-    assert [str(t.get("state")) for t in result.tasks][-1] == "done", result.tasks
+    # The state is asserted with the brain's own log attached, for the same reason the
+    # line above carries it: the log lives in tmp_path and the windows job does not upload
+    # it, so a failure there said "unverified" and nothing about which of the three done
+    # paths produced it (loop.py: no visible change, no verdict, below threshold).
+    assert [str(t.get("state")) for t in result.tasks][-1] == "done", (
+        f"{result.tasks}\n--- brain log ---\n{log[-4000:]}"
+    )
     # This file runs with the done check as it ships, so the check has to be in the
     # log: a run that skips it would end "done" for a reason this file does not test.
     checks = [line for line in log.splitlines() if "change check:" in line]
