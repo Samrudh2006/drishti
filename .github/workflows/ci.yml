@@ -145,6 +145,14 @@ jobs:
           workspaces: clients
       - name: clippy, warnings are errors
         run: cargo clippy --manifest-path clients/Cargo.toml --workspace --all-targets --locked -- -D warnings
+# The document is generated from the crate, so a hand-edited document and a crate
+      # that never learned a kind disagree - which is what protocol/tests/spec.rs reports
+      # after the fact, when somebody has already forgotten. This regenerates it and fails
+      # on any difference, so the machine complains instead of a person remembering.
+      - name: the protocol document is what the crate generates
+        run: |
+          cargo run --manifest-path clients/protocol/Cargo.toml --bin schema
+          git diff --exit-code
       # Check, not build: it type-checks the Windows crate without a linker, which is
       # what the lanes already claim in their reports, so this verifies the claim.
       # The manifests are listed rather than taken from the workspace: the Linux crate
