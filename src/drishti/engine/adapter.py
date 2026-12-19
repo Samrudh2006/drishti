@@ -1392,16 +1392,20 @@ class OurBrain:
         why the trace marks them "sent"; only a lane that checks an effect (a file
         read back, a field read back, a frame that changed) may count.
         """
+        observed = getattr(result, "observed", None)
+        seen: dict[str, Any] = observed if isinstance(observed, dict) else {}
         if getattr(result, "planned", False):
             # A dry run answers every line with "would run ...": nothing was posted, so
             # there is nothing to verify and nothing sent.
-            return Outcome(True, verified=False, sent=False, detail=f"planned, not sent ({detail})")
+            return Outcome(
+                True, verified=False, sent=False, detail=f"planned, not sent ({detail})", observed=seen
+            )
         # The client accepted the line. That is the acknowledgement, and it is all this
         # lane has: it says the input was posted, not that the screen changed. Marking
         # it verified is how an ack came to count as a result - the trace then said "ok"
         # over a step nothing had checked. The effect is judged where it can be: the
         # frame change check at done, and the lanes that read a value back.
-        return Outcome(True, verified=False, sent=True, detail=detail)
+        return Outcome(True, verified=False, sent=True, detail=detail, observed=seen)
 
     # -- the vendored shape -------------------------------------------------
 

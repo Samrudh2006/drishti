@@ -251,6 +251,32 @@ def test_the_model_is_told_what_a_command_said() -> None:
     assert output_note("click", {"text": "ignored"}) == ""
 
 
+def test_the_clients_output_reaches_the_engines_outcome() -> None:
+    """The note above is only worth anything if the output gets there.
+
+    The adapter turns the client's reply into the engine's Outcome, and the loop reads
+    the output off that Outcome. The field was missing and the patch's own mypy fix
+    read it with a default instead of adding it: every run, read and write line then
+    came back with silence, which is how a failing build is reported as a finished task.
+    """
+    from drishti.engine.adapter import OurBrain
+    from drishti.engine.loop import output_note
+
+    class Reply:
+        planned = False
+        observed = {"exit_code": 1, "stdout": "", "stderr": "boom"}
+
+    class Adapter(OurBrain):
+        # `_outcome` reads nothing off the adapter: the fake only stands in so the
+        # method can be called without building a whole engine for one line.
+        def __init__(self) -> None:
+            pass
+
+    outcome = Adapter()._outcome(Reply(), "sent run")
+    assert outcome.ok
+    assert output_note("run", outcome.observed) == "run: it exited 1; stderr: boom"
+
+
 def test_a_wait_for_a_window_returns_as_soon_as_it_is_there() -> None:
     class Appears(Recorder):
         def window_titled(self, needle: str) -> bool:
