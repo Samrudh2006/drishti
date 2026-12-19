@@ -18,7 +18,7 @@ import asyncio
 import json
 import threading
 import time
-from typing import Any
+from typing import Any, Iterator
 
 import pytest
 
@@ -73,8 +73,19 @@ def test_the_measurement_notices_a_call_left_on_the_loop() -> None:
     assert gap > CALL_S * 0.8, "a call on the loop did not hold it, so nothing below is measured"
 
 
-def test_a_desktop_call_does_not_hold_the_loop() -> None:
-    thread = DesktopThread(name="test-desktop")
+@pytest.fixture(scope="module")
+def desktop_worker() -> Iterator[DesktopThread]:
+    """The transport tests need a real worker, but not a new apartment per call."""
+    worker = DesktopThread(name="test-desktop")
+    worker.start()
+    try:
+        yield worker
+    finally:
+        worker.stop()
+
+
+def test_a_desktop_call_does_not_hold_the_loop(desktop_worker: DesktopThread) -> None:
+    thread = desktop_worker
 
     async def off_the_loop() -> None:
         await thread.acall(time.sleep, CALL_S)
@@ -83,22 +94,22 @@ def test_a_desktop_call_does_not_hold_the_loop() -> None:
     assert gap < FREE_S, f"the loop went {gap:.2f}s without running while a {CALL_S}s call was in flight"
 
 
-def test_every_desktop_call_lands_on_one_thread() -> None:
-    thread = DesktopThread(name="test-desktop")
+def test_every_desktop_call_lands_on_one_thread(desktop_worker: DesktopThread) -> None:
+    thread = desktop_worker
     idents = {thread.call(threading.get_ident) for _ in range(5)}
     assert len(idents) == 1, f"the calls were spread over {len(idents)} threads"
     assert thread.ident in idents
     assert threading.get_ident() not in idents, "a call was made on the caller's thread"
 
 
-def test_the_actor_is_built_on_the_desktop_thread() -> None:
+def test_the_actor_is_built_on_the_desktop_thread(desktop_worker: DesktopThread) -> None:
     """Built where it is used: an apartment answers only on the thread that owns it."""
 
     class Actor:
         def __init__(self) -> None:
             self.made_on = threading.get_ident()
 
-    thread = DesktopThread(name="test-desktop")
+    thread = desktop_worker
     actor = thread.build(Actor)
     assert actor.made_on == thread.ident
     assert actor.made_on != threading.get_ident(), "the actor was built on the caller's thread"
@@ -129,8 +140,8 @@ def test_an_apartment_that_was_refused_is_reported_not_raised() -> None:
     assert thread.running, "a refused apartment killed the thread, so nothing can be reported"
 
 
-def test_a_refusal_comes_back_to_the_caller_as_itself() -> None:
-    thread = DesktopThread(name="test-desktop")
+def test_a_refusal_comes_back_to_the_caller_as_itself(desktop_worker: DesktopThread) -> None:
+    thread = desktop_worker
 
     def refuse() -> None:
         raise RuntimeError("Windows took 3 of 5 key events")
@@ -145,8 +156,8 @@ def test_a_refusal_comes_back_to_the_caller_as_itself() -> None:
     asyncio.run(await_it())
 
 
-def test_calls_are_carried_out_in_the_order_they_were_made() -> None:
-    thread = DesktopThread(name="test-desktop")
+def test_calls_are_carried_out_in_the_order_they_were_made(desktop_worker: DesktopThread) -> None:
+    thread = desktop_worker
     done: list[int] = []
 
     def work(number: int) -> None:
@@ -159,9 +170,9 @@ def test_calls_are_carried_out_in_the_order_they_were_made() -> None:
     assert done == list(range(6)), f"the desktop saw them out of order: {done}"
 
 
-def test_a_call_from_the_desktop_thread_runs_where_it_stands() -> None:
+def test_a_call_from_the_desktop_thread_runs_where_it_stands(desktop_worker: DesktopThread) -> None:
     """A callback that reaches back in must not wait for the thread it is already on."""
-    thread = DesktopThread(name="test-desktop")
+    thread = desktop_worker
     answers: list[str] = []
 
     def outer() -> None:

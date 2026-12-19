@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -49,6 +51,47 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     items[:] = first + [item for item in items if id(item) not in chosen]
 
 
+class ThreadAudit:
+    """Count Python thread starts and survivors without keeping finished threads alive."""
+
+    def __init__(self, config: pytest.Config) -> None:
+        self.initial = set(threading.enumerate())
+        self.starts: Counter[str] = Counter()
+        lock = threading.Lock()
+        original = threading.Thread.start
+
+        def start(thread: threading.Thread) -> None:
+            original(thread)
+            # Default names contain a serial; count the target rather than the serial.
+            name = thread.name
+            if name.startswith("Thread-"):
+                name = name.partition(" (")[2].removesuffix(")") or "unnamed"
+            with lock:
+                self.starts[name] += 1
+
+        threading.Thread.start = start  # type: ignore[method-assign]
+        config.add_cleanup(lambda: setattr(threading.Thread, "start", original))
+
+    def report(self) -> None:
+        live = set(threading.enumerate())
+        new_live = sorted(thread.name for thread in live - self.initial)
+        print(
+            f"\nTHREAD AUDIT: {self.starts.total()} starts; "
+            f"{len(new_live)} new threads still live at session end ({len(live)} total)",
+            flush=True,
+        )
+        print(f"THREAD AUDIT starts by name: {dict(self.starts.most_common())}", flush=True)
+        if new_live:
+            print(f"THREAD AUDIT still live: {', '.join(new_live)}", flush=True)
+
+
+_THREAD_AUDIT = pytest.StashKey[ThreadAudit]()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--thread-audit", action="store_true", help="report Python thread starts and survivors")
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Keep every brain a test starts out of the person's own data folder.
 
@@ -59,6 +102,8 @@ def pytest_configure(config: pytest.Config) -> None:
     taking the slot. Every subprocess inherits this environment, so one setting covers
     them all; a test that wants its own folder still sets one.
     """
+    if config.getoption("--thread-audit"):
+        config.stash[_THREAD_AUDIT] = ThreadAudit(config)
     home = tempfile.mkdtemp(prefix="drishti-tests-")
     os.environ.setdefault("DRISHTI_HOME", home)
     os.environ.setdefault("DRISHTI_DATA_DIR", os.path.join(home, "data"))
@@ -149,6 +194,9 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    audit = session.config.stash.get(_THREAD_AUDIT, None)
+    if audit is not None:
+        audit.report()
     if LEAKED_DEADLINE_TIMERS or LEAKED_THREADS:
         print(
             "\nThese tests ended with a timer or a thread still running:\n  "
@@ -205,9 +253,7 @@ def a_test_leaves_nothing_running(
     "which test leaves what running" is not something a red suite should decide before it
     has been read.
     """
-    import threading
-
-    before = {thread.ident for thread in threading.enumerate()}
+    before = set(threading.enumerate())
     armed: list[Any] = []
     real_timer = threading.Timer
 
@@ -232,7 +278,7 @@ def a_test_leaves_nothing_running(
     # still there after this, which is the thing worth naming.
     left = []
     for thread in threading.enumerate():
-        if thread.ident in before or thread is threading.current_thread():
+        if thread in before or thread is threading.current_thread():
             continue
         thread.join(0.25)
         if thread.is_alive():
@@ -301,9 +347,12 @@ def a_desktop_thread_the_test_started_is_stopped(
     real_start = DesktopThread.start
 
     def start(self: Any) -> None:
-        if all(self is not other for other in started):
-            started.append(self)
+        was_running = self.running
         real_start(self)
+        # A fixture can own a worker across several tests. Borrowing a running
+        # worker must not transfer ownership to the test making the next call.
+        if not was_running and self.running:
+            started.append(self)
 
     monkeypatch.setattr(DesktopThread, "start", start)
     yield
