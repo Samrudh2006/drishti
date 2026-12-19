@@ -645,6 +645,70 @@ class PillModel:
         return ""
 
 
+@dataclass(frozen=True)
+class PanelState:
+    """One row of the panel's state table, as data the code can build.
+
+    `docs/PILL.md` prints the same nine rows for a reader, in the order a person
+    meets them. Two of them share a phase and are told apart by something else:
+    **Muted** is `hold` with the microphone off, and **Heard** is `confirm` with a
+    transcript rather than a safety question (**Permission**). Naming them here is
+    what makes them states rather than prose: `model()` builds each one, so a test
+    can render it and read its header word instead of trusting the table.
+    """
+
+    name: str
+    phase: str
+    muted: bool = False
+    question: bool = False
+
+    def model(self, at: float | None = None) -> PillModel:
+        """A pill in this state, built the way the product builds it."""
+        now = time.monotonic() if at is None else float(at)
+        if self.phase == "hold":
+            return PillModel().hold(muted=self.muted)
+        if self.phase == "listen":
+            listening = PillModel().listening()
+            for level in (0.08, 0.14, 0.22, 0.16, 0.11):
+                listening.level(level)
+            listening.level_at = now
+            return listening.set_muted(self.muted)
+        if self.phase == "confirm":
+            if self.question:
+                return PillModel().ask("Run this? open chrome and clear the downloads folder", now + 20)
+            return PillModel().heard("open chrome and search the railway timetable")
+        if self.phase == "say":
+            return PillModel().say("I cannot see a Chrome window.")
+        if self.phase == "plan":
+            plan = PillModel().heard("search the railway timetable").plan(
+                ["open Chrome", "focus the address bar", "type the search", "press Enter"]
+            )
+            plan.title = "search the railway timetable"
+            plan.steps[0].state, plan.steps[0].took = "done", 0.9
+            plan.steps[1].state, plan.steps[1].started = "running", now - 1.2
+            return plan
+        if self.phase == "stopped":
+            return PillModel().stopped("you stopped it")
+        return PillModel().failed("the browser would not start")
+
+
+# The nine states the panel shows, in the order the user meets them. The doc's
+# table is these rows; `tests/test_pill_states.py` parses it and holds the two to
+# each other, so a state the doc names but nothing here can build is a failing
+# test rather than a row nobody reads.
+STATES: tuple[PanelState, ...] = (
+    PanelState("Ready", "hold"),
+    PanelState("Muted", "hold", muted=True),
+    PanelState("Listening", "listen"),
+    PanelState("Heard", "confirm"),
+    PanelState("Permission", "confirm", question=True),
+    PanelState("Your turn", "say"),
+    PanelState("Working", "plan"),
+    PanelState("Stopped", "stopped"),
+    PanelState("Error", "error"),
+)
+
+
 class Clock:
     """Wall-clock helper so the model can be driven by a test without sleeping."""
 

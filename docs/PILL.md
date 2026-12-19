@@ -45,6 +45,14 @@ constant height is the wrong trade.
 | Stopped | `Stopped` | why it stopped | never a silent disappearance |
 | Error | `Something went wrong` | the reason | the reason appears once, not twice |
 
+That table is data, not prose. `pill.model.STATES` names the same nine rows in the
+same order, `PanelState.model()` builds each one, and `tests/test_pill_states.py`
+parses this table, checks every header word against what the code says, and renders
+each state. Muted and Heard are states in the code for that reason: they share a
+phase with Ready and Permission, and the difference a person sees is the one this
+table prints. A state here that nothing can build fails that test rather than being
+kept for the look of the table.
+
 ## The mode row
 
 The three modes are the client's own (`--mode dry-run|background|drive`), and the
