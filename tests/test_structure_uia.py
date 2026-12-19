@@ -293,6 +293,17 @@ def test_a_page_s_own_word_reaches_the_element_table(tmp_path: Path) -> None:
             time.sleep(wait)
             elements = _read_until_the_window_is_up(PAGE_TITLE)
             reads.append((wait, elements))
+            # sys.__stdout__ and not print(): pytest captures print() and shows it only in
+            # the summary at the end of the run, and the run this probe rides in timed out
+            # after thirty minutes at 49% of the suite, so its summary never came and the
+            # table it had already read was lost with it. Uncaptured output reaches the job
+            # log as it happens, so a hang somewhere else cannot take the answer with it.
+            print(
+                f"page probe: the read after {wait:.0f}s returned {len(elements)} elements: "
+                + ", ".join(f"{element.role} {element.label()!r}" for element in elements[:40]),
+                file=sys.__stdout__,
+                flush=True,
+            )
             if any(PAGE_WORD in element.name or PAGE_WORD in element.value for element in elements):
                 return
     finally:
