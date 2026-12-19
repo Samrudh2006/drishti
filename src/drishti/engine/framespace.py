@@ -32,6 +32,24 @@ FRAME = "frame"
 SCREEN = "screen"
 
 
+def origin_for(display: Any) -> tuple[float, float]:
+    """The display's top-left corner in the desktop's space, or (0, 0) when it says nothing.
+
+    A frame is one monitor and starts at that monitor's own corner; the desktop is
+    the space the monitors are placed in, and a monitor that is not the first does
+    not start at (0, 0). Windows and X11 both publish that corner (`rcMonitor`,
+    `xrandr`'s monitor rect), it is already carried on `DisplayGeometry`, and this
+    is the only place it is read - so a frame point and a desktop point cannot be
+    the same number on one monitor and a different one on another.
+    """
+    if display is None:
+        return 0.0, 0.0
+    try:
+        return float(getattr(display, "x", 0.0) or 0.0), float(getattr(display, "y", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return 0.0, 0.0
+
+
 def convert(
     x: Any,
     y: Any,
@@ -40,6 +58,7 @@ def convert(
     space_to: str,
     frame: Any,
     display: Any,
+    clamp_to_display: bool = False,
 ) -> tuple[int, int]:
     """One point from one space to the other. The only conversion there is.
 
@@ -54,12 +73,24 @@ def convert(
     if scale is None:
         return int(x), int(y)
     scale_x, scale_y = scale
+    origin_x, origin_y = origin_for(display)
     if space_from == FRAME and space_to == SCREEN:
-        return round(float(x) * scale_x), round(float(y) * scale_y)
+        screen_x, screen_y = float(x) * scale_x, float(y) * scale_y
+        if clamp_to_display:
+            # A point outside the monitor cannot be clicked, so it is clamped to the
+            # monitor the frame belongs to - before the origin is added, because the
+            # frame's extent is that monitor's and not the desktop's.
+            display_w = int(getattr(display, "width_pt", 0) or 0)
+            display_h = int(getattr(display, "height_pt", 0) or 0)
+            if display_w > 0:
+                screen_x = min(max(screen_x, 0.0), display_w - 1)
+            if display_h > 0:
+                screen_y = min(max(screen_y, 0.0), display_h - 1)
+        return round(screen_x + origin_x), round(screen_y + origin_y)
     if space_from == SCREEN and space_to == FRAME:
         if scale_x <= 0 or scale_y <= 0:
             return int(x), int(y)
-        return round(float(x) / scale_x), round(float(y) / scale_y)
+        return round((float(x) - origin_x) / scale_x), round((float(y) - origin_y) / scale_y)
     raise ValueError(f"no conversion from {space_from!r} to {space_to!r}")
 
 
@@ -94,20 +125,20 @@ def scale_for(frame: Any, display: Any) -> tuple[float, float] | None:
 def to_screen(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
     """One point in frame space as a point in screen space.
 
-    The conversion is `convert`'s; the clamping is this function's, because a point
-    outside the screen cannot be clicked and a caller that wants the raw number
-    asks `convert` directly.
+    The conversion is `convert`'s and the clamping is `convert`'s too, asked for:
+    this function decides only whether a clamp is wanted. It has no arithmetic of
+    its own, which is what `tests/test_one_conversion.py` pins - a path that kept a
+    copy would go on working when the shared conversion was taken away, and that is
+    the fault the test exists to catch.
+
+    An identity conversion is not clamped: a click on the frame's right or bottom
+    edge is a real pixel, and pulling it one pixel inward would move it.
     """
-    screen_x, screen_y = convert(x, y, space_from=FRAME, space_to=SCREEN, frame=frame, display=display)
     scale = scale_for(frame, display)
-    if scale is None or scale == (1.0, 1.0):
-        # Nothing moved, so there is nothing to clamp: a point on the right or
-        # bottom edge is a real pixel, and clamping an identity conversion moves a
-        # click on that edge one pixel inward.
-        return screen_x, screen_y
-    display_w = int(display.width_pt)
-    display_h = int(display.height_pt)
-    return min(max(screen_x, 0), display_w - 1), min(max(screen_y, 0), display_h - 1)
+    clamp = scale is not None and scale != (1.0, 1.0)
+    return convert(
+        x, y, space_from=FRAME, space_to=SCREEN, frame=frame, display=display, clamp_to_display=clamp
+    )
 
 
 def to_screen_size(w: Any, h: Any, frame: Any, display: Any) -> tuple[int, int]:
@@ -177,8 +208,9 @@ def to_frame(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
     scale_x, scale_y = scale
     frame_w = int(getattr(frame, "width", 0) or 0)
     frame_h = int(getattr(frame, "height", 0) or 0)
-    fx = round(float(x) / scale_x)
-    fy = round(float(y) / scale_y)
+    origin_x, origin_y = origin_for(display)
+    fx = round((float(x) - origin_x) / scale_x)
+    fy = round((float(y) - origin_y) / scale_y)
     if frame_w > 0:
         fx = min(max(fx, 0), frame_w - 1)
     if frame_h > 0:

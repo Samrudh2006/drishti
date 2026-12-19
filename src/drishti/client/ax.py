@@ -154,7 +154,7 @@ def frame_and_element_report(elements: Iterable[Any], *, frame: Any, display: An
     which of the three it was: a smaller capture, a different scale, or a different
     display.
     """
-    from drishti.engine.framespace import scale_for
+    from drishti.engine.framespace import FRAME, SCREEN, convert, scale_for
 
     scale_x, scale_y = scale_for(frame, display) or (1.0, 1.0)
     frame_w = int(getattr(frame, "width", 0) or 0)
@@ -178,7 +178,7 @@ def frame_and_element_report(elements: Iterable[Any], *, frame: Any, display: An
         if box is None:
             continue
         x, y, w, h = box
-        fx, fy = round(x / scale_x), round(y / scale_y)
+        fx, fy = convert(x, y, space_from=SCREEN, space_to=FRAME, frame=frame, display=display)
         fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
         parts.append(
             f"one dropped {str(getattr(element, 'role', '?'))!r} has its screen box at "
@@ -217,7 +217,7 @@ def table_payload(
 
     `elements` are the reader's own objects (role, title, box in screen pixels).
     """
-    from drishti.engine.framespace import scale_for
+    from drishti.engine.framespace import FRAME, SCREEN, convert, scale_for
 
     frame_w = int(getattr(frame, "width", 0) or 0)
     frame_h = int(getattr(frame, "height", 0) or 0)
@@ -231,8 +231,10 @@ def table_payload(
             continue
         x, y, w, h = box
         # The box in the frame the model is looking at, so the brain's own check
-        # ("the centre is inside the frame") means what it says.
-        fx, fy = round(x / scale_x), round(y / scale_y)
+        # ("the centre is inside the frame") means what it says. The conversion
+        # subtracts the monitor's origin, because the frame starts at that
+        # monitor's corner and the reader's box starts at the desktop's.
+        fx, fy = convert(x, y, space_from=SCREEN, space_to=FRAME, frame=frame, display=display)
         fw, fh = max(1, round(w / scale_x)), max(1, round(h / scale_y))
         # Two spaces, named, because one name carried two beliefs: `x, y, w, h` is the
         # frame the model was shown, and `sx, sy, sw, sh` is the same box in screen
@@ -293,7 +295,7 @@ def why_empty(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
     from it, so the next run says which of the three it is instead of leaving it to be
     worked out from the code.
     """
-    from drishti.engine.framespace import scale_for
+    from drishti.engine.framespace import FRAME, SCREEN, convert, scale_for
 
     items = list(elements)
     frame_w = int(getattr(frame, "width", 0) or 0)
@@ -310,8 +312,9 @@ def why_empty(elements: Iterable[Any], *, frame: Any, display: Any) -> str:
         if box is None:
             continue
         x, y, w, h = box
-        cx = round(x / scale_x) + max(1, round(w / scale_x)) // 2
-        cy = round(y / scale_y) + max(1, round(h / scale_y)) // 2
+        fx, fy = convert(x, y, space_from=SCREEN, space_to=FRAME, frame=frame, display=display)
+        cx = fx + max(1, round(w / scale_x)) // 2
+        cy = fy + max(1, round(h / scale_y)) // 2
         first = (
             f"; first element role={getattr(element, 'role', '?')!r} "
             f"box=({x},{y},{w},{h}) in screen pixels, centre=({cx},{cy}) in frame pixels"
