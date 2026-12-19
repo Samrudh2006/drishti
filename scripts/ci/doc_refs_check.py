@@ -34,6 +34,7 @@ ALLOWED: dict[str, str] = {
     "src/vendored/cli.py": "same tree, named as the command line that was deleted",
     "src/vendored/safety/": "same tree, named as the safety package that was deleted",
     "assets/hero.mp4": "the instruction for the first Windows recording, which does not exist yet",
+    "evals/voice_repeat/task.wav": "a consented speaker's recording the reader supplies and the README says never to commit; its absence is correct",
     "docs/favicon-snippet.html": "the brand bundle's own snippet, which lives with the brand project",
     "clients/macos/": "the macOS client's destination, described as a move that has not happened",
     "src/freefall/act/windows.py": "an upstream path quoted to credit it, not a file in this tree",
