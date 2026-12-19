@@ -2,6 +2,7 @@
 #   pyinstaller packaging/drishti.spec
 # The Windows screen client is a separate process (a prebuilt client binary).
 
+import glob
 import os
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
@@ -10,6 +11,10 @@ block_cipher = None
 
 _HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
 _ROOT = os.path.dirname(_HERE)
+# The recorded runs a skill may ship, if any skill does. See the datas list.
+_SKILL_REPLAYS = [
+    path for path in sorted(glob.glob(os.path.join(_ROOT, "skills", "*", "replay.json")))
+]
 
 a = Analysis(
     ["entry.py"],
@@ -42,7 +47,12 @@ a = Analysis(
         # only ever read by a source checkout running from its own root. They land
         # beside the package, which is where `intelligence.roots()` looks for them.
         ("../skills/*/SKILL.md", "skills"),
-        ("../skills/*/replay.json", "skills"),
+        # A skill's recorded run, when it has one. Written as a list rather than a glob
+        # because PyInstaller treats a glob that matches nothing as an error, and not
+        # every skill carries a recording: the brain build failed on this line with
+        # "Unable to find ../skills/*/replay.json" from the commit that added it until
+        # the glob was made conditional.
+        *[(str(path), "skills") for path in sorted(_SKILL_REPLAYS)],
     ],
     hiddenimports=[
         "vendored",
