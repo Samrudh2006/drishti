@@ -21,11 +21,14 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 28 of the 95 files are byte for byte; the other sixty-seven are named here, and each
+  MIT). 5 of the 95 files are byte for byte; the other ninety are named here, and each
   is named here with the commit or the phase that changed it. Three were changed before
   today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
-  which the wire contract became ours, and the rest are the input and capture phases
-  that followed it. A phase is named by its subject and date rather than by a hash,
+  which the wire contract became ours, thirty-nine are the input and capture phases that
+  followed it, and twenty-three are the clean-room phase of 2026-12-19, in which
+  the last client code that was still upstream's was rewritten as ours and the crates,
+  the binaries and the two launchers took our name. A phase is named by its subject and
+  date rather than by a hash,
   because a patch cannot know the hash it will land under: the protocol phase's first
   commit is `protocol: the crate is ours, and every payload in the document has a type`.
     clients/Cargo.lock                 the gate crate's four packages removed (8e2210d),
@@ -37,26 +40,95 @@ Kept as reference, not built: the Rust clients in clients/
     clients/MONOREPO.md                the protocol file's new name (caa786a)
     clients/README.md                  the Linux e2e script's path (60547cc)
     clients/core/Cargo.toml            the protocol crate's new name (the protocol phase)
+    clients/core/src/backend.rs         the tree's node in the Accessibility seam
+    clients/core/src/effect.rs         new: what changed after a line was posted, and the
+                                       tally that keeps "posted" apart from "seen" (the input phase)
+    clients/core/src/fakes.rs           the fake reader's tree, and a scripted read
+                                        for an app that answers late
     clients/core/src/lib.rs            the protocol crate's new name, in the re-export
                                        (the protocol phase)
     clients/core/src/lines.rs          the protocol file's new name, in a comment
                                        (caa786a)
     clients/core/src/media.rs          the media header moved into the protocol crate;
                                        this file re-exports it (the protocol phase)
+    clients/core/src/plan.rs           a line plans input events or a named reason it posts
+                                       none, so a line that posts nothing cannot pass for a
+                                       post that did nothing (the input phase)
     clients/core/src/privacy.rs        the element table carries help, ancestor and
                                        dialog, which the type had dropped (the protocol phase)
+    clients/core/src/runner.rs         the run's last line is the tally: attempted, posted,
+                                       refused, and how much of it was seen (the input phase)
+    clients/core/src/safety.rs         the mode gate is a table of named gates, and a refusal
+                                       carries the brain's code and the reason a person reads
+                                       (the input phase)
+    clients/core/src/screen.rs          ours, new: the image, the crop, the Private
+                                        composite, the dead-frame test and the
+                                        capture ladder
     clients/core/src/session.rs        "Model busy" joins the labels that end a task
                                        (2802952), then "Needs a model" and
                                        "Allowance used up" (62f040b), the four selection
                                        events (ca5ca1a), and every field the contract
                                        defines (the protocol phase)
+    clients/core/src/transport.rs      the websocket layer carries the protocol's own size
+                                       ceiling, a send has a deadline, and the address that
+                                       connects is the address that was checked (the input phase)
+    clients/protocol/tests/one_definition.rs
+                                       new: a payload type is defined once in the crate, and a
+                                       test reads the source to say so (the protocol phase)
+    clients/core/src/tree.rs            ours, new: the element tree, the value a
+                                        table entry carries, the drops it counts,
+                                        the read-back and the two coordinate spaces
+    clients/core/tests/brain_e2e.rs     the tree's node
     clients/core/tests/session_fake.rs a test per ending label (62f040b), for the
                                        selection answers (ca5ca1a), and for the fields
                                        the client now carries (the protocol phase)
     clients/core/tests/spec.rs         the protocol file's new name (caa786a), the
                                        selection events (ca5ca1a), and the payloads the
                                        client sends (the protocol phase)
+    clients/linux/Cargo.toml                     the crate and its binary are drishti-linux (the clean-room phase)
+    clients/linux/packaging/AppRun               the client path is ours, and the brain it starts is drishti.cli (the clean-room phase)
+    clients/linux/packaging/build-appimage.sh    the crate, the AppImage, the desktop file and the installed package are ours (the clean-room phase)
+    clients/linux/packaging/drishti.desktop      renamed from freefall.desktop; Name, Exec and Icon are ours (the clean-room phase)
+    clients/linux/packaging/drishti.svg          renamed from freefall.svg; the drawing is unchanged, the name was the filename (the clean-room phase)
+    clients/linux/scripts/e2e.sh                 the crate under test is drishti-linux (the clean-room phase)
+    clients/linux/src/atspi.rs          to_node on the core's nodes
+    clients/linux/src/atspi_dbus.rs              rewritten as ours (the clean-room phase)
+    clients/linux/src/display.rs        whether the session has an X server to fall
+                                        back to
+    clients/linux/src/grab_x11.rs       ours, new: our own X11 capture rung, proven
+                                        against a real X server
+    clients/linux/src/input.rs                   rewritten as ours (the clean-room phase)
+    clients/linux/src/keysyms.rs                 rewritten as ours (the clean-room phase)
+    clients/linux/src/lib.rs            tree_atspi in place of ax, and the platform
+                                        the protocol returns
+    clients/linux/src/main.rs                    the crate it calls is drishti-linux (the clean-room phase)
+    clients/linux/src/monitor.rs                 rewritten as ours (the clean-room phase)
+    clients/linux/src/pixels.rs         the constant chunk sizes as as_chunks, and the
+                                        16-bit path
+    clients/linux/src/portal.rs                  rewritten as ours (the clean-room phase)
+    clients/linux/src/portal_dbus.rs    Private mode reads the window, and the frame
+                                        says which it is
+    clients/linux/src/proc.rs           a process the client may not read is not a
+                                        closed one
+    clients/linux/src/pw.rs                      rewritten as ours (the clean-room phase)
+    clients/linux/src/target.rs                  rewritten as ours (the clean-room phase)
+    clients/linux/src/tree_atspi.rs     ax.rs, renamed and rewritten on the core's
+                                        tree
+    clients/linux/tests/x11_private_guard.rs
+                                        ours, new: private mode refuses when the
+                                        pid is no longer the target
+    clients/linux/tests/x11_root_capture.rs
+                                        ours, new: the frame a real X server holds,
+                                        read back as pixels
+    clients/linux/tests/x11_server_depth.rs
+                                        ours, new: a 16-bit screen keeps its colours
+                                        through the pixel path
+    clients/linux/src/windows.rs        a refusal says what it was waiting for
+    clients/linux/src/x11.rs            a refusal says what it was waiting for
+    clients/linux/tests/xvfb_e2e.rs     tree::table
     clients/protocol/Cargo.toml        the package is drishti-protocol (the protocol phase)
+    clients/protocol/src/bin/schema.rs new: writes the document from the table
+                                       (the protocol phase)
     clients/protocol/src/brain.rs      the selection payloads (ca5ca1a); rewritten, one
                                        type per brain payload (the protocol phase)
     clients/protocol/src/client.rs     new: one type per client payload, used by both
@@ -73,8 +145,6 @@ Kept as reference, not built: the Rust clients in clients/
     clients/protocol/src/frame.rs      new: the media header, the frame limits and their
                                        refusals (the protocol phase)
     clients/protocol/src/handshake.rs  new: what may be said before a session exists
-                                       (the protocol phase)
-    clients/protocol/src/bin/schema.rs new: writes the document from the table
                                        (the protocol phase)
     clients/protocol/src/lib.rs        the protocol file's new name and the selection
                                        event names (caa786a, ca5ca1a); rewritten as the
@@ -99,85 +169,34 @@ Kept as reference, not built: the Rust clients in clients/
   longer upstream's text under our name: `cargo run -p drishti-protocol --bin schema`
   writes it, and `tests/spec.rs` fails if the file and the table disagree by a byte. The
   three client crates stay reference.
-    clients/core/src/backend.rs         the tree's node in the Accessibility seam
-    clients/core/src/fakes.rs           the fake reader's tree, and a scripted read
-                                        for an app that answers late
-    clients/core/src/screen.rs          ours, new: the image, the crop, the Private
-                                        composite, the dead-frame test and the
-                                        capture ladder
-    clients/core/src/tree.rs            ours, new: the element tree, the value a
-                                        table entry carries, the drops it counts,
-                                        the read-back and the two coordinate spaces
-    clients/core/tests/brain_e2e.rs     the tree's node
-    clients/linux/src/atspi.rs          to_node on the core's nodes
-    clients/linux/src/grab_x11.rs       ours, new: our own X11 capture rung, proven
-                                        against a real X server
-    clients/linux/src/display.rs        whether the session has an X server to fall
-                                        back to
-    clients/linux/src/pixels.rs         the constant chunk sizes as as_chunks, and the
-                                        16-bit path
-    clients/linux/src/portal_dbus.rs    Private mode reads the window, and the frame
-                                        says which it is
-    clients/linux/src/proc.rs           a process the client may not read is not a
-                                        closed one
-    clients/linux/src/windows.rs        a refusal says what it was waiting for
-    clients/linux/src/x11.rs            a refusal says what it was waiting for
-    clients/linux/src/lib.rs            tree_atspi in place of ax, and the platform
-                                        the protocol returns
-    clients/linux/src/tree_atspi.rs     ax.rs, renamed and rewritten on the core's
-                                        tree
-    clients/linux/tests/x11_private_guard.rs
-                                        ours, new: private mode refuses when the
-                                        pid is no longer the target
-    clients/linux/tests/x11_root_capture.rs
-                                        ours, new: the frame a real X server holds,
-                                        read back as pixels
-    clients/linux/tests/x11_server_depth.rs
-                                        ours, new: a 16-bit screen keeps its colours
-                                        through the pixel path
-    clients/linux/tests/xvfb_e2e.rs     tree::table
+    clients/scripts/fake_brain.py                rewritten to start this tree's brain; it imported freefall.config and
+                                                 freefall.server, and neither exists
+    clients/windows/Cargo.toml                   the crate and its two binaries are drishti-windows and drishti-fixture (the clean-room phase)
+    clients/windows/README.md                    the binary it documents is drishti-windows (the clean-room phase)
+    clients/windows/packaging/Drishti.wxs        renamed from Freefall.wxs; product, folder and environment names are ours (the clean-room phase)
+    clients/windows/packaging/build-msi.ps1      the crate, the binary and the installer names are ours (the clean-room phase)
+    clients/windows/packaging/drishti-brain.cmd  renamed from freefall-brain.cmd; it starts drishti.cli (the clean-room phase)
     clients/windows/src/background.rs   the module it names
+    clients/windows/src/bin/fixture.rs           rewritten as ours (the clean-room phase)
+    clients/windows/src/hooks.rs       an auto-repeat is not a press: a held Esc interrupts
+                                       once instead of stopping the session (the input phase)
+    clients/windows/src/keys.rs        a hold that ended outside Freefall refuses the batch
+                                       by name, so ctrl+s cannot go out as s (the input phase)
     clients/windows/src/lib.rs          the modules it declares
+    clients/windows/src/main.rs                  the crate it calls is drishti-windows (the clean-room phase)
     clients/windows/src/tree_win.rs     ours, new: UIA control types, cached
                                         properties, the pattern an action takes, and
                                         the help, ancestor and dialog names
     clients/windows/src/win/grab.rs     ours, new: Windows.Graphics.Capture into the
                                         core's image, and a black frame refused
-    clients/windows/src/win/mod.rs      the modules it declares, and no process-wide
-                                        COM apartment
-    clients/windows/src/win/uia_glue.rs ours, new: the COM reader, which holds the
-                                        apartment its elements live in
-    clients/windows/src/win/wic.rs      ours, new: the WIC encoder around
-                                        screen::to_bgr24
-    clients/windows/tests/e2e_windows.rs the tree's node and tree::table
-    clients/core/src/effect.rs         new: what changed after a line was posted, and the
-                                       tally that keeps "posted" apart from "seen" (the input phase)
-    clients/core/src/plan.rs           a line plans input events or a named reason it posts
-                                       none, so a line that posts nothing cannot pass for a
-                                       post that did nothing (the input phase)
-    clients/core/src/runner.rs         the run's last line is the tally: attempted, posted,
-                                       refused, and how much of it was seen (the input phase)
-    clients/core/src/safety.rs         the mode gate is a table of named gates, and a refusal
-                                       carries the brain's code and the reason a person reads
-                                       (the input phase)
-    clients/core/src/transport.rs      the websocket layer carries the protocol's own size
-                                       ceiling, a send has a deadline, and the address that
-                                       connects is the address that was checked (the input phase)
-    clients/protocol/tests/one_definition.rs
-                                       new: a payload type is defined once in the crate, and a
-                                       test reads the source to say so (the protocol phase)
-    clients/windows/src/hooks.rs       an auto-repeat is not a press: a held Esc interrupts
-                                       once instead of stopping the session (the input phase)
-    clients/windows/src/keys.rs        a hold that ended outside Freefall refuses the batch
-                                       by name, so ctrl+s cannot go out as s (the input phase)
     clients/windows/src/win/input.rs   `WinInput::observe`: the element's value or name read
                                        before and after an action, so an element line's result
                                        says what changed (the input phase)
+    clients/windows/src/win/mod.rs      the modules it declares, and no process-wide
+                                        COM apartment
     clients/windows/src/win/monitor.rs the monitor asks the hook thread what is held, and
                                        drops a mouse move once 512 events are waiting
                                        (the input phase)
-    clients/windows/src/winlist.rs     a running app with nothing on screen is told it is
-                                       running and out of reach, not to start (the input phase)
     clients/windows/src/win/probe.rs   liveness keeps gone, exited, denied and unknown apart,
                                        so an unreadable process is not reported as closed
                                        (the input phase)
@@ -188,6 +207,14 @@ Kept as reference, not built: the Rust clients in clients/
   our code as reference until the script learns the difference. It has no workflow
   either: the cargo job that would build and test it is not in ci.yml yet, so its tests
   run when someone runs them.
+    clients/windows/src/win/uia_glue.rs ours, new: the COM reader, which holds the
+                                        apartment its elements live in
+    clients/windows/src/win/wic.rs      ours, new: the WIC encoder around
+                                        screen::to_bgr24
+    clients/windows/src/winlist.rs     a running app with nothing on screen is told it is
+                                       running and out of reach, not to start (the input phase)
+    clients/windows/tests/brain_platform.rs      rewritten as ours (the clean-room phase)
+    clients/windows/tests/e2e_windows.rs the tree's node and tree::table
 
   Removed from this tree on 2026-12-19: clients/brain/gate (crate freefall-gate,
   eight files, 1,231 lines). It was upstream's first Rust brain part, a port of
