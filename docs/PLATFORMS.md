@@ -46,6 +46,21 @@ through AT-SPI's action interface on the object, not through a pointer coordinat
 so the screen box is a record of where an element is rather than the thing that
 makes it clickable.
 
+Two monitors, and where the proof stops. The capture path is proved against a real
+two-monitor X server: a screen with two RandR monitors defined, a window 100px inside
+the second one, and the frame taken from the second monitor's own region holds that
+window 100px in, while the frame from the first monitor does not hold it at all. That
+is the arithmetic a wrong origin breaks, and it is a test rather than a claim. Two
+things are not proved and should not be read as proved. The accessibility extents half
+- a real app on the second monitor publishing a screen box beyond the first monitor's
+width, read against the second monitor's region and dropped as off-frame when read
+against the first - needs an app whose accessibility bridge works, which this image's
+does not, so it belongs to the Linux job in CI with a newer at-spi2-core. And
+per-monitor scale is not expressible on X11 at all: RandR carries no per-monitor scale,
+so every X11 display reports 1.0, and the scale a desktop applies is a Wayland and
+compositor concept that reaches the client through the portal stream. A two-monitor X11
+harness cannot test scale, and a scale parameter added to one would prove nothing.
+
 Captions: burning a supplied .srt needs an ffmpeg built with libass. The product
 asks before it burns - a build that does not list the `subtitles` filter is refused
 at once, and a build that lists it is confirmed by applying the filter to one frame,
