@@ -101,7 +101,7 @@ rm -f "$DATA/venv-error.txt"
 # 3. The package itself. pip is told not to reach for a newer version of itself:
 #    the wheel's dependencies are pinned, and an upgrade here is not part of them.
 say "installing drishti $VERSION into $DATA/venv"
-if ! "$DATA/venv/bin/python" -m pip install --disable-pip-version-check --no-input --quiet "$WHEEL" >"$DATA/install.log" 2>&1; then
+if ! "$DATA/venv/bin/python" -m pip install --disable-pip-version-check --no-input --quiet "$WHEEL[voice]" >"$DATA/install.log" 2>&1; then
     tail -n 15 "$DATA/install.log" >&2 || true
     fail "pip could not install $WHEEL (the whole log is $DATA/install.log)"
 fi

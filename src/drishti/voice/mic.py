@@ -123,6 +123,17 @@ class SoundDeviceSource:
             self._stream.close()
 
 
+
+def check_runtime() -> tuple[str, bool]:
+    """Prove the Python module and native library load, without recording."""
+    try:
+        import sounddevice  # type: ignore[import-not-found,import-untyped]
+
+        _, version = sounddevice.get_portaudio_version()
+    except (ImportError, OSError) as exc:
+        return f"Audio runtime unavailable: {exc}", False
+    return f"Audio runtime ready: {version}", True
+
 def open_microphone(sample_rate: int = SAMPLE_RATE, device: int | None = None) -> SoundDeviceSource:
     """The default microphone, or a clear reason why there is none."""
     return SoundDeviceSource(sample_rate=sample_rate, device=device)

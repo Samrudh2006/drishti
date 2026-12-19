@@ -8,7 +8,7 @@ directory, and then uses the launchers that installer wrote.
 What it proves, in order:
 
 1. the installer works from the tarball, with no root, and writes only inside the
-   throwaway home;
+   throwaway home, and the installed interpreter loads the microphone runtime;
 2. the installed command runs, and `first-run` on this machine describes Linux
    truthfully - no piece says "needs Windows", and the accessibility tree is found;
 3. the installed client clicks a control by its name in a real GTK application, and
@@ -191,6 +191,17 @@ def main(argv: list[str] | None = None) -> int:
             print(installed.stderr[-2000:])
             return 1
         say(f"PASS: install.sh installed from {tarball.name} into a throwaway home")
+
+        # Import from the interpreter installed by this exact tarball, not the
+        # environment that built it. Loading PortAudio does not open a mic.
+        installed_python = Path(env["XDG_DATA_HOME"]) / "drishti" / "venv" / "bin" / "python"
+        audio = run([str(installed_python), "-I", "-c",
+                     "import sounddevice; print(sounddevice.get_portaudio_version())"], env=env)
+        if audio.returncode:
+            say(f"FAIL: the installed interpreter could not load microphone audio: {audio.stderr.strip()}")
+            failures += 1
+        else:
+            say(f"PASS: the installed interpreter imported sounddevice and loaded PortAudio {audio.stdout.strip()}")
 
         drishti = home / ".local" / "bin" / "drishti"
         client = home / ".local" / "bin" / "drishti-client"

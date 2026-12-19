@@ -81,6 +81,7 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     # separately so an explicit --seconds is never stretched by the setup.
     parser.add_argument("--setup", action="store_true", help="show the first-run page even if it has been seen")
     parser.add_argument("--no-setup", action="store_true", help="never show the first-run page")
+    parser.add_argument("--check-audio-runtime", action="store_true", help="load microphone support without recording")
     parser.add_argument("--self-test", action="store_true", help="connect, confirm the session, exit 0")
     parser.add_argument(
         "--allow-injected-chord",
@@ -1060,6 +1061,17 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
             return 1
         print(autostart_mod.sentence(), flush=True)
         return 0
+    if args.check_audio_runtime:
+        # This must run inside the packaged executable. No window, brain, device
+        # or mic permission is needed just to load the native audio runtime.
+        from drishti.voice.mic import check_runtime
+
+        line, ok = check_runtime()
+        if args.log:
+            Path(args.log).write_text(line + "\n", encoding="utf-8")
+        else:
+            print(line, flush=True)
+        return 0 if ok else 1
     if _already_running():
         # A second client would make a second pill, a second chord and a second session
         # against one brain - and its dismissal would stop a brain the first is using.

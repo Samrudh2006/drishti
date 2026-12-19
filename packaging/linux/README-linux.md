@@ -13,6 +13,11 @@ and it clicks the control you named. This folder is the Linux build.
 - For reading the screen's controls: `gdbus` and `at-spi2-core`, which every
   GNOME, KDE, XFCE and MATE desktop already installs. Without them Drishti can still
   capture the screen and type, but it cannot name a control.
+- For live microphone audio, install the system PortAudio runtime if it is missing
+  (`sudo apt install libportaudio2` on Ubuntu/Debian, `sudo dnf install portaudio`
+  on Fedora, or `sudo pacman -S portaudio` on Arch). The installer adds the
+  Python microphone library to Drishti's own environment; it does not install
+  system packages or request root. Typed use does not require PortAudio.
 - Optional: `ffmpeg` for video files, `python3-gi` for the setup window.
 
 ## Install
