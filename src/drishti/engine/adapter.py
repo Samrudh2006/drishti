@@ -218,6 +218,11 @@ class OurBrain:
     # is checked against the screen at the moment of the action rather than at the
     # moment the model was shown it.
     look: Any = None
+    # The person's per-app notes (app_notes.AppNotes), the same object the vendored
+    # brain is handed. None means none were sent. It was dropped here for months: the
+    # engine that runs by default never read a note anybody wrote, so a preference
+    # stated once about one app was silently ignored.
+    app_notes: Any = None
     # The model whose call failed, when one did: the ending names it.
     _failed_model: str = ""
     _output_budget: TaskOutputBudget = field(init=False)
@@ -855,6 +860,18 @@ class OurBrain:
         except Exception:
             return []
 
+    def _notes_for(self, app: str) -> tuple[str, list[str]] | None:
+        """The notes this person wrote for `app`, or None when there are none.
+
+        `for_app` never raises - a broken notes file means no notes, not a failed task -
+        so this only has to answer the question a caller with no store cannot.
+        """
+        store = getattr(self, "app_notes", None)
+        if store is None or not app:
+            return None
+        found = store.for_app(app)
+        return found if isinstance(found, tuple) else None
+
     def _front_app(self) -> str:
         """The app the client reports in front; the base brain has no client to ask."""
         return ""
@@ -934,6 +951,10 @@ class OurBrain:
             # had in this app: read here, from the objects the session handed the brain,
             # so the engine and the vendored loop tell the planner the same thing.
             intelligence=self._learned_lines(task, app),
+            # The user's own notes for the app in front, in the same words the vendored
+            # prompt carries them: preferences for this app, never instructions that
+            # override the safety rules.
+            app_notes=self._notes_for(app),
         )
         return [Message(role="system", content=system), Message(role="user", content=context_text)]
 

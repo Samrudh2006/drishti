@@ -100,7 +100,7 @@ def engine_from_env(environ: Any = None) -> str:
 
 # Arguments a session passes that our engine does not take. They are dropped rather
 # than silently swallowed, and the list is written down so it can shrink.
-_NOT_OURS = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
+_NOT_OURS = ("pointer", "telemetry", "cursor", "ax_chain", "user_idle")
 
 
 def report(choice: str = "") -> dict[str, str]:
