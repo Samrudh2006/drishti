@@ -158,6 +158,48 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
 KEYLESS_VENDORS = {"openai-compatible"}
 
 
+def json_object(resp: httpx.Response, *, who: str) -> dict:
+    """A successful response's body as an object, or a sentence naming what came back.
+
+    A 200 is not a promise that the body has the shape the API documents: a proxy's
+    error page, a captive portal and a server answering a different API all arrive as a
+    success. Indexing that body raised a library exception out of a speech call -
+    "Expecting value: line 1 column 1", or "AttributeError: list object has no
+    attribute get" - which names neither the provider nor what happened.
+    """
+    try:
+        body = resp.json()
+    except ValueError:
+        raise RuntimeError(
+            f"{who} answered HTTP {resp.status_code} with something that is not JSON, so no words were heard: "
+            f"{_safe_error_text(resp.content, 200)}"
+        ) from None
+    if not isinstance(body, dict):
+        raise RuntimeError(
+            f"{who} answered with a {type(body).__name__} where a transcript object was expected, "
+            "so no words were heard"
+        )
+    return body
+
+
+def transcript_text(resp: httpx.Response, *, who: str) -> str:
+    """The transcript in a successful response, or a sentence naming what came back.
+
+    The shape the OpenAI-compatible APIs document is an object with a `text` field;
+    anything else is named for what it is rather than raised as a library exception.
+    """
+    body = json_object(resp, who=who)
+    text = body.get("text")
+    if text is None:
+        return ""
+    if not isinstance(text, str):
+        raise RuntimeError(
+            f"{who} answered with a {type(text).__name__} for the transcript where text was expected, "
+            "so no words were heard"
+        )
+    return text.strip()
+
+
 class OpenAITranscription:
     def __init__(
         self,
@@ -207,7 +249,7 @@ class OpenAITranscription:
         self.last_ms = (time.perf_counter() - t0) * 1000
         if resp.status_code >= 400:
             raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
-        return (resp.json().get("text") or "").strip()
+        return transcript_text(resp, who=self.name)
 
 
 class GeminiTranscription:
@@ -260,11 +302,13 @@ class GeminiTranscription:
         self.last_ms = (time.perf_counter() - t0) * 1000
         if resp.status_code >= 400:
             raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
+        body = json_object(resp, who=self.name)
         parts = [
             part.get("text", "")
-            for cand in resp.json().get("candidates", [])
-            for part in cand.get("content", {}).get("parts", [])
-            if part.get("text") and not part.get("thought")
+            for cand in body.get("candidates") or []
+            if isinstance(cand, dict)
+            for part in (cand.get("content") or {}).get("parts") or []
+            if isinstance(part, dict) and part.get("text") and not part.get("thought")
         ]
         return "".join(parts).strip()
 
@@ -367,7 +411,7 @@ class LocalWhisper(OpenAITranscription):
             raise RuntimeError(f"local speech-to-text answered with a redirect (HTTP {resp.status_code}); refused")
         if resp.status_code >= 400:
             raise RuntimeError(f"local STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
-        return (resp.json().get("text") or "").strip()
+        return transcript_text(resp, who="the local speech server")
 
 
 async def probe_local(base_url: str, timeout_s: float = 1.0) -> str:
@@ -441,7 +485,7 @@ class DeepSeekTranscription:
         self.last_ms = (time.perf_counter() - t0) * 1000
         if resp.status_code >= 400:
             raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
-        return (resp.json().get("text") or "").strip()
+        return transcript_text(resp, who=self.name)
 
 
 class FakeSTT:
