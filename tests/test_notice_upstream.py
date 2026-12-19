@@ -27,7 +27,7 @@ DROPPED = "MIT License"
 
 
 def pinned() -> str:
-    return (ROOT / "docs" / "PINNED.txt").read_text().split()[0].strip()
+    return (ROOT / "docs" / "PINNED.txt").read_text(encoding="utf-8").split()[0].strip()
 
 
 def upstream_notice() -> str:
@@ -40,7 +40,7 @@ def upstream_notice() -> str:
 
 
 def notice_body() -> str:
-    text = (ROOT / "NOTICE").read_text()
+    text = (ROOT / "NOTICE").read_text(encoding="utf-8")
     start = text.index("Copyright (c)")
     return text[start:].strip()
 
@@ -66,7 +66,7 @@ def test_notice_carries_the_upstream_licence_verbatim() -> None:
 
 @pytest.mark.network
 def test_notice_names_the_pinned_commit_it_was_checked_against() -> None:
-    text = (ROOT / "NOTICE").read_text()
+    text = (ROOT / "NOTICE").read_text(encoding="utf-8")
     assert re.search(r"027b9aa|docs/ATTRIBUTION", text), "NOTICE points at the attribution record"
-    attribution = (ROOT / "docs" / "ATTRIBUTION.md").read_text()
+    attribution = (ROOT / "docs" / "ATTRIBUTION.md").read_text(encoding="utf-8")
     assert pinned() in attribution, "ATTRIBUTION names the pinned commit"
