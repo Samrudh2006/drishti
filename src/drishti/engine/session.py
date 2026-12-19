@@ -109,7 +109,7 @@ class SessionOurBrain(OurBrain):
     # Arguments a session passes that our engine does not use. They are dropped here
     # rather than at the call site, so the session can build either engine with one
     # line and no branching.
-    UNUSED = ("pointer", "app_notes", "telemetry", "cursor", "ax_chain", "user_idle")
+    UNUSED = ("pointer", "telemetry", "cursor", "ax_chain", "user_idle")
 
     def __init__(self, **kwargs: Any) -> None:
         for key in self.UNUSED:
