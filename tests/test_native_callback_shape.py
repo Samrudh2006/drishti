@@ -193,21 +193,21 @@ CALLBACKS: tuple[dict[str, str], ...] = (
     {
         "file": "src/drishti/actor.py",
         "in": "_visible_titles",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
     {
         "file": "src/drishti/actor.py",
         "in": "_window_of",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
     {
         "file": "src/drishti/actor.py",
         "in": "windows_of",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
@@ -221,7 +221,7 @@ CALLBACKS: tuple[dict[str, str], ...] = (
     {
         "file": "src/drishti/act/win_post.py",
         "in": "_top_window",
-        "name": "visit",
+        "name": "collect",
         "native": "EnumWindows",
         "shape": "collect",
     },
@@ -239,12 +239,7 @@ CALLBACKS: tuple[dict[str, str], ...] = (
 # the work, not a permission.
 KNOWN_OPEN: tuple[tuple[str, str, str], ...] = (
     ("src/drishti/act/interrupt.py", "callback", "_run_quartz"),
-    ("src/drishti/actor.py", "visit", "_visible_titles"),
-    ("src/drishti/actor.py", "visit", "_window_of"),
-    ("src/drishti/actor.py", "visit", "windows_of"),
     ("src/drishti/closing.py", "visit", "windows"),
-    ("src/drishti/act/win_post.py", "visit", "_top_window"),
-    ("src/drishti/capture/displays_win.py", "collect", "list_displays"),
 )
 
 
