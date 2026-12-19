@@ -57,7 +57,15 @@ def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[se
     monkeypatch.setenv("DRISHTI_STATE_DIR", str(folder))
     for vendor in ("OPENROUTER_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(vendor, raising=False)
-    page = setup.SetupServer(practice=practice.Practice(), token="keyboard-token", mode="practice")
+    # The sentence box is disabled until the page's own state says the chord has been
+    # held - `render` sets `disabled = !s.chord || !s.current` - which is right: a person
+    # who has not held it cannot type there either. The fixture holds it, so the box the
+    # test types into is a box a person can type into. Without this the test passed only
+    # when it typed before the page's first render landed, and failed about one run in
+    # four once another browser test had warmed the session.
+    page_practice = practice.Practice()
+    page_practice.hold(list(practice.CHORD), 900.0)
+    page = setup.SetupServer(practice=page_practice, token="keyboard-token", mode="practice")
     url = page.start()
     try:
         yield page, url
