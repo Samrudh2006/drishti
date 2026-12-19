@@ -127,3 +127,22 @@ def test_failure_attribution_keeps_geometry_reading_and_matching_distinct():
     r["recognized"][0]["text"] = "नाम"
     assert miss_stage("button", t, "नाम", r, False, iou, center_hits) == "matching-after-exact-reading"
     assert miss_stage("icon", t, "नाम", r, False, iou, center_hits) == "no-rendered-text"
+
+
+def test_guard_refuses_a_muted_label_and_a_visually_duplicate_label():
+    pytest.importorskip("numpy")
+    from PIL import ImageDraw
+
+    from indic import guarded_pick
+
+    im = Image.new("RGB", (240, 130), "white")
+    draw = ImageDraw.Draw(im)
+    a, b, muted = (10, 10, 110, 60), (130, 10, 230, 60), (10, 70, 110, 120)
+    for left, top, color in ((10, 10, "black"), (130, 10, "black"), (10, 70, "#808080")):
+        draw.rectangle((left + 21, top + 12, left + 35, top + 35), fill=color)
+        draw.rectangle((left + 40, top + 12, left + 55, top + 35), fill=color)
+    assert guarded_pick(im, "సేవ్", muted, [muted]) == (None, "contrast")
+    assert guarded_pick(im, "సేవ్", a, [a, b]) == (None, "visual-duplicate")
+    assert guarded_pick(im, "ఎడమ సేవ్", a, [a, b]) == (a, "passed")
+    assert guarded_pick(im, "కుడి సేవ్", a, [a, b]) == (None, "visual-duplicate")
+    assert guarded_pick(im, "సేవ్", a, [a]) == (a, "passed")

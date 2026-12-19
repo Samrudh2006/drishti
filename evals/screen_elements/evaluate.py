@@ -177,6 +177,7 @@ def summary(examples: list[dict], timings: list[dict]) -> dict:
         "screen_cpu_ms": stats([t["screen_cpu_ms"] for t in timings if t["screen_cpu_ms"] is not None]),
         "first_query_wall_ms": stats([t["first_query_ms"] for t in timings]),
         "failure_stages": dict(Counter(r["failure_stage"] for r in positives if r["failure_stage"] is not None)),
+        "guard_counts": dict(Counter(r["guard_reason"] for r in examples if r["guard_reason"] is not None)),
         "route_counts": dict(Counter(r["route"] for r in examples if r["route"] is not None)),
         "cold_query_wall_ms_including_screen": stats(
             [r["cold_total_wall_ms"] for r in examples if r["cold_total_wall_ms"] is not None]
@@ -210,7 +211,15 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
         # provider options, or enabled network service are passed to the worker.
         env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "LANG", "LC_ALL") if key in os.environ}
         env.update(PYTHONPATH=str(REPO / "src"), PYTHONNOUSERSITE="1", HOME=clean_dir, OMP_THREAD_LIMIT="1")
-        if method in {"ocr-unicode", "contour-ocr", "tinyclip", "goclick", "indic-crop", "indic-fallback"}:
+        if method in {
+            "ocr-unicode",
+            "contour-ocr",
+            "tinyclip",
+            "goclick",
+            "indic-crop",
+            "indic-crop-safe",
+            "indic-fallback",
+        }:
             if assets is None:
                 raise ValueError(f"--assets is required for {method}")
             asset_dir = assets.resolve()
@@ -218,7 +227,7 @@ def benchmark(method: str, root: Path, screens: list[dict], assets: Path | None)
             if asset_dir.is_relative_to(corpus_dir) or corpus_dir.is_relative_to(asset_dir):
                 raise ValueError("detector assets and ground-truth corpus must be in separate trees")
             env["DRISHTI_VISION_ASSETS"] = str(asset_dir)
-            if method in {"ocr-unicode", "contour-ocr", "indic-crop", "indic-fallback"}:
+            if method in {"ocr-unicode", "contour-ocr", "indic-crop", "indic-crop-safe", "indic-fallback"}:
                 tessdata = asset_dir / "tessdata"
                 if not (tessdata / "configs" / "tsv").is_file():
                     raise ValueError(

@@ -22,6 +22,7 @@ METHODS = (
     "menu-match",
     "ocr-en-unicode",
     "indic-crop",
+    "indic-crop-safe",
     "indic-fallback",
 )
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -76,7 +77,7 @@ def milliseconds(value) -> float:
 
 def validate_result(record: dict, size: tuple[int, int]) -> dict:
     required = {"candidates", "selected", "match_ms", "match_cpu_ms"}
-    allowed = required | {"decode_score", "route", "candidate_source", "recognized", "cold_query_ms"}
+    allowed = required | {"decode_score", "route", "candidate_source", "recognized", "cold_query_ms", "guard_reason"}
     if not required <= record.keys() <= allowed:
         raise ValueError("invalid detector result envelope")
     confidence = record.get("decode_score")
@@ -103,7 +104,11 @@ def validate_result(record: dict, size: tuple[int, int]) -> dict:
     if route not in (None, "english", "indic-primary", "indic-crop"):
         raise ValueError("unknown OCR route")
     cold = record.get("cold_query_ms")
+    guard = record.get("guard_reason")
+    if guard not in (None, "contrast", "visual-duplicate", "no-match", "passed"):
+        raise ValueError("unknown guard result")
     return {
+        "guard_reason": guard,
         "route": route,
         "candidate_source": source,
         "recognized": recognized,

@@ -40,7 +40,7 @@ def to_box(row: dict) -> tuple[int, int, int, int]:
     return row["x"], row["y"], row["x"] + row["w"], row["y"] + row["h"]
 
 
-INDIC_EXPERIMENTS = {"indic-crop", "indic-fallback"}
+INDIC_EXPERIMENTS = {"indic-crop", "indic-crop-safe", "indic-fallback"}
 OCR_MODES = {
     "ocr",
     "ocr-unicode",
@@ -124,6 +124,7 @@ class Detector:
         from proposals import crop_choice, proposals, region_rows, unicode_words
 
         self.cold_query_ms = 0.0
+        self.guard_reason = None
         if not indic_query(query):
             self.route = "english"
             self.use_full_frame("eng", "eng")
@@ -144,7 +145,14 @@ class Detector:
             return region_rows(self.image, boxes, self.ocr, self.language), boxes
 
         self.cached("indic-crop", produce)
-        return crop_choice(query, self.rows, self.candidates)
+        picked = crop_choice(query, self.rows, self.candidates)
+        if self.method == "indic-crop-safe":
+            from indic import guarded_pick
+
+            started = time.perf_counter()
+            picked, self.guard_reason = guarded_pick(self.image, query, picked, self.candidates)
+            self.cold_query_ms += (time.perf_counter() - started) * 1000
+        return picked
 
     def prepare(self, png: bytes, image) -> None:
         self.rows = []
@@ -249,6 +257,7 @@ def main() -> None:
                 result["candidate_source"] = candidate_source(args.method, detector.route)
                 result["route"] = detector.route
                 result["cold_query_ms"] = detector.cold_query_ms
+                result["guard_reason"] = getattr(detector, "guard_reason", None)
             if args.method == "goclick":
                 result["decode_score"] = detector.visual_model.last_score
         print(json.dumps(result, separators=(",", ":")), flush=True)
