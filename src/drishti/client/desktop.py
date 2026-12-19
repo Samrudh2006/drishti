@@ -356,9 +356,22 @@ def desktop() -> DesktopThread:
 
 
 def reset() -> None:
-    """Forget the process's desktop. For a test that wants one of its own."""
+    """Forget the process's desktop - unless it is still running, in which case keep it.
+
+    This used to stop the thread and clear the object every time, so a suite that resets
+    between tests started and tore down one desktop thread per test. Each of those is a
+    thread bootstrap and a thread teardown, and every stack we have of the Windows
+    `0x80000003` abort is a garbage collection inside exactly that - a thread entering or
+    leaving. One worker for the process, started once, is the only change that reduces all
+    of them at the same time.
+
+    A desktop that has stopped is still thrown away: the next call starts a fresh one, which
+    is what a caller of `reset()` after a stop needs.
+    """
     global _DESKTOP
     with _LOCK:
+        if _DESKTOP is not None and _DESKTOP.running:
+            return
         if _DESKTOP is not None:
             _DESKTOP.stop()
         _DESKTOP = None
