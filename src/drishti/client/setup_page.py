@@ -431,7 +431,7 @@ function renderLocal(l, pull) {
   const downloaded = pull && pull.state === "done";
   const install = !l.installed && !l.error;
   $("getollama").classList.toggle("hidden", !install);
-  $("download").classList.toggle("hidden", !l.running || l.has || downloaded);
+  $("download").classList.toggle("hidden", !l.running || l.has || downloaded || l.offline);
   $("download").textContent = "Download " + name + size;
   if (l.error) {
     what.textContent = "Drishti couldn't check Ollama. Open Ollama from Start, then press Check again.";
@@ -439,6 +439,8 @@ function renderLocal(l, pull) {
     what.textContent = "Install and open Ollama, then come back here and press Check again.";
   } else if (!l.running) {
     what.textContent = "Open Ollama from Start, then press Check again.";
+  } else if (!l.has && l.offline) {
+    what.textContent = "Offline mode is on, so downloads are off. Practice still works.";
   } else if (!l.has && !downloaded) {
     what.textContent = "Download " + name + size + " to run tasks on this PC. This can take several minutes.";
   } else {
@@ -452,7 +454,7 @@ function renderLocal(l, pull) {
     $("download").disabled = true;
   } else {
     $("download").disabled = false;
-    if (pull && pull.state === "done") $("localnote").textContent = "Downloaded. Press Check again, then Use this model.";
+    if (pull && pull.state === "done") $("localnote").textContent = "Download finished. Choose Check again to find the model.";
     else if (pull && pull.state === "failed") $("localnote").textContent = pull.error || "The download stopped. Check that Ollama is open and you’re online, then try again.";
     else $("localnote").textContent = "";
   }

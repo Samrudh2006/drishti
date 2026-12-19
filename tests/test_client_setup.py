@@ -118,7 +118,10 @@ def test_ollama_answering_without_vision_models_does_not_read_as_absent() -> Non
 
     result = setup.detect(config_module.Config(), probe=probe)
     assert not result.ready and not result.offer
-    assert "Ollama is open" in result.detail and "Download the model" in result.detail
+    # The sentence now names the Download action and says Practice needs no model, so a
+    # person with no key is not sent to install one to try the product.
+    assert "Ollama is open" in result.detail
+    assert "Download" in result.detail and "Practice works without" in result.detail
 
 
 def test_a_configured_local_model_that_answers_is_ready() -> None:

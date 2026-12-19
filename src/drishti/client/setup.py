@@ -103,6 +103,8 @@ def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[s
     buttons: not installed (go and install it), installed but not running (start it),
     running without the model (download it).
     """
+    from .. import offline
+
     spec, why = local_model(cfg)
     ask = probe or _probe_local
     try:
@@ -121,6 +123,7 @@ def local_state(cfg: config_module.Config, probe: Probe | None = None) -> dict[s
     return {
         "installed": server in ("ready", "not running"),
         "running": server == "ready",
+        "offline": offline.on(cfg),
         "error": server if server.startswith("misconfigured") else "",
         "models": models,
         "spec": spec,
@@ -526,10 +529,16 @@ def detect(cfg: config_module.Config | None = None, *, probe: Probe | None = Non
             "",
             f"{vendor}:{models[0]}",
         )
-    detail = (
-        "Ollama is open, but it has no vision model that Drishti recognizes. Download the model below."
-        if ollama_answered else "no key in the environment, and no local server answered"
-    )
+    if ollama_answered:
+        from .. import offline
+
+        detail = (
+            "Ollama is open, but has no vision model Drishti can use. Practice works without one."
+            if offline.on(cfg)
+            else "Ollama is open, but has no vision model Drishti can use. Choose Download below to add one. Practice works without it."
+        )
+    else:
+        detail = "no key in the environment, and no local server answered"
     if failure:
         detail += f" (the local check could not run: {failure})"
     return Model("none", "no model yet", detail)
