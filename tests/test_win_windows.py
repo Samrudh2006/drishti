@@ -60,6 +60,10 @@ class User32:
             callback(ctypes.c_void_p(window["hwnd"]), ctypes.c_void_p(extra))
         return True
 
+    def IsWindow(self, hwnd: Any) -> bool:
+        """Whether the handle is still a window: a `gone` one died after being listed."""
+        return not bool(self._of(hwnd).get("gone", False))
+
     def IsWindowVisible(self, hwnd: Any) -> bool:
         return bool(self._of(hwnd).get("visible", True))
 
@@ -177,3 +181,19 @@ def test_the_reader_skips_a_cloaked_window_by_title(monkeypatch: pytest.MonkeyPa
     reader = uia_win.UiaReader(auto)
     assert reader.window("notes").NativeWindowHandle == 11
     assert auto.asked == [11], "the reader did not ask for the window the list offered"
+
+
+def test_a_window_that_died_after_being_listed_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Windows lane crashed four times inside GetWindowTextW on a dead handle.
+
+    EnumWindows lists a window, the window is destroyed, and the title read faults with an
+    access violation - which no Python `except` can catch, because it is not an exception.
+    IsWindow immediately before the read is the only thing that can be done from Python:
+    it narrows the gap to the microseconds after the check, and a window that has gone is
+    not a window to report.
+    """
+    from drishti.structure import win_windows
+
+    api = User32([{"hwnd": 1, "title": "Gone", "gone": True}, {"hwnd": 2, "title": "Here"}])
+    listed = win_windows.list_windows(user32=api, dwm=None, cloak=lambda h: False, rect_of=lambda h: (0, 0, 1, 1))
+    assert [w.title for w in listed] == ["Here"], [w.title for w in listed]

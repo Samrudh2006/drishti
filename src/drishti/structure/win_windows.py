@@ -133,9 +133,20 @@ def list_windows(
     def visit(hwnd: int, _extra: Any) -> bool:
         handle = int(hwnd)
         try:
+            # A window can be destroyed between EnumWindows listing it and anything being
+            # asked about it, and on a runner with windows coming and going that happens
+            # often enough to matter: the Windows lane crashed four times inside
+            # GetWindowTextW on a handle that was already gone. IsWindow immediately before
+            # the read narrows the gap to the microseconds after it; nothing in Python can
+            # close it, because an access violation is not an exception and no `except`
+            # sees it. A window that has gone is not a window to report.
+            if not api.IsWindow(ctypes.c_void_p(handle)):
+                return True
             if not api.IsWindowVisible(ctypes.c_void_p(handle)):
                 return True
             if api.IsIconic(ctypes.c_void_p(handle)):
+                return True
+            if not api.IsWindow(ctypes.c_void_p(handle)):
                 return True
             title = _title(api, handle)
             if _class_name(api, handle) in SHELL_CLASSES:
