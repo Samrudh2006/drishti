@@ -1137,13 +1137,19 @@ class DesktopActor:
         found: list[tuple[int, str]] = []
         winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
         callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        # The callback keeps the handle; the questions are asked after EnumWindows
+        # returns, where a window that died in between costs a name instead of the
+        # process. Inside the enumeration an access violation is not an exception.
+        handles: list[int] = []
 
-        def visit(hwnd: int, _param: int) -> bool:
-            if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
-                found.append((int(hwnd), self._title(hwnd)))
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
             return True
 
-        user32.EnumWindows(callback(visit), 0)
+        user32.EnumWindows(callback(collect), 0)
+        for hwnd in handles:
+            if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+                found.append((int(hwnd), self._title(hwnd)))
         return found
 
     def elements_now(self) -> list[Any]:  # pragma: no cover - the screen
@@ -1437,14 +1443,24 @@ class DesktopActor:
         winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
         callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-        def visit(hwnd: int, _param: int) -> bool:
+        # Collect first: a process lookup inside the enumeration is an OpenProcess, a
+        # read of another process's image path and a CloseHandle on every window on the
+        # desktop, all of it inside a call native code makes.
+        handles: list[int] = []
+
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(callback(collect), 0)
+        for hwnd in handles:
             if not user32.IsWindowVisible(hwnd) or not user32.GetWindowTextLengthW(hwnd):
-                return True
+                continue
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not handle:
-                return True
+                continue
             try:
                 size = wintypes.DWORD(1024)
                 path = ctypes.create_unicode_buffer(1024)
@@ -1453,9 +1469,6 @@ class DesktopActor:
                         found.append(hwnd)
             finally:
                 kernel32.CloseHandle(handle)
-            return True
-
-        user32.EnumWindows(callback(visit), 0)
         return found[0] if found else 0
 
     def windows_of(self, exe: str) -> list[dict[str, object]]:
@@ -1475,21 +1488,28 @@ class DesktopActor:
         winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
         callback = winfunctype(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-        def visit(hwnd: int, _param: int) -> bool:
+        handles: list[int] = []
+
+        def collect(hwnd: int, _param: int) -> bool:
+            handles.append(int(hwnd))
+            return True
+
+        user32.EnumWindows(callback(collect), 0)
+        for hwnd in handles:
             if not user32.IsWindowVisible(hwnd):
-                return True
+                continue
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not handle:
-                return True
+                continue
             try:
                 size = wintypes.DWORD(1024)
                 path = ctypes.create_unicode_buffer(1024)
                 if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
-                    return True
+                    continue
                 if not path.value.lower().endswith(target):
-                    return True
+                    continue
                 klass = ctypes.create_unicode_buffer(256)
                 user32.GetClassNameW(hwnd, klass, 256)
                 found.append(
@@ -1502,9 +1522,6 @@ class DesktopActor:
                 )
             finally:
                 kernel32.CloseHandle(handle)
-            return True
-
-        user32.EnumWindows(callback(visit), 0)
         return found
 
     def _focus(self, hwnd: int) -> None:
