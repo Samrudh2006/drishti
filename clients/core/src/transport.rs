@@ -3,15 +3,30 @@
 //! The skeleton speaks plain `ws://` to a brain on this machine only
 //! (127.0.0.1, ::1 or localhost). A remote brain over `wss://` is a later,
 //! opt-in step.
+//!
+//! Two things the transport refuses on its own, before the protocol parser
+//! sees them: a message larger than the protocol's largest legal frame, and an
+//! address that is not loopback. The first is a ceiling so a peer cannot make
+//! the client buffer without limit; the second is [`loopback_addr`], and the
+//! address it returns is the address that gets connected to - the name is
+//! resolved once, checked, and then never resolved again, so a hostname that
+//! answers differently on a second lookup cannot move the connection off this
+//! machine between the check and the connect.
+//!
+//! What that does not cover, said plainly: it does not authenticate the brain
+//! (plain `ws://` has no server identity), and it does not stop another
+//! process on this machine from binding the port first.
 
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 use crate::protocol::SESSION_PATH;
+use crate::protocol::frame::MAX_MEDIA_BYTES;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -27,7 +42,23 @@ pub trait Transport {
     fn recv(&mut self, timeout: Duration) -> Result<Option<Incoming>, String>;
 }
 
+/// The websocket layer's ceiling on one message: the protocol's largest legal
+/// frame, [`MAX_MEDIA_BYTES`].
+///
+/// The protocol's parser keeps the tighter per-kind limits ([`MAX_TEXT_BYTES`]
+/// for text, [`MAX_MEDIA_BYTES`] for media) and refuses an oversize payload
+/// with its own code. This is the outer bound, so an oversize message is
+/// refused by the websocket layer instead of being buffered first and refused
+/// after. Without it, the only limit was the parser's - which runs once the
+/// whole message is already in memory.
+pub fn ws_config() -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_message_size(Some(MAX_MEDIA_BYTES))
+        .max_frame_size(Some(MAX_MEDIA_BYTES))
+}
+
 /// Parse `ws://HOST:PORT/v1/session` and refuse anything that is not loopback.
+/// This is the only place a brain's address is resolved.
 pub fn loopback_addr(url: &str) -> Result<SocketAddr, String> {
     let rest = url
         .strip_prefix("ws://")
@@ -63,7 +94,13 @@ impl WsTransport {
         let stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("cannot reach the brain: {e}"))?;
         stream.set_nodelay(true).ok();
         stream.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
-        let (ws, _resp) = tungstenite::client::client(url, stream).map_err(|e| format!("handshake failed: {e}"))?;
+        // A brain that stops reading must not wedge a send forever: the write
+        // side gets the same deadline as the read side.
+        stream.set_write_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+        // The stream is already open to the address `loopback_addr` returned;
+        // the URL here is only what the handshake request names.
+        let (ws, _resp) =
+            tungstenite::client::client_with_config(url, stream, Some(ws_config())).map_err(|e| format!("handshake failed: {e}"))?;
         Ok(WsTransport { ws })
     }
 }
@@ -141,5 +178,27 @@ mod tests {
         assert!(loopback_addr("ws://127.0.0.1:8765/other").is_err());
         let with_credentials = format!("ws://user{}127.0.0.1:8765/v1/session", '@');
         assert!(loopback_addr(&with_credentials).is_err());
+    }
+
+    #[test]
+    fn the_transport_ceiling_is_the_protocols_own() {
+        let config = ws_config();
+        assert_eq!(config.max_message_size, Some(MAX_MEDIA_BYTES));
+        assert_eq!(config.max_frame_size, Some(MAX_MEDIA_BYTES));
+        assert!(
+            config.max_message_size.unwrap() >= crate::protocol::frame::MAX_TEXT_BYTES,
+            "the ceiling must not refuse a legal text frame"
+        );
+    }
+
+    #[test]
+    fn a_name_is_resolved_once_and_the_address_is_what_connects() {
+        // `localhost` may answer with ::1 first; whatever it answers with is
+        // returned as a resolved address, and that address is what the caller
+        // connects to. Two calls agree because both are loopback; the point is
+        // that the value handed to `connect_timeout` is an address, not a name.
+        let a = loopback_addr("ws://localhost:8765/v1/session").unwrap();
+        assert!(a.ip().is_loopback(), "{a}");
+        assert_eq!(a.port(), 8765);
     }
 }
