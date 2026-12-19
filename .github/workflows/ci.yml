@@ -109,6 +109,41 @@ jobs:
         run: |
           python -c "import sys, xml.etree.ElementTree as ET, pathlib; f=pathlib.Path('coverage.xml'); sys.exit('coverage.xml was not written: this job measured nothing') if not f.is_file() else None; r=ET.parse(f).getroot(); rate=r.get('line-rate'); n=int(r.get('lines-valid') or 0); sys.exit(f'coverage report is empty or tiny: line-rate={rate} lines={n}') if (rate is None or n < 1000) else print(f'coverage line rate {rate} over {n} statements')"
 
+  # The Rust clients ship inside the installer and nothing ever compiled them in CI,
+  # so every Rust change landed on a lane's word. This job is that word checked: clippy
+  # with `-D warnings` (three warnings sat in the tree until a lane cleared them, and a
+  # job that only reports lets the next three sit), a type-check of the Windows crate
+  # under its own target, and the tests for the crates that run on this host.
+  #
+  # `CARGO_TARGET_DIR` points outside the tree on purpose: `tests/test_documented_provenance.py`
+  # walks `clients/` with `rglob("*")`, so a `clients/target/` of build artifacts would
+  # be counted as vendored files and turn the record red on any runner that builds
+  # before it runs pytest.
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_TARGET_DIR: /tmp/cargo-target
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients
+      - name: clippy, warnings are errors
+        run: cargo clippy --manifest-path clients/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      # Check, not build: it type-checks the Windows crate without a linker, which is
+      # what the lanes already claim in their reports, so this verifies the claim.
+      - name: the Windows crate type-checks for its own target
+        run: cargo check --manifest-path clients/Cargo.toml --workspace --target x86_64-pc-windows-msvc --locked
+      - name: the crates that run on this host
+        run: cargo test --manifest-path clients/Cargo.toml -p freefall-client-core -p drishti-protocol -p freefall-linux --locked
+
   windows:
     runs-on: windows-latest
     # Without this the only backstop is GitHub's six-hour default: a job that
