@@ -21,7 +21,7 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). 34 of the 91 files are byte for byte; the other fifty-seven are named here, and each
+  MIT). 34 of the 95 files are byte for byte; the other sixty-one are named here, and each
   is named here with the commit or the phase that changed it. Three were changed before
   today and are unchanged since, twenty-five are the protocol phase of 2026-12-19, in
   which the wire contract became ours, and the rest are the input and capture phases
@@ -110,10 +110,21 @@ Kept as reference, not built: the Rust clients in clients/
                                         the read-back and the two coordinate spaces
     clients/core/tests/brain_e2e.rs     the tree's node
     clients/linux/src/atspi.rs          to_node on the core's nodes
+    clients/linux/src/grab_x11.rs       ours, new: our own X11 capture rung, proven
+                                        against a real X server
     clients/linux/src/lib.rs            tree_atspi in place of ax, and the platform
                                         the protocol returns
     clients/linux/src/tree_atspi.rs     ax.rs, renamed and rewritten on the core's
                                         tree
+    clients/linux/tests/x11_private_guard.rs
+                                        ours, new: private mode refuses when the
+                                        pid is no longer the target
+    clients/linux/tests/x11_root_capture.rs
+                                        ours, new: the frame a real X server holds,
+                                        read back as pixels
+    clients/linux/tests/x11_server_depth.rs
+                                        ours, new: a 16-bit screen keeps its colours
+                                        through the pixel path
     clients/linux/tests/xvfb_e2e.rs     tree::table
     clients/windows/src/background.rs   the module it names
     clients/windows/src/lib.rs          the modules it declares
