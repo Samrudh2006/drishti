@@ -1,8 +1,12 @@
 # What works on which platform
 
 Drishti ships on Windows today. Linux is in this tree and is proven by tests that
-run on a real X server. macOS has code and has never run: no runner has executed
-the suite on it, so nothing about macOS below is a claim that it works.
+run on a real X server. macOS has code that a Mac has run: the `macos` job in `ci`
+executes the parts of it that need no grant, and it passed at `7028e21`. What no
+runner has done is drive a real Mac's accessibility tree or post input to it,
+because both need grants a person gives in System Settings and a runner has
+nobody to click them - so nothing below about reading or acting on a Mac is a
+claim that it works.
 
 The point of this page is that a build should not look complete and quietly do
 less. Where something is missing, it is missing in the product too: the client
