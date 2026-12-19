@@ -59,6 +59,32 @@ class DesktopStopped(RuntimeError):
     """The desktop thread is not running, so a call on it cannot be carried out."""
 
 
+_OLE32: Any = None
+
+
+def _load_ole32() -> Any:
+    """Load `ole32` once, on whichever thread gets here first, and remember the handle.
+
+    This is deliberately not inside `initialise_com`. Loading a `CDLL` is first-time work:
+    it imports `ctypes` and builds the library object, and doing that on a thread we have
+    just started put a garbage collection inside `ctypes/__init__.py` on the worker, which
+    on Windows 3.11/3.12 is `0x80000003` and takes the process with it - three runs on
+    19 December died that way, at `desktop.py:75`. Loading it at import time, on the main
+    thread and before any worker exists, means the worker never enters `CDLL.__init__`.
+    """
+    global _OLE32
+    if sys.platform != "win32":
+        return None
+    if _OLE32 is None:
+        import ctypes
+
+        ole32 = ctypes.WinDLL("ole32")
+        ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        ole32.CoInitializeEx.restype = ctypes.c_long
+        _OLE32 = ole32
+    return _OLE32
+
+
 def initialise_com() -> int:
     """Give this thread a single-threaded apartment, and say what Windows answered.
 
@@ -66,18 +92,28 @@ def initialise_com() -> int:
     fine. Anything negative is a refusal and is reported rather than raised: a client
     that cannot have an apartment is still a client, and the caller can say what went
     wrong instead of dying inside a thread nobody is watching.
+
+    The library itself was loaded on the main thread at import; only the apartment call
+    happens here, because that call is the one that has to be made by the thread that
+    wants it.
     """
     if sys.platform != "win32":
         return S_OK
     try:
-        import ctypes
-
-        ole32 = ctypes.WinDLL("ole32")
-        ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-        ole32.CoInitializeEx.restype = ctypes.c_long
+        ole32 = _load_ole32()
         return int(ole32.CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))
     except Exception:
         return -1
+
+
+if sys.platform == "win32":
+    # On the main thread, at import, before the loop thread and the desktop thread exist.
+    # A failure here is not raised: a client with no apartment is still a client, and
+    # `initialise_com` reports the refusal where a person can see it.
+    try:
+        _load_ole32()
+    except Exception:  # noqa: S110 - reported by initialise_com, not fatal at import
+        pass
 
 
 def close_com() -> None:
