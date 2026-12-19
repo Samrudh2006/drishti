@@ -672,7 +672,18 @@ class DesktopActor:
             return report, {}
         shown = self._read_back(text, control=control)
         if shown is None:
-            return report, readback.typing_observation(None)
+            # A read that could not happen is not a read that failed, and the two look
+            # the same in a log unless the answer says which window was read. The shipped
+            # exe's self-test could not tell them apart either.
+            observation = readback.typing_observation(None)
+            if control:
+                observation["posted_to"] = f"{control:#x}"
+                if not self._edit_control(control):
+                    observation["why_unreadable"] = (
+                        f"the window the characters were posted to ({control:#x}) is not a text field, "
+                        "so there was nothing to read the line back from"
+                    )
+            return report, observation
         if text in shown:
             return report, readback.typing_observation(shown, text)
         return background.fell_back(
@@ -1563,6 +1574,13 @@ class DesktopActor:
             if (shown is not None and text in shown) or time.monotonic() >= deadline:
                 return shown
             time.sleep(readback.STEP_S)
+
+    def _edit_control(self, control: int) -> bool:
+        """Whether a window is a classic text field, which is all WM_GETTEXT answers for."""
+        try:
+            return bool(win_text.edit_class(self._user32(), control))
+        except Exception:
+            return False
 
     def _posted_field_text(self, control: int) -> str | None:
         """Read the input recipient, never the first Edit child of another window."""

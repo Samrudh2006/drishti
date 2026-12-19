@@ -336,6 +336,19 @@ def test_a_retype_after_posted_text_replaces_the_field_instead_of_appending() ->
     )
 
 
+def test_a_posted_type_that_cannot_be_read_says_which_window_it_went_to() -> None:
+    """A read that could not happen and a read that failed look identical in a log.
+
+    The self-test on the packaged exe could not tell them apart, so the answer names the
+    window the characters were posted to and whether it is a field at all.
+    """
+    actor = FakeDesktop(read_back=[None])
+    done = actor.run({"line": 'type "hello"', "mode": "background"})
+    assert done["read_back"] == "unreadable", done
+    assert "posted_to" in done, done
+    assert "not a text field" in done.get("why_unreadable", ""), done
+
+
 def test_a_background_chord_is_a_refusal_and_not_a_drive() -> None:
     actor = FakeDesktop()
     try:
