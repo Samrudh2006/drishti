@@ -274,31 +274,6 @@ def _jobs(path: Path) -> dict[str, str]:
     return found
 
 
-def _dev_extra_carries_the_reader_on_windows() -> bool:
-    body = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    # The array ends at the first line that is just the bracket: the comment inside it
-    # quotes ".[dev]", and a split on any bracket would stop there.
-    dev = body.split("\ndev = [", 1)[-1].split("\n]", 1)[0]
-    return "uiautomation==" in dev and "sys_platform == 'win32'" in dev
-
-
-def test_the_dev_extra_carries_the_windows_reader_on_windows() -> None:
-    """`.[dev]` on a Windows runner has to be able to read a window.
-
-    For sixty ci runs the Windows lanes installed `.[dev]`, which did not carry the
-    `uia` extra, so `uiautomation` was absent and the product's own element reader
-    could not run in the one place Windows behaviour is tested. windows-engine's
-    brain log said so in one line - "the reader could not run (UiaUnavailable:
-    uiautomation is not available here)" - and nothing else did. A lane whose whole
-    purpose is to prove the engine drives a real desktop was doing it with the
-    element reader switched off.
-    """
-    assert _dev_extra_carries_the_reader_on_windows(), (
-        "the dev extra does not carry uiautomation on Windows, so every Windows job that "
-        "installs .[dev] runs with the element reader unavailable"
-    )
-
-
 def test_every_windows_job_that_runs_pytest_can_read_a_window() -> None:
     """A Windows job that tests the product has to have the product's reader.
 
@@ -308,7 +283,10 @@ def test_every_windows_job_that_runs_pytest_can_read_a_window() -> None:
     needs at runtime, missing from the job that judges it, reported as a red lane
     rather than as a missing module.
     """
-    relied_on_dev = _dev_extra_carries_the_reader_on_windows()
+    # The reader arrives per lane, in that lane's own install line. It used to be carried
+    # by the dev extra on Windows; that put a native COM library into every Windows job
+    # including the ones that never touch a window, and three of them started aborting
+    # with 0xc000001d (illegal instruction). The extra belongs where the reader is used.
     offenders: list[str] = []
     for path in WORKFLOWS:
         for name, job in _jobs(path).items():
@@ -317,7 +295,7 @@ def test_every_windows_job_that_runs_pytest_can_read_a_window() -> None:
             if "pytest" not in job:
                 continue
             names_the_extra = "uiautomation" in job or re.search(r"\.\[[^\]]*uia[^\]]*\]", job)
-            if names_the_extra or relied_on_dev:
+            if names_the_extra:
                 continue
             offenders.append(f"{path.name}:{name}")
     assert not offenders, (
