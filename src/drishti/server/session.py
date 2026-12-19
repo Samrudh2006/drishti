@@ -16,6 +16,7 @@ from typing import Any, cast
 from io import BytesIO
 
 from PIL import Image
+from websockets.exceptions import ConnectionClosed
 
 from drishti import draw
 from drishti import endings
@@ -481,6 +482,7 @@ class Session:
         # How many frames the client has sent. A client that sends frames owns the
         # picture; the brain only captures when nobody else is providing one.
         self.client_frames = 0
+        self.wire_answer: asyncio.Task[Any] | None = None
         self.transcription: asyncio.Task[Any] | None = None
         self.warming: asyncio.Task[Any] | None = None  # the chosen provider getting ready (warm_provider)
         self.display = 0
@@ -1106,7 +1108,10 @@ class Session:
                     raise ValueError("unknown routine")
                 # Typed by the user, unless it is a History replay: a replayed
                 # title may be model text, so it never becomes a user task.
-                await self.start(d["text"], user=not replay)
+                if not replay and not required and is_stop(d["text"]):
+                    await self.stop()
+                else:
+                    await self.start(d["text"], user=not replay)
             case "client.state":
                 held = d.get("held", [])
                 if not isinstance(held, list) or not all(isinstance(k, str) for k in held):
@@ -1153,6 +1158,8 @@ class Session:
                 for r in d["results"]:
                     if r["cmd_id"] == getattr(self, "cmd_id", None):
                         self.resolve(r["cmd_id"], r)
+            case "consent.reply":
+                self.answer_consent(d.get("consent_id"), d.get("approved"))
             case "confirm.reply":
                 if self.pending_detail.get(d["confirm_id"], {}).get("kind") == "confirm.request":
                     # The whole reply, not just its yes: who answered and when are
@@ -1598,7 +1605,13 @@ class Session:
 
     def turn_busy(self) -> Any:
         """True while a planner task or a Live `act` owns the single turn."""
-        return self.stopping or self.acting or (self.job is not None and not self.job.done())
+        wire = self.wire_answer
+        return (
+            self.stopping
+            or self.acting
+            or (self.job is not None and not self.job.done())
+            or (wire is not None and not wire.done() and wire is not asyncio.current_task())
+        )
 
     def idle(self) -> Any:
         if self.turn_busy():
@@ -1756,13 +1769,12 @@ class Session:
 
                 if isinstance(b.provider, RolePlanner):
                     b.provider.speech_end = speech_end
-        except Exception:
+            # Consent is answered before the task exists or capture starts. Stop
+            # cancels this await and must not leave a prospective mode in place.
+            await self.require_consent()
+        except (Exception, asyncio.CancelledError):
             self.mode = previous
             raise
-        # The first picture of the screen waits for a yes, and the question is asked
-        # before the task exists: a refused question then leaves nothing queued, and the
-        # sentence the person gets is the whole of what happened.
-        await self.require_consent()
         t = self.tasks.activate(key) if key else self._enqueue(text, goals=goals or None)
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
@@ -3295,7 +3307,8 @@ class Session:
                 # Live `task stop` tool runs this and must finish it).
                 cancelled += self.live.cancel_tools()
             self.fresh_after = self.clock.now()
-            for job in (self.transcription, self.job):
+            awaiting_consent = any(info["kind"] == "consent.request" for info in self.pending_detail.values())
+            for job in (self.wire_answer, self.transcription, self.job):
                 if job and not job.done() and job != asyncio.current_task():
                     job.cancel()
                     cancelled.append(job)
@@ -3315,6 +3328,8 @@ class Session:
             self.stopping = False
         if notify:
             await self.label("Paused")
+            if awaiting_consent:
+                await self.emit("say", text="Stopped before the task started.")
             await self.publish_tasks()
 
     def _close_store(self) -> None:
@@ -3738,21 +3753,40 @@ class Session:
                 "I have not looked at the screen: there is no window to ask you in, and "
                 "looking without your yes is not something I do."
             )
-        key = consent.key(self.cfg)
-        asked = await self.request(
-            "consent:" + key,
-            "consent.request",
-            consent.ANSWER_S,
-            consent_id="consent:" + key,
-            lines=list(consent.lines(self.cfg)),
-        )
+        # A delayed answer to an old question must not answer a new one, even
+        # when both have the same destinations. The saved recipient key is separate.
+        question = "consent:" + uuid.uuid4().hex
+        try:
+            asked = await self.request(
+                question,
+                "consent.request",
+                consent.ANSWER_S,
+                consent_id=question,
+                lines=list(consent.lines(self.cfg)),
+            )
+        finally:
+            with suppress(ConnectionClosed):
+                await self.emit("consent.closed", consent_id=question)
+        if asked is None:
+            raise ConsentNeeded("The screen consent question timed out. I did not start the task. Ask again when ready.")
         if not isinstance(asked, dict) or asked.get("approved") is not True:
-            raise ConsentNeeded()
+            raise ConsentNeeded("Screen access was not approved. I did not start the task.")
         try:
             consent.record(self.cfg)
         except OSError:
             # Kept for the run, asked again next time: worse than once, better than never.
             pass
+
+    def answer_consent(self, key: Any, approved: Any) -> dict[str, bool]:
+        """Both transports can answer only the exact, still-pending question."""
+        if not isinstance(key, str) or not key:
+            raise ValueError("consent.reply needs a consent_id")
+        pending = self.pending.get(key)
+        if pending is None or pending.done() or self.pending_detail.get(key, {}).get("kind") != "consent.request":
+            return {"answered": False, "approved": False}
+        yes = approved is True
+        self.resolve(key, {"approved": yes, "answered_at": self.clock.now()})
+        return {"answered": True, "approved": yes}
 
     def start_capture(self, op: str) -> None:
         """Start this session's capture loop, if this op needs the brain to capture.
@@ -3954,19 +3988,7 @@ class Session:
                     return dict(answered=True, approved=approved)
                 return dict(answered=False, approved=False)
             case "consent.reply":
-                # The answer to "may I look at your screen", from the panel that showed
-                # the list. Nothing is recorded here: the session records a yes only
-                # after the question it asked comes back approved, so an unsolicited
-                # reply cannot stand in for one.
-                key = args.get("consent_id")
-                if not isinstance(key, str) or not key:
-                    raise ValueError("consent.reply needs a consent_id")
-                waiting = self.pending_detail.get(key, {}).get("kind") == "consent.request"
-                if not waiting:
-                    return dict(answered=False, approved=False)
-                approved = args.get("approved") is True
-                self.resolve(key, {"approved": approved, "answered_at": self.clock.now()})
-                return dict(answered=True, approved=approved)
+                return self.answer_consent(args.get("consent_id"), args.get("approved"))
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":

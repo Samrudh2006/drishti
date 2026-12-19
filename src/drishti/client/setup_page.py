@@ -523,6 +523,7 @@ function renderConsent(c) {
   // closing the page is not an answer and nothing has been looked at yet.
   const needed = !!(c && c.needed);
   $("card-consent").classList.toggle("hidden", !needed);
+  $("card-consent").dataset.consentId = needed ? c.consent_id : "";
   if (needed) $("consentlines").textContent = (c.lines || []).join("\\n");
 }
 
@@ -565,15 +566,15 @@ async function post(path, body) {
 
 $("consentyes").onclick = async () => {
   $("consentyes").disabled = true;
-  const data = await post("/api/consent", {approved: true});
+  const data = await post("/api/consent", {approved: true, consent_id: $("card-consent").dataset.consentId});
   $("consentyes").disabled = false;
   $("consentnote").textContent = data.answered
-    ? "Thank you. Say what you want and it looks at the screen once the task starts."
+    ? "Answer sent. Your task can now start."
     : "That question is not open any more.";
 };
 
 $("consentno").onclick = async () => {
-  const data = await post("/api/consent", {approved: false});
+  const data = await post("/api/consent", {approved: false, consent_id: $("card-consent").dataset.consentId});
   $("consentnote").textContent = data.answered
     ? "Nothing was looked at. It asks again the next time it needs to."
     : "That question is not open any more.";

@@ -554,15 +554,16 @@ class Client:
             "consent_id": str(asked.get("consent_id") or ""),
         }
 
-    async def answer_consent(self, approved: bool) -> dict[str, Any]:
+    async def answer_consent(self, approved: bool, *, consent_id: str | None = None) -> dict[str, Any]:
         """Send the person's answer to the question the brain asked.
 
         The question is cleared first, so a second press on the panel cannot answer a
         question that is already answered.
         """
-        asked, self.pending_consent = self.pending_consent, None
-        if not asked:
+        asked = self.pending_consent
+        if not asked or (consent_id is not None and asked.get("consent_id") != consent_id):
             return {"answered": False}
+        self.pending_consent = None
         await self.send("consent.reply", {"consent_id": asked.get("consent_id"), "approved": bool(approved)})
         return {"answered": True, "approved": bool(approved)}
 
@@ -1193,6 +1194,9 @@ class Client:
             if self.on_consent(asked) is False:
                 self.pending_consent = None
                 await self.send("consent.reply", {"consent_id": key, "approved": False, "unavailable": True})
+        elif kind == "consent.closed":
+            if self.pending_consent and self.pending_consent.get("consent_id") == data.get("consent_id"):
+                self.pending_consent = None
         elif kind == "confirm.request":
             asked = dict(data)
             self.report.confirms.append(asked)

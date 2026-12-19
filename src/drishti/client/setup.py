@@ -944,7 +944,7 @@ class SetupServer:
         practice: Any = None,
         pieces: Callable[[], list[Any]] | None = None,
         consent: Callable[[], dict[str, Any]] | None = None,
-        answer_consent: Callable[[bool], Any] | None = None,
+        answer_consent: Callable[[bool, str], Any] | None = None,
         quit_client: Callable[[], bool] | None = None,
         speech_exe: Path | None = None,
     ) -> None:
@@ -1062,11 +1062,11 @@ class SetupServer:
         """The brain's question about looking at the screen, as the page reads it."""
         return self._consent()
 
-    def answer_consent(self, approved: bool) -> dict[str, Any]:
+    def answer_consent(self, approved: bool, consent_id: str) -> dict[str, Any]:
         """Carry the page's answer to the session. Nothing open answers nothing."""
-        if self._answer_consent is None:
+        if self._answer_consent is None or not consent_id:
             return {"answered": False}
-        answered = self._answer_consent(approved)
+        answered = self._answer_consent(approved, consent_id)
         return dict(answered or {"answered": False})
 
     def practice_summary(self) -> dict[str, Any]:
@@ -1297,7 +1297,8 @@ class SetupServer:
                 if rest == "api/consent":
                     # The one answer to "may I look at your screen". A press that arrives
                     # with no question open answers nothing, and says so.
-                    answered = setup.answer_consent(body.get("approved") is True)
+                    key = body.get("consent_id")
+                    answered = setup.answer_consent(body.get("approved") is True, key if isinstance(key, str) else "")
                     self._json(HTTPStatus.OK, {**answered, "state": setup.state()})
                     return
                 if rest == "api/use-demo":

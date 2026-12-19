@@ -222,7 +222,7 @@ def test_the_panel_reads_the_question_and_carries_the_answer(tmp_path: Path) -> 
             "lines": ["What leaves this machine:", "  planner -> x"],
             "consent_id": "consent:x",
         },
-        answer_consent=lambda approved: answered.append(approved) or {"answered": True, "approved": approved},
+        answer_consent=lambda approved, key: answered.append(approved) or {"answered": True, "consent_id": key},
     )
     url = page.start()
     try:
@@ -232,14 +232,14 @@ def test_the_panel_reads_the_question_and_carries_the_answer(tmp_path: Path) -> 
         assert state["consent"]["lines"][0] == "What leaves this machine:"
         request = urllib.request.Request(
             url + "api/consent",
-            data=json.dumps({"approved": True}).encode(),
+            data=json.dumps({"approved": True, "consent_id": state["consent"]["consent_id"]}).encode(),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=5) as answer:
             result = json.loads(answer.read())
         assert answered == [True]
-        assert result["answered"] is True
+        assert result["answered"] is True and result["consent_id"] == "consent:x"
     finally:
         page.stop()
 
@@ -289,3 +289,18 @@ def test_a_panel_that_could_not_open_is_the_same_as_none() -> None:
     asyncio.run(c._handle({"type": "consent.request", "data": {"consent_id": "consent:y", "lines": ["a"]}}))
     reply = c._ws.of_kind("consent.reply")[0]["data"]  # type: ignore[attr-defined]
     assert reply["unavailable"] is True and reply["approved"] is False
+
+
+def test_a_stale_panel_click_and_close_cannot_answer_or_dismiss_a_new_question() -> None:
+    c = client(on_consent=lambda _: True)
+
+    async def exchange() -> None:
+        await c._handle({"type": "consent.request", "data": {"consent_id": "consent:new", "lines": ["new"]}})
+        assert await c.answer_consent(True, consent_id="consent:old") == {"answered": False}
+        await c._handle({"type": "consent.closed", "data": {"consent_id": "consent:old"}})
+        assert c.consent_state()["consent_id"] == "consent:new"
+        await c._handle({"type": "consent.closed", "data": {"consent_id": "consent:new"}})
+        assert not c.consent_state()["needed"]
+
+    asyncio.run(exchange())
+    assert c._ws.of_kind("consent.reply") == []  # type: ignore[attr-defined]

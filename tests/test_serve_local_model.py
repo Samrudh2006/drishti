@@ -102,8 +102,9 @@ def test_session_start_uses_the_selected_planner(
     assert len(probes) == (0 if expected == "hosted" else 1)
 
 
-def test_a_client_task_reaches_the_ollama_adapter_through_serve(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize("action", ["approve", "decline", "typed-stop", "spoken-stop", "stale-yes", "disconnect"])
+def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, action: str
 ) -> None:
     from contextlib import suppress
     from io import BytesIO
@@ -111,16 +112,27 @@ def test_a_client_task_reaches_the_ollama_adapter_through_serve(
     from PIL import Image
 
     from drishti import server
+    from drishti.server import session as session_module
     from drishti.cli import serve_notes
     from drishti.client.app import Client
     from drishti.client.dispatch import Dispatcher
+    from drishti.engine import consent
     from drishti.engine.provider._http import aclose_all
     from tests.local_ollama import FakeOllama, config_for, only_loopback
     from tests.test_client_brainhost import free_port, url
 
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     blocked = only_loopback(monkeypatch)
-    monkeypatch.setenv("DRISHTI_CONSENT", "yes")  # only the test's generated frame can be sent
+    monkeypatch.delenv(consent.ENV, raising=False)
+    monkeypatch.setattr(consent, "ANSWER_S", 0.3 if action == "stale-yes" else 4.0)
+    if action == "spoken-stop":
+
+        class StopRecognizer:
+            async def transcribe(self, *_: Any) -> str:
+                return "stop now"
+
+        monkeypatch.setattr(session_module, "make_stt", lambda *_: StopRecognizer())
+        monkeypatch.setattr(session_module, "heard_speech", lambda *_: True)
     monkeypatch.setattr(server, "socket_path", lambda _: tmp_path / "control")
     monkeypatch.setattr(Session, "_elements_read", lambda *args, **kwargs: [])  # no real desktop in this test
     reply = 'say "the local model answered"\ndone "read the status"\n'
@@ -138,7 +150,9 @@ def test_a_client_task_reaches_the_ollama_adapter_through_serve(
             port = free_port()
             bound = asyncio.Event()
             serving = asyncio.create_task(server.serve("127.0.0.1", port, cfg, on_listening=bound.set))
-            client = Client(url(port), dispatcher=Dispatcher(actor=None, mode="dry-run"), voice=object())
+            client = Client(
+                url(port), dispatcher=Dispatcher(actor=None, mode="dry-run"), voice=object(), on_consent=lambda _: True
+            )
             events: list[dict[str, Any]] = []
             try:
                 async with asyncio.timeout(15):
@@ -149,17 +163,68 @@ def test_a_client_task_reaches_the_ollama_adapter_through_serve(
                     Image.new("RGB", (180, 90), "white").save(image, format="JPEG")
                     await client.frame(image.getvalue(), width=180, height=90)
                     await client.say("Read the status shown in the active window")
+
+                    async def prompt() -> str:
+                        while event := await client._next():
+                            if event["type"] == "consent.request":
+                                assert not ollama.requests, "the model must not see a frame before the answer"
+                                await client._handle(event)
+                                return str(event["data"]["consent_id"])
+                            assert event["type"] != "error", event["data"]
+                        pytest.fail("client disconnected before the consent question")
+
+                    question = await prompt()
+                    if action == "disconnect":
+                        return events  # close while the question is pending; server cleanup must not hang
+                    if action == "stale-yes":
+                        while event := await client._next():
+                            if event["type"] == "error":
+                                assert event["data"]["code"] == "consent_needed"
+                                assert "timed out" in event["data"]["message"]
+                                break
+                        assert not ollama.requests and not (tmp_path / "consent.json").exists()
+                        monkeypatch.setattr(consent, "ANSWER_S", 4.0)
+                        await client.say("Read the status shown in the active window")
+                        current = await prompt()
+                        assert current != question
+                        await client.send("consent.reply", {"approved": True, "consent_id": question})
+                        await client.answer_consent(False)
+                    elif action == "typed-stop":
+                        await client.say("stop now")
+                    elif action == "spoken-stop":
+                        await client.audio(b"\x00\x00" * 24000)
+                        await client.audio_end()
+                    else:
+                        approved = action == "approve"
+                        reply = await client.answer_consent(approved)
+                        assert reply == {"answered": True, "approved": approved}
                     done = answered = False
-                    while event := await client._next():
-                        events.append(event)
-                        assert event["type"] != "error", event["data"]
-                        if event["type"] == "task.updated" and event["data"].get("state") == "done":
-                            done = True
-                        if event["type"] == "say" and "the local model answered" in event["data"].get("text", ""):
-                            answered = True
-                        if done and answered:
-                            return events
-                    pytest.fail(f"client disconnected before the task was done: {events}")
+                    try:
+                        async with asyncio.timeout(2):
+                            while event := await client._next():
+                                events.append(event)
+                                if action in ("decline", "stale-yes") and event["type"] == "error":
+                                    assert event["data"]["code"] == "consent_needed"
+                                    assert "not approved" in event["data"]["message"].lower()
+                                    return events
+                                assert event["type"] != "error", event["data"]
+                                if event["type"] == "task.updated" and event["data"].get("state") == "done":
+                                    done = True
+                                if event["type"] == "say" and "the local model answered" in event["data"].get(
+                                    "text", ""
+                                ):
+                                    answered = True
+                                if action == "approve" and done and answered:
+                                    return events
+                                if action in ("typed-stop", "spoken-stop") and event["type"] == "say":
+                                    assert event["data"]["text"] == "Stopped before the task started."
+                                    await client.send("consent.reply", {"approved": True, "consent_id": question})
+                                    return events
+                    except TimeoutError:
+                        pytest.fail(
+                            f"server did not act on {action} within 2 seconds after consent.request; events={events}"
+                        )
+                    pytest.fail(f"client disconnected before the server handled consent: {events}")
             finally:
                 await client.close()
                 serving.cancel()
@@ -168,9 +233,14 @@ def test_a_client_task_reaches_the_ollama_adapter_through_serve(
                 await aclose_all()
 
         events = asyncio.run(exchange())
-        assert ollama.models_asked() == ["qwen3-vl:8b"]
-        assert ollama.images_sent() == 1
-        assert any("the local model answered" in str(event["data"]) for event in events)
+        if action == "approve":
+            assert ollama.models_asked() == ["qwen3-vl:8b"]
+            assert ollama.images_sent() == 1
+            assert any("the local model answered" in str(event["data"]) for event in events)
+        else:
+            assert ollama.requests == []
+            assert not (tmp_path / "consent.json").exists()
+            assert all(event["type"] != "task.updated" for event in events)
     assert blocked == []
 
 

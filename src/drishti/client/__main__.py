@@ -266,7 +266,7 @@ def _quit_from_setup(box: dict[str, Any]) -> bool:
     return True
 
 
-def _answer_consent(box: dict[str, Any], approved: bool) -> dict[str, Any]:
+def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dict[str, Any]:
     """Carry the page's answer to the screen question over to the session.
 
     The same crossing as `_say_through`, and the same rule: a page whose session is
@@ -277,7 +277,7 @@ def _answer_consent(box: dict[str, Any], approved: bool) -> dict[str, Any]:
     if client is None or loop is None:
         return {"answered": False, "error": "the session is not open yet"}
     try:
-        answer: object = asyncio.run_coroutine_threadsafe(client.answer_consent(approved), loop).result(timeout=10.0)
+        answer: object = asyncio.run_coroutine_threadsafe(client.answer_consent(approved, consent_id=consent_id), loop).result(timeout=10.0)
     except Exception as exc:
         return {"answered": False, "error": f"the session did not take it ({type(exc).__name__}: {exc})"}
     if isinstance(answer, dict):
@@ -337,7 +337,7 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         consent=lambda: (
             box["client"].consent_state() if box.get("client") else {"needed": False, "lines": [], "consent_id": ""}
         ),
-        answer_consent=lambda approved: _answer_consent(box, approved),
+        answer_consent=lambda approved, key: _answer_consent(box, approved, key),
     )
     url = page.start()
     # The address is printed whether or not a window opens: it is what the client-exe check

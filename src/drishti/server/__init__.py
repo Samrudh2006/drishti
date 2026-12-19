@@ -25,6 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey
+from drishti.audio.utterance import is_stop
 from drishti.server.session import Session
 
 
@@ -43,6 +44,36 @@ def socket_path(port: Any) -> Any:
     return directory / f"control-{port}.sock"
 
 
+def _wire_priority(msg: str | bytes) -> tuple[bool, bool]:
+    """(needed while work waits, stops that work); not a second event validator."""
+    if isinstance(msg, bytes):
+        return True, False  # screen frames and push-to-talk PCM
+    try:
+        event = json.loads(msg)
+        kind, data = event["type"], event["data"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return False, False
+    if not isinstance(data, dict):
+        return False, False
+    stopping = kind in ("stop", "computer.input.nack") or (
+        kind == "input.text.append"
+        and data.get("replay", False) is False
+        and data.get("routine_only", False) is False
+        and isinstance(text := data.get("text"), str)
+        and is_stop(text)
+    )
+    return stopping or kind in (
+        "consent.reply",
+        "confirm.reply",
+        "plan.reply",
+        "computer.command.results",
+        "ax.result",
+        "input.audio.end",
+        "media.frame.meta",
+        "client.state",
+    ), stopping
+
+
 class Hub:
     def __init__(self, cfg: Any, *, scripted_no_confirm: bool = False, on_paint: Any = None) -> None:
         self.cfg = cfg
@@ -57,69 +88,98 @@ class Hub:
         s = Session(self.cfg, ws, scripted_no_confirm=self.scripted_no_confirm)
         s.on_paint = self.on_paint
         s.revoke_hook = self.revoke_all
+        quiet: asyncio.Task[Any] | None = None
         try:
             raw = await asyncio.wait_for(ws.recv(), 10)
             if not isinstance(raw, str):
                 raise ValueError
             first = json.loads(raw)
-            if not isinstance(first["data"], dict):
-                raise ValueError
-            if first["type"] != "session.create":
+            if not isinstance(first["data"], dict) or first["type"] != "session.create":
                 raise ValueError
             await s.create(first["data"])
             self.sessions.add(s)
-            answered = [time.monotonic()]
             heard = [time.monotonic()]
             quiet = asyncio.create_task(_report_a_quiet_connection(heard, CONNECTION_QUIET_S, ws))
-            async for msg in ws:
-                heard[0] = time.monotonic()
-                # The answer runs as its own task so a watchdog can say what it is
-                # waiting on. The exceptions still surface here, on the await below.
-                answer = asyncio.ensure_future(s.receive(msg))
-                took_from = time.monotonic()
-                slow = asyncio.create_task(
-                    _report_a_slow_answer(
-                        answer,
-                        ANSWER_QUIET_S,
-                        lambda started=took_from: time.monotonic() - started,
-                        ws,
-                    )
-                )
-                try:
-                    await answer
-                except ConsentNeeded as exc:
-                    await s.emit("error", code="consent_needed", message=str(exc))
-                except DryRunOnly as exc:
-                    await s.emit("error", code="dry_run_only", message=str(exc))
-                except MissingKey as exc:
-                    await s.emit("error", code="missing_key", message=str(exc))
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    AttributeError,
-                    RecursionError,
-                    OverflowError,
-                    SyntaxError,
-                    struct.error,
-                    OSError,
-                ):
-                    await s.emit(
-                        "error",
-                        code="bad_event",
-                        message="Invalid event or busy session",
-                    )
-                finally:
-                    slow.cancel()
-                    answered[0] = time.monotonic()
+            await self._exchange(s, ws, heard)
         except (ValueError, TypeError, KeyError, IndexError, RecursionError, TimeoutError):
             await ws.close(1008, "invalid session.create or missing consent")
         except ConnectionClosed:
             pass
         finally:
-            quiet.cancel()
+            if quiet is not None:
+                quiet.cancel()
             self.sessions.discard(s)
             await s.close()
+
+    async def _exchange(self, s: Session, ws: Any, heard: list[float]) -> None:
+        # Work starts one at a time, but the socket is also how that work gets its
+        # answers (consent, confirmation, frames, and Stop). Those must never queue
+        # behind the work they answer. Bound the ordinary backlog and fail closed.
+        waiting: asyncio.Queue[str | bytes] = asyncio.Queue(maxsize=16)
+
+        async def work() -> None:
+            while True:
+                msg = await waiting.get()
+                answer = s.wire_answer = asyncio.create_task(self._answer(s, msg))
+                started = time.monotonic()
+                slow = asyncio.create_task(
+                    _report_a_slow_answer(answer, ANSWER_QUIET_S, lambda t=started: time.monotonic() - t, ws)
+                )
+                try:
+                    await answer
+                except asyncio.CancelledError:
+                    owner = asyncio.current_task()
+                    if owner is None or owner.cancelling():
+                        raise
+                    # Stop cancelled this answer, not the worker or connection.
+                finally:
+                    slow.cancel()
+                    s.wire_answer = None
+
+        async def read() -> None:
+            async for msg in ws:
+                heard[0] = time.monotonic()
+                priority, stopping = _wire_priority(msg)
+                if stopping:
+                    # These were accepted by the transport, not admitted as tasks.
+                    # Don't start them just because the pending request was stopped.
+                    while not waiting.empty():
+                        waiting.get_nowait()
+                if priority:
+                    await self._answer(s, msg)
+                else:
+                    try:
+                        waiting.put_nowait(msg)
+                    except asyncio.QueueFull:
+                        await ws.close(1013, "too many requests are waiting; reconnect and try again")
+                        return
+                    # Give the worker a chance to start before a burst of ordinary
+                    # messages is mistaken for a stalled answer.
+                    await asyncio.sleep(0)
+
+        reader = asyncio.create_task(read())
+        worker = asyncio.create_task(work())
+        try:
+            done, _ = await asyncio.wait((reader, worker), return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            reader.cancel()
+            worker.cancel()
+            await asyncio.gather(reader, worker, return_exceptions=True)
+
+    async def _answer(self, s: Session, msg: str | bytes) -> None:
+        try:
+            await s.receive(msg)
+        except ConsentNeeded as exc:
+            await s.emit("error", code="consent_needed", message=str(exc))
+        except DryRunOnly as exc:
+            await s.emit("error", code="dry_run_only", message=str(exc))
+        except MissingKey as exc:
+            await s.emit("error", code="missing_key", message=str(exc))
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError, SyntaxError,
+                struct.error, OSError):
+            await s.emit("error", code="bad_event", message="Invalid event or busy session")
 
     async def revoke_all(self) -> int:
         """Drop the drive consent on every connected session, and say how many.
@@ -247,12 +307,8 @@ async def _watch_the_loop(gap_s: float = LOOP_GAP_S) -> None:
             log(f"loop: the brain's event loop went {gap:.1f}s without running; nothing on it answered a ping in that time")
 
 
-# How long one message may take to answer before this connection says so. The socket is
-# read by the same coroutine that answers a message, so a slow answer stops the pings as
-# well: the client then closes with 1011 and reports the server as silent. Run
-# 50357706883 measured exactly that from the other end - a reader that read for fifty
-# seconds, no event for forty-eight of them, and never a pong - so this is the line that
-# says which side went quiet.
+# How long one message may take to answer before logging the wait. The reader still
+# accepts replies and stops while a work request is waiting.
 ANSWER_QUIET_S = 5.0
 # How long a connection may hear nothing before it says so. Twenty seconds is the window a
 # client's keepalive gives a server to answer a ping, so silence this long is exactly the
