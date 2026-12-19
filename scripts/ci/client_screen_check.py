@@ -188,7 +188,13 @@ def run_exe(
     seconds: float = 120.0,
     shot_after: float = 8.0,
     target: str = "Notepad",
-    utterance: str = "open Notepad, type the check line, then click the middle of the screen",
+    # One instruction, one task. A sentence with several verbs is split into a task per
+    # verb, and the scripted planner replays its plan from the first line for every task -
+    # the harness says so itself in scripts/ci/windows_engine_session.py, where the same
+    # mistake put "hellohello" in a box. On 20 December it put two copies of the check
+    # line in Notepad ("read back 2") and the duplicate looked like a product bug in the
+    # retype for a whole night.
+    utterance: str = "type the check line into Notepad",
 ) -> tuple[int | None, Path | None]:
     """Run the packaged client to its own end; return its exit code or None.
 
@@ -454,6 +460,19 @@ def element_dump(folder: Path) -> tuple[str, int]:
     return text, count
 
 
+def plan_text() -> str:
+    """The scripted planner's plan, as one reply: it runs once, for the one task asked for.
+
+    Kept as a function so a test can hold the shape that matters - the plan carries the
+    typed line exactly once, and the utterance asks for one thing, so the planner's single
+    reply is not replayed from its first line for a second task.
+    """
+    return (
+        f'open "Notepad"\ntype "{TYPED}"\n'
+        f'click {FRAME_CENTRE[0]} {FRAME_CENTRE[1]}\ndone "typed and clicked"\n'
+    )
+
+
 def tail(path: Path, limit: int = 1200) -> str:
     if not path.exists():
         return ""
@@ -469,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     folder = ROOT / "client-screen-check"
     folder.mkdir(exist_ok=True)
     plan = folder / "plan.txt"
-    plan.write_text(f'open "Notepad"\ntype "{TYPED}"\nclick {FRAME_CENTRE[0]} {FRAME_CENTRE[1]}\ndone "typed and clicked"\n', encoding="utf-8")
+    plan.write_text(plan_text(), encoding="utf-8")
 
     screen = desktop_size()
     frame = frame_size(*screen)
