@@ -54,9 +54,17 @@ class Failure:
     safe_exit: str
     raised_at: tuple[str, ...]
 
-    def message(self) -> str:
+    def message(self, **values: str) -> str:
         """The whole row as a person reads it: the cause, then both ways out."""
-        return "\n".join((self.title, self.sentence, self.fix, self.safe_exit))
+        return "\n".join((self.title, self.ending(**values), self.safe_exit))
+
+    def ending(self, **values: str) -> str:
+        """The sentence and its fix on one line, for a surface that carries an ending.
+
+        A run's detail and the pill's failure line are one sentence plus the action
+        after it - no title, no promise - so this is the shape they take.
+        """
+        return f"{_rendered(self.sentence, values)} {_rendered(self.fix, values)}"
 
 
 # The order is the todo's own list, so a missing row is easy to see. The keys are the
@@ -66,10 +74,10 @@ TABLE: dict[str, Failure] = {
         key="no_microphone",
         title="No microphone to listen with",
         sentence=(
-            "I could not open a microphone on this computer, so nothing was recorded "
-            "and nothing you said was sent anywhere."
+            "I could not open a microphone on this computer ({why}), so nothing was "
+            "recorded and nothing you said was sent anywhere."
         ),
-        fix="Plug one in or switch it on, then hold the key and say it again.",
+        fix=("Plug one in or switch it on, or install the 'voice' extra, then hold the key and say it again."),
         safe_exit="Leave it: nothing was recorded, so there is nothing to undo.",
         raised_at=(
             "src/drishti/voice/mic.py:open_microphone",
@@ -97,15 +105,15 @@ TABLE: dict[str, Failure] = {
         key="model_not_downloaded",
         title="The model is not downloaded yet",
         sentence=(
-            "The model this computer is set to run has not been downloaded, so there is "
-            "nothing here that can answer yet."
+            "The model this computer is set to run ({model}) has not been downloaded, so "
+            "there is nothing here that can answer yet."
         ),
         fix="Choose Download, or run the `ollama pull` line the setup page shows, once.",
         # The one place this build already promises a partial failure is not total:
         # practice needs no model, so the left button has something true to offer.
         safe_exit="Leave it: practice works without it, and nothing was sent anywhere.",
         raised_at=(
-            "src/drishti/screenanswer.py:does not have that model pulled",
+            'src/drishti/screenanswer.py:"model_not_downloaded"',
             "src/drishti/client/setup.py:Choose Download below",
             "src/drishti/engine/local_llm.py:is not there",
         ),
@@ -113,12 +121,12 @@ TABLE: dict[str, Failure] = {
     "local_model_not_running": Failure(
         key="local_model_not_running",
         title="The local model is not running",
-        sentence="Nothing is listening on this computer for the model, so the request was never sent.",
+        sentence="Nothing is listening on this computer for the model ({model}), so the request was never sent.",
         fix="Start it (`ollama serve` for Ollama), then run this again.",
         safe_exit="Leave it: the request was never sent, so nothing was half-done.",
         raised_at=(
             "src/drishti/engine/provider/ollama.py:NOT_RUNNING",
-            "src/drishti/screenanswer.py:is not running",
+            'src/drishti/screenanswer.py:"local_model_not_running"',
             "src/drishti/engine/local_llm.py:probe",
         ),
     ),
@@ -129,7 +137,7 @@ TABLE: dict[str, Failure] = {
             "The model's server refused the key, so no answer was produced and asking "
             "again will not help until the key is fixed."
         ),
-        fix="Put a working key in the variable the setup page names, then start Drishti again.",
+        fix="Set a working key in the variable the setup page names, then start Drishti again.",
         safe_exit="Leave it: nothing was planned, and the key was not sent anywhere else.",
         raised_at=(
             "src/drishti/engine/provider/errors.py:AUTH",
@@ -160,7 +168,7 @@ TABLE: dict[str, Failure] = {
         fix="Run Drishti as administrator, or ask for that step in a window that does not.",
         safe_exit="Leave it: Drishti cannot act in that window, so it did not.",
         raised_at=(
-            "src/drishti/act/win_post.py:error 5",
+            'src/drishti/act/win_post.py:failure_row("elevated_window")',
             "src/drishti/act/windows.py:UIPI",
             "src/drishti/engine/protected.py:_ELEVATION",
         ),
@@ -193,8 +201,8 @@ TABLE: dict[str, Failure] = {
         key="no_answer",
         title="The model did not answer in time",
         sentence=(
-            "Nothing came back from the model inside the wait, so the task stopped where "
-            "it was instead of waiting forever."
+            "The model did not answer in time ({which} within {limit} seconds), so this "
+            "task stopped instead of waiting forever."
         ),
         # The same advice `engine/adapter.py` already puts in its timeout sentence.
         fix="Try again, or pick another model.",
@@ -214,7 +222,7 @@ TABLE: dict[str, Failure] = {
         safe_exit="Leave it: the screen stays as it is, and nothing else will be tried.",
         raised_at=(
             'src/drishti/engine/adapter.py:"unchanged"',
-            "src/drishti/engine/session.py:the screen did not change",
+            'src/drishti/engine/session.py:failure_row("no_change")',
             "src/drishti/brain/loop.py:no visible change after the last action",
         ),
     ),
@@ -236,15 +244,28 @@ def row(key: str) -> Failure:
     return found
 
 
-def say(key: str, *, left_alone: str = "") -> str:
+def _rendered(text: str, values: dict[str, str]) -> str:
+    """`text` with the values its row asks for filled in.
+
+    A row with a placeholder and no value is a bug in the raise site, not a state a
+    person can be in, so it names the missing value instead of printing braces.
+    """
+    try:
+        return text.format(**values)
+    except KeyError as exc:
+        raise KeyError(f"this failure row needs a value for {exc.args[0]!r}") from None
+
+
+def say(key: str, *, left_alone: str = "", **values: str) -> str:
     """One row as the message a person reads, one line per part.
 
     `left_alone` is the line that was not run, named where the state refused one: a
     person needs to know nothing happened rather than wonder whether half of it did.
+    Every other value fills the placeholder the row asks for.
     """
     found = row(key)
-    parts = [found.title, found.sentence]
+    parts = [_rendered(found.title, values), _rendered(found.sentence, values)]
     if left_alone:
         parts.append(f"I did not run: {left_alone}")
-    parts.extend((found.fix, found.safe_exit))
+    parts.extend((_rendered(found.fix, values), _rendered(found.safe_exit, values)))
     return "\n".join(parts)

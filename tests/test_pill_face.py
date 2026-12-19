@@ -24,7 +24,11 @@ def test_a_machine_with_no_model_wears_the_no_model_face_and_says_so() -> None:
     assert chosen == face.NO_MODEL
     assert face.label(chosen) == "no model yet"
     assert face.color(chosen) == "#b7791f", "a missing model is something to do, not a failure"
-    assert face.NO_MODEL_LINE.startswith("No model yet.")
+    # The line is the `no_model` row's title and fix, so the icon and the table agree.
+    from drishti.failures import row as failure_row
+
+    missing = failure_row("no_model")
+    assert face.NO_MODEL_LINE == f"{missing.title}. {missing.fix}"
 
 
 def test_a_missing_model_outranks_a_busy_or_stopped_run() -> None:

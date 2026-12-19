@@ -127,7 +127,9 @@ def run_talk(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     try:
         source = open_microphone()
     except Exception as exc:
-        session.pill.failed(f"the microphone could not be opened: {exc}")
+        from drishti.failures import say as failure_say
+
+        session.pill.failed(failure_say("no_microphone", why=str(exc)))
         painter.open()
         painter.paint(session.pill)
         return 1

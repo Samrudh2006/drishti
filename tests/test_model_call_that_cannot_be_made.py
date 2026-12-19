@@ -103,7 +103,9 @@ def test_a_refused_connection_ends_our_run_as_an_error_naming_the_model() -> Non
     assert result.failed_model == NAME
     message = failure_message(result)
     assert message.startswith(f"Model call failed ({NAME}): could not reach api.example.com")
-    assert "The request never reached the model" in message
+    from drishti.failures import row as failure_row
+
+    assert failure_row("model_unreachable").fix in message
     assert "Connection refused" in message
 
 
@@ -143,7 +145,9 @@ def test_a_wrong_key_says_a_retry_will_not_help() -> None:
         ),
     )
     message = failure_message(asyncio.run(ours(refused).run("open the folder")))
-    assert "will not help until the key is fixed" in message
+    from drishti.failures import row as failure_row
+
+    assert failure_row("key_refused").fix in message
 
 
 def test_an_adapter_failure_with_no_classification_is_still_named() -> None:
@@ -159,7 +163,9 @@ def test_the_vendored_loop_ends_the_same_way() -> None:
     result = asyncio.run(theirs(CONNECT).run("open the folder"))
     assert result.status == "error"
     assert result.failed_model == NAME
-    assert "The request never reached the model" in (result.error or "")
+    from drishti.failures import row as failure_row
+
+    assert failure_row("model_unreachable").fix in (result.error or "")
     assert "ConnectError" not in (result.error or "")
     assert failure_message(result).startswith(f"Model call failed ({NAME}): ")
 

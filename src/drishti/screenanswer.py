@@ -328,6 +328,7 @@ def for_this_machine(
     downloaded, nothing is started, and nothing is sent anywhere else.
     """
     from drishti.config import Config
+    from drishti.failures import row as failure_row
 
     config = config or Config()
     suggestion = local_llm.suggest(config)
@@ -338,10 +339,13 @@ def for_this_machine(
     except Exception:  # noqa: BLE001 - an unreadable local state is "no model"
         return ScreenAnswerer(capture=capture, privacy=privacy, shared_app=shared_app, missing=suggestion.line())
     if state.server != "ready" or not state.has(model):
-        where = "is not running" if state.server != "ready" else "does not have that model pulled"
+        # Two states, two rows: a server that is not running and a model that was never
+        # pulled have different ways back, and the table is where both are written.
+        key = "local_model_not_running" if state.server != "ready" else "model_not_downloaded"
         sentence = (
-            f"the local vision model ({spec}) {where}, and a question about the screen is "
-            f"answered on this machine only, so I did not look. {suggestion.line()}"
+            f"{failure_row(key).ending(model=spec)} "
+            "A question about the screen is answered on this machine only, so I did not look. "
+            f"{suggestion.line()}"
         )
         return ScreenAnswerer(capture=capture, privacy=privacy, shared_app=shared_app, missing=sentence)
     from drishti.engine.provider import get_provider

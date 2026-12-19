@@ -30,7 +30,9 @@ def test_a_server_side_status_is_worth_another_try(status: int) -> None:
 def test_a_request_side_status_is_not(status: int) -> None:
     failure = errors.status_failure(status, "whatever came back", host="api.example.com")
     assert failure.retryable is False
-    assert "will not help" in failure.advice()
+    # The property is that the advice does not send them round again. What it says
+    # instead is the row's own way back (`key_refused` for a 401), not a restatement.
+    assert "try again" not in failure.advice().lower(), failure.advice()
 
 
 def test_each_status_is_named_for_what_it_means() -> None:
@@ -50,7 +52,10 @@ def test_each_status_is_named_for_what_it_means() -> None:
 
 def test_a_wrong_key_says_the_key_is_the_problem() -> None:
     failure = errors.status_failure(401, "HTTP 401 from api.example.com: bad key", provider="openai", model="gpt-6")
-    assert failure.advice() == "Trying again will not help until the key is fixed."
+    # The way back comes from the `key_refused` row: an action, not a restatement.
+    from drishti.failures import row as failure_row
+
+    assert failure.advice() == failure_row("key_refused").fix
     assert failure.name() == "openai:gpt-6"
 
 
@@ -64,7 +69,10 @@ def test_a_refused_connection_never_reached_the_model() -> None:
         httpx.ConnectError("[Errno 111] Connection refused"), host="127.0.0.1", provider="ollama", model="qwen3-vl:8b"
     )
     assert (failure.kind, failure.retryable, failure.made) == (errors.UNREACHABLE, False, False)
-    assert "never reached the model" in failure.advice()
+    # `made is False` is the fact; the advice is the `model_unreachable` row's way back.
+    from drishti.failures import row as failure_row
+
+    assert failure.advice() == failure_row("model_unreachable").fix
     assert "127.0.0.1" in failure.detail and "Connection refused" in failure.detail
 
 

@@ -104,6 +104,8 @@ def asks_for_the_screen(task: str) -> bool:
 
 def _direct_result(timings: Any, moved: Any, stopped: str) -> Any:
     """How a batch of instant commands ended, in the shape the work memory records."""
+    from drishti.failures import row as failure_row
+
     from .adapter import Result
 
     if stopped:
@@ -112,7 +114,7 @@ def _direct_result(timings: Any, moved: Any, stopped: str) -> Any:
     if denied is not None:
         return Result("error", error=str(getattr(denied, "detail", "") or "a line was refused"))
     if moved is False:
-        return Result("unverified", error="the screen did not change")
+        return Result("unverified", error=failure_row("no_change").sentence)
     return Result("done")
 
 

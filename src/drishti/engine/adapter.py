@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
+from drishti.failures import row as failure_row
 from drishti.redact import redact
 from drishti.brain.loop import BrainConfig
 from drishti.engine.types import Message
@@ -2145,8 +2146,7 @@ def _bounded(stream: Any, *, first_s: float, total_s: float) -> Any:
         if left <= 0:
             which = "the reply did not finish" if saw_first else "the model did not start answering"
             raise ModelTimeout(
-                f"The model did not answer in time ({which} within {limit:.0f} seconds), "
-                "so this task stopped instead of waiting forever. Try again, or pick another model.",
+                failure_row("no_answer").ending(which=which, limit=f"{limit:.0f}"),
                 waited=waited,
                 which=which,
             )
@@ -2349,8 +2349,7 @@ class _LineFeed:
                 if left <= 0:
                     which = "the reply did not finish" if saw_first else "the model did not start answering"
                     raise ModelTimeout(
-                        f"The model did not answer in time ({which} within {limit:g} seconds), "
-                        "so this task stopped instead of waiting forever. Try again, or pick another model.",
+                        failure_row("no_answer").ending(which=which, limit=f"{limit:g}"),
                         waited=waited,
                         which=which,
                     )

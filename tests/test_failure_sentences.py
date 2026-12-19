@@ -23,15 +23,25 @@ from drishti.failures import KEYS, TABLE, row, say
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# The values a row asks for, so a template is never rendered with a brace in it.
+VALUES: dict[str, dict[str, str]] = {
+    "no_microphone": {"why": "sounddevice is not installed"},
+    "model_not_downloaded": {"model": "ollama:qwen3-vl:2b"},
+    "local_model_not_running": {"model": "ollama:qwen3-vl:2b"},
+    "no_answer": {"which": "the model did not start answering", "limit": "20"},
+}
+
 
 def test_no_microphone_names_the_microphone_and_what_was_not_recorded() -> None:
     found = row("no_microphone")
     assert found.title == "No microphone to listen with"
     assert found.sentence == (
-        "I could not open a microphone on this computer, so nothing was recorded "
-        "and nothing you said was sent anywhere."
+        "I could not open a microphone on this computer ({why}), so nothing was "
+        "recorded and nothing you said was sent anywhere."
     )
-    assert found.fix == "Plug one in or switch it on, then hold the key and say it again."
+    assert found.fix == (
+        "Plug one in or switch it on, or install the 'voice' extra, then hold the key and say it again."
+    )
     assert found.safe_exit == "Leave it: nothing was recorded, so there is nothing to undo."
 
 
@@ -52,7 +62,7 @@ def test_model_not_downloaded_does_not_pretend_the_model_is_missing() -> None:
     found = row("model_not_downloaded")
     assert found.title == "The model is not downloaded yet"
     assert found.sentence == (
-        "The model this computer is set to run has not been downloaded, so there is nothing here that can answer yet."
+        "The model this computer is set to run ({model}) has not been downloaded, so there is nothing here that can answer yet."
     )
     assert "ollama pull" in found.fix, found.fix
     # The one partial failure this build already promises: practice needs no model.
@@ -62,7 +72,9 @@ def test_model_not_downloaded_does_not_pretend_the_model_is_missing() -> None:
 def test_local_model_not_running_says_nothing_was_sent_not_that_it_failed() -> None:
     found = row("local_model_not_running")
     assert found.title == "The local model is not running"
-    assert found.sentence == ("Nothing is listening on this computer for the model, so the request was never sent.")
+    assert found.sentence == (
+        "Nothing is listening on this computer for the model ({model}), so the request was never sent."
+    )
     assert "ollama serve" in found.fix, found.fix
     assert found.safe_exit == "Leave it: the request was never sent, so nothing was half-done."
 
@@ -75,7 +87,7 @@ def test_key_refused_is_not_the_same_state_as_no_key() -> None:
         "The model's server refused the key, so no answer was produced and asking again "
         "will not help until the key is fixed."
     )
-    assert "will not help" in found.fix or "working key" in found.fix, found.fix
+    assert found.fix == "Set a working key in the variable the setup page names, then start Drishti again."
     assert found.safe_exit == "Leave it: nothing was planned, and the key was not sent anywhere else."
 
 
@@ -121,7 +133,8 @@ def test_no_answer_says_the_task_stopped_and_does_not_claim_it_failed() -> None:
     found = row("no_answer")
     assert found.title == "The model did not answer in time"
     assert found.sentence == (
-        "Nothing came back from the model inside the wait, so the task stopped where it was instead of waiting forever."
+        "The model did not answer in time ({which} within {limit} seconds), so this task "
+        "stopped instead of waiting forever."
     )
     # The same advice the timeout sentence in `engine/adapter.py` already carries.
     assert found.fix == "Try again, or pick another model."
@@ -141,8 +154,13 @@ def test_no_change_says_it_cannot_say_it_worked_rather_than_that_it_did() -> Non
 
 def test_say_carries_the_title_the_sentence_the_way_back_and_the_exit_in_that_order() -> None:
     found = row("no_answer")
-    said = say("no_answer")
-    assert said.splitlines() == [found.title, found.sentence, found.fix, found.safe_exit]
+    said = say("no_answer", **VALUES["no_answer"])
+    assert said.splitlines() == [
+        found.title,
+        found.sentence.format(**VALUES["no_answer"]),
+        found.fix,
+        found.safe_exit,
+    ]
 
 
 def test_a_line_that_was_left_alone_is_named_after_the_cause_and_before_the_way_back() -> None:
@@ -192,9 +210,9 @@ def test_no_row_says_a_control_was_missing_when_the_screen_was_not_read() -> Non
     """The rule the read fix set, applied to every row: a read that did not answer
     never becomes a claim that something was not there."""
     for key, found in TABLE.items():
-        said = found.message().lower()
+        said = found.message(**VALUES.get(key, {})).lower()
         for forbidden in ("could not find", "not found", "missing"):
-            assert forbidden not in said, f"{key} says {forbidden!r}: {found.message()}"
+            assert forbidden not in said, f"{key} says {forbidden!r}: {said}"
 
 
 def test_every_row_is_one_sentence_and_one_promise() -> None:
@@ -202,7 +220,7 @@ def test_every_row_is_one_sentence_and_one_promise() -> None:
         assert found.title == found.title.strip()
         assert not found.title.endswith("."), f"{key}: a title names the thing, it is not a sentence"
         assert len(found.title) <= 48, f"{key}: the title does not fit a pill line"
-        sentence = found.sentence
+        sentence = found.sentence.format(**VALUES.get(key, {}))
         assert sentence.endswith("."), f"{key}: the sentence does not end"
         assert sentence.count(".") == 1, f"{key}: more than one sentence: {sentence}"
         assert len(sentence) <= 200, f"{key}: the sentence is longer than a person reads at once"
@@ -221,7 +239,7 @@ def test_an_unknown_state_is_a_bug_and_says_which_rows_exist() -> None:
 
 def test_the_message_of_a_row_is_the_four_parts_in_order() -> None:
     found = failures.TABLE["elevated_window"]
-    assert found.message().splitlines() == [found.title, found.sentence, found.fix, found.safe_exit]
+    assert found.message().splitlines() == [found.title, found.ending(), found.safe_exit]
 
 
 def test_a_model_timeout_gets_the_timeout_fix_and_not_the_stuck_one() -> None:
@@ -241,3 +259,76 @@ def test_a_model_timeout_gets_the_timeout_fix_and_not_the_stuck_one() -> None:
     assert fix == STATUS_FIXES["timeout"]
     assert fix != STATUS_FIXES["stuck"]
     assert "window open on the control" not in fix
+
+
+# ---------------------------------------------------------------------------
+# Where each row is said from now. The site takes the row's words, and the literal it
+# used to compose is gone: putting one of those literals back fails that row's test.
+WIRED: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "no_microphone",
+        "src/drishti/talk.py",
+        "the microphone could not be opened",
+        'failure_say("no_microphone", why=str(exc))',
+    ),
+    (
+        "no_microphone",
+        "src/drishti/client/listen.py",
+        "the microphone could not be opened",
+        'failure_say("no_microphone", why=str(exc))',
+    ),
+    ("no_model", "src/drishti/pill/face.py", "No model yet.", 'failure_row("no_model")'),
+    (
+        "model_not_downloaded",
+        "src/drishti/screenanswer.py",
+        "does not have that model pulled",
+        'key = "local_model_not_running" if state.server != "ready" else "model_not_downloaded"',
+    ),
+    (
+        "local_model_not_running",
+        "src/drishti/engine/provider/errors.py",
+        "Nothing is listening there yet",
+        '_fix("local_model_not_running")',
+    ),
+    ("key_refused", "src/drishti/engine/provider/errors.py", "until the key is fixed.", '_fix("key_refused")'),
+    (
+        "model_unreachable",
+        "src/drishti/engine/provider/errors.py",
+        "until the address or the connection is fixed",
+        '_fix("model_unreachable")',
+    ),
+    ("elevated_window", "src/drishti/act/win_post.py", "higher integrity level", 'failure_row("elevated_window")'),
+    ("action_refused", "src/drishti/engine/recover.py", "refused before it was sent", 'failure_row("action_refused")'),
+    ("action_refused", "src/drishti/engine/loop.py", "refused before it was sent", 'failure_row("action_refused")'),
+    ("no_answer", "src/drishti/engine/adapter.py", "pick another model.", 'failure_row("no_answer")'),
+    ("no_change", "src/drishti/engine/session.py", 'error="the screen did not change"', 'failure_row("no_change")'),
+)
+
+
+@pytest.mark.parametrize("wired", WIRED, ids=[f"{key}-{Path(path).name}" for key, path, _l, _m in WIRED])
+def test_the_raise_site_says_the_row_and_not_its_own_words(wired: tuple[str, str, str, str]) -> None:
+    key, path, literal, marker = wired
+    source = (ROOT / path).read_text(encoding="utf-8")
+    assert literal not in source, f"{path} is composing its own words again: {literal!r}"
+    assert marker in source, f"{path} does not take the {key} row"
+
+
+def test_a_row_with_a_value_pins_the_rendered_sentence_not_only_the_template() -> None:
+    """A parameter is only safe if what comes out is the sentence a person reads."""
+    assert say("no_microphone", why="sounddevice is not installed") == (
+        "No microphone to listen with\n"
+        "I could not open a microphone on this computer (sounddevice is not installed), so nothing was "
+        "recorded and nothing you said was sent anywhere.\n"
+        "Plug one in or switch it on, or install the 'voice' extra, then hold the key and say it again.\n"
+        "Leave it: nothing was recorded, so there is nothing to undo."
+    )
+    assert row("no_answer").ending(which="the model did not start answering", limit="20") == (
+        "The model did not answer in time (the model did not start answering within 20 seconds), "
+        "so this task stopped instead of waiting forever. Try again, or pick another model."
+    )
+
+
+def test_a_row_that_needs_a_value_says_which_one_when_it_is_missing() -> None:
+    with pytest.raises(KeyError) as raised:
+        say("local_model_not_running")
+    assert "model" in str(raised.value)

@@ -66,8 +66,11 @@ def test_an_ollama_that_is_not_running_says_to_start_it(monkeypatch: pytest.Monk
     # The sentence the tree already shipped, pinned here so a rewrite cannot
     # quietly replace it again: it says what was observed and where, not a cause.
     assert str(err) == "ollama did not answer at http://127.0.0.1:11434"
+    # The way back is the `local_model_not_running` row's, not a sentence of its own.
+    from drishti.failures import row as failure_row
+
     advice = err.failure.advice()
-    assert "start it" in advice
+    assert advice == failure_row("local_model_not_running").fix
     assert "Try again in a moment" not in advice, "a server that is not running is not a busy server"
 
 
@@ -139,6 +142,8 @@ def test_a_codex_cli_that_is_not_running_says_to_start_it() -> None:
     assert err.failure is not None
     assert err.failure.name() == "chatgpt"
     assert err.failure.kind == NOT_RUNNING
-    assert "start it" in err.failure.advice()
+    from drishti.failures import row as failure_row
+
+    assert err.failure.advice() == failure_row("local_model_not_running").fix
     # The sentence names the binary, so a person knows which one to start.
     assert "codex" in err.failure.detail

@@ -74,7 +74,9 @@ class Listening:
             source = self._open_mic()
         except Exception as exc:
             # The sentence a person reads, not a traceback: the same rule the pill follows.
-            self._fail(f"the microphone could not be opened: {exc}")
+            from drishti.failures import say as failure_say
+
+            self._fail(failure_say("no_microphone", why=str(exc)))
             return False
         self._stop = threading.Event()
         self._pump = self._pump_factory(source, on_block=self._heard)

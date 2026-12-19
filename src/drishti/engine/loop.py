@@ -971,7 +971,12 @@ class EngineLoop:
                                 # The ending says that and carries the refusal that stopped
                                 # it, so the history and the run use one word for it.
                                 run.stopped = "nothing sent"
-                                run.detail = run.steps[-1].detail or "the line was refused before it was sent"
+                                if not run.steps[-1].detail:
+                                    from drishti.failures import row as failure_row
+
+                                    run.detail = failure_row("action_refused").sentence
+                                else:
+                                    run.detail = run.steps[-1].detail
                                 return run
                             # Every line this run sent was planned rather than posted, so
                             # the screen could not have changed because of it. The run

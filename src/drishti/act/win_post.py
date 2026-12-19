@@ -207,7 +207,9 @@ class WinDesk:
             # UIPI: a lower-integrity process cannot post to a higher one. This is the
             # ordinary reason an app cannot be driven in the background at all, and it
             # is a fact about the app rather than about the line.
-            return "Windows refused the message (error 5: the app runs at a higher integrity level, so it cannot be driven in the background)"
+            from drishti.failures import row as failure_row
+
+            return failure_row("elevated_window").sentence
         return f"Windows refused the message (error {error or 'unknown'})"
 
 

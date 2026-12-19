@@ -28,6 +28,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from drishti.failures import row as failure_row
+
 # The face the icon wears when there is nothing to do and nothing missing.
 READY = "idle"
 # The face it wears when there is no model to think with. The first screen of every
@@ -52,8 +54,11 @@ COLORS: dict[str, str] = {
     STOPPED: "#8b3a3a",
 }
 
-# The eye is a drag handle on Windows, not a setup button.
-NO_MODEL_LINE = "No model yet. Open Drishti from Start to set one up."
+# The eye is a drag handle on Windows, not a setup button. The words are the
+# `no_model` row's title and fix, so the icon and the failure table cannot tell a
+# person two different things about the same state.
+_NO_MODEL = failure_row("no_model")
+NO_MODEL_LINE = f"{_NO_MODEL.title}. {_NO_MODEL.fix}"
 
 MARGIN = 24
 

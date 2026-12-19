@@ -80,12 +80,19 @@ ERROR = "error"
 # Why a retry cannot help, per kind, for the failures that are the request's
 # fault rather than the server's. Keyed by kind so a new kind that forgets an
 # entry still says something true instead of nothing.
+def _fix(key: str) -> str:
+    """One row's fix, imported here so the advice and the table say one thing."""
+    from drishti import failures
+
+    return failures.row(key).fix
+
+
 _NOT_RETRYABLE = {
-    AUTH: "Trying again will not help until the key is fixed.",
+    AUTH: _fix("key_refused"),
     NOT_FOUND: "Trying again will not help until the model name is fixed.",
     REQUEST: "Trying again will not help until the request is fixed.",
     CONFIG: "Trying again will not help until that is set.",
-    NOT_RUNNING: "Nothing is listening there yet, so start it and run this again.",
+    NOT_RUNNING: _fix("local_model_not_running"),
 }
 
 
@@ -123,10 +130,8 @@ class Failure:
         if self.kind in _NOT_RETRYABLE:
             return _NOT_RETRYABLE[self.kind]
         if not self.made:
-            return (
-                "The request never reached the model, so trying again will not help "
-                "until the address or the connection is fixed."
-            )
+            # The row's own way back: an action, where this used to restate the cause.
+            return _fix("model_unreachable")
         return "Trying again will not help until that is fixed."
 
     def sentence_body(self) -> str:

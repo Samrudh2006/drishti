@@ -119,7 +119,11 @@ def classify(
     text = (detail or "").strip()
     code = text.split(":", 1)[0].strip().lower()
     if safety or refused:
-        return Verdict(STOP, reason=text or "the line was refused before it was sent")
+        if not text:
+            from drishti.failures import row as failure_row
+
+            text = failure_row("action_refused").sentence
+        return Verdict(STOP, reason=text)
     if code in RETRYABLE:
         if attempt >= MAX_RETRIES:
             return Verdict(STOP, reason=f"{code}: already retried once, so stopping", attempt=attempt)
