@@ -65,11 +65,18 @@ separate from blocking shell strings on agent-controlled paths.
 
 Screen-based planner proposals cannot carry user authority. Known protected
 targets are refused and recognized consequential actions require the local
-Yes/No prompt. A model score cannot lower a deterministic risk floor. No code path
-in the planning loop reads clipboard content, and pasting asks even on the
-direct-command path. The notice about untrusted sources in the prompt is asserted by
-a test; the absence of clipboard content from a prompt is true by construction and no
-test asserts it, so it is unproven in the sense this document uses.
+Yes/No prompt. A model score cannot lower a deterministic risk floor.
+
+The planning loop never reads the clipboard on its own. Reading it is a line,
+`clipboard read`, that the gate asks about every time, and the question names the
+address the contents are sent to when a hosted model answers; `clipboard write` asks
+the same way, and a paste by chord asks even on the direct-command path. What does not
+ask is `copy`, which puts a region of the screen on the clipboard and replaces what the
+person had. The notice about untrusted sources in the prompt is asserted by a test.
+That a prompt carries no clipboard content is not asserted anywhere, and after
+`clipboard read` it is not true: whatever was copied is in the run and in the next
+prompt, which is why the question names the destination instead of resting on an
+absence.
 
 An arbitrary app can label a committing button innocuously, so a trusted label
 is not proof of intent.
@@ -98,6 +105,10 @@ security-dialog and control-name rules are word lists, so a dialog or a button a
 words differently is not caught, and a control named in another language is caught
 only if it is in the list. And a test that shows a credential field prompting is a
 failure, not a pass: those are refusals, and they must never become questions.
+
+Four verbs ask outside those classes, because the act is the risk rather than the
+wording: `run` and `write` every time, `clipboard read` and `clipboard write`, and a
+delete in any spelling. `copy` does not ask yet.
 
 The desktop sinks allow at most 40 counted actions per rolling minute in one
 session. The burst that stops at the limit is tested, and so is the release of held
