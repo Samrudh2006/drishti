@@ -210,11 +210,17 @@ def test_the_language_of_the_sentence_follows_the_sentence() -> None:
 
 
 class Bare(Session):
-    """A session with only the two fields the opener needs."""
+    """A session with only the fields the opener needs.
+
+    `_deep_done` is one of them since the deep walk became a miss's business: the refusal
+    for a name the quick list misses starts the walk, so a stub without the flag cannot
+    reach the sentence this file is about.
+    """
 
     def __init__(self, apps: list[AppEntry], said: str = "") -> None:
         self._apps = apps
         self.open_said = said
+        self._deep_done = True
 
 
 def test_the_session_turns_a_misheard_name_into_the_program() -> None:

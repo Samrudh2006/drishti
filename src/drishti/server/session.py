@@ -3084,19 +3084,20 @@ class Session:
         This is the path `open` takes, and it used to build the whole install-tree walk
         before it could answer: eight seconds of budget on a cold runner and a list that
         still said it was short. The quick list - the Start Menu, App Paths and the
-        uninstall keys - answers in about a second, and the deep walk starts behind it.
+        uninstall keys - answers in about a second, and it holds the names people say.
+
+        The deep walk is earned by a miss, not paid for by every session. Measured on
+        windows-latest (run 50682691441, job 156391644833): the deep walk spent its whole
+        60 s budget and returned 195 entries where the quick list returned 180 in 0.016 s,
+        and then started a 300 s retry behind it. Six minutes of disk work for fifteen
+        more names, on a laptop that is somebody's whole machine, is a cost nobody asked
+        for; a name the quick list misses asks for it by being missed.
         """
         if self._apps is None:
             from drishti import opening
 
             self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None, quick=True)
             self._deep_done = False
-            try:
-                self._start_deep_walk()
-            except RuntimeError:
-                # No running loop: a synchronous caller. The deep walk starts with the
-                # next request that has one, and until then a miss says so honestly.
-                pass
         return self._apps
 
     def _start_app_index(self, quick: bool = False) -> asyncio.Task[Any]:
@@ -3145,9 +3146,10 @@ class Session:
         self._apps = apps
         if quick:
             # The quick list is complete for what it covers and it answers now. The deep
-            # walk starts behind it, off the loop, and replaces the list when it ends.
+            # walk is not started here: it is earned by a miss (see `open_target`), so a
+            # session that only ever asks for names the quick list holds never walks the
+            # install trees at all.
             self._deep_done = False
-            self._start_deep_walk()
             return apps
         self._deep_done = True
         report = launcher.last_scan()
@@ -3164,12 +3166,31 @@ class Session:
         return apps
 
     def _start_deep_walk(self) -> None:
-        """Walk the install trees behind the quick list, with the first long budget."""
+        """Walk the install trees behind the quick list, with the first long budget.
+
+        Started by a miss and by nothing else, once: a second miss while the walk is
+        still reading must not queue a second walk behind the first, and a miss after the
+        deep list has been built must not walk again.
+        """
+        if self._deep_done:
+            return
+        running = getattr(self, "_app_index_deep", None)
+        if running is not None and not running.done():
+            return
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            # A synchronous caller: there is nothing to start the walk on. The next
+            # request that has a loop starts it, and until then a miss says so honestly.
+            # Asked for the loop before the coroutine is made, so a caller with no loop
+            # does not leave an un-awaited coroutine behind as a warning.
+            return
 
         async def deep() -> None:
             await self._build_app_index(budget_s=self.APP_INDEX_BUDGETS[1])
 
-        task = asyncio.create_task(deep(), name="app-index-deep")
+        task = loop.create_task(deep(), name="app-index-deep")
         task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
         self._app_index_deep = task
 
@@ -3261,6 +3282,11 @@ class Session:
         opened = opening.resolve(name, apps=apps)
         self.open_said = opened.said
         if not opened.ok or opened.target is None:
+            # The miss is what earns the deep walk: the quick list did not hold this name,
+            # so the install trees are worth reading now and not before. Started before
+            # the refusal is composed, because the sentence below says the deeper list is
+            # still being read - and it has to be true when it is said.
+            self._start_deep_walk()
             # A name that could not be looked for is not a name that is not there. When the
             # index is short, "no such app" would be a claim about a machine nobody finished
             # reading, so the refusal names the trees the walk never reached.

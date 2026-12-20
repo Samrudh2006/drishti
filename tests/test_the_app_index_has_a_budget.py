@@ -30,6 +30,8 @@ from drishti.server.session import Session
 
 
 CHROME = launcher.AppEntry(name="chrome", target=r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+# A name the quick list does not hold: the whole reason the deep walk exists.
+WIBBLEFLOP = launcher.AppEntry(name="Wibbleflop", target=r"C:\Program Files\Wibble\wibbleflop.exe")
 
 
 def a_clock_that_advances(monkeypatch: Any, step: float = 1.0) -> None:
@@ -217,13 +219,16 @@ def test_a_complete_list_still_says_the_name_is_not_there(monkeypatch: Any) -> N
     assert "limit of the lookup" not in said, "a complete list was described as an incomplete lookup"
 
 
-def test_the_quick_list_answers_and_the_deep_walk_follows_it(monkeypatch: Any) -> None:
-    """The wait is for the Start Menu list; the install trees are walked behind it.
+def test_the_quick_list_answers_and_the_deep_walk_waits_for_a_miss(monkeypatch: Any) -> None:
+    """The quick list answers; the install trees are walked when a name is missed.
 
     Measured on windows-latest (run 50668681083): the whole root list returned 21 entries
     in 8 s and 776 in 60 s, about thirteen entries a second, so a request cannot wait for
-    it. The quick list is complete for what it covers, and the deep walk replaces it when
-    it ends - which is what makes a name the shortcuts do not carry findable later.
+    it. Measured again on run 50682691441 (job 156391644833): the deep walk spent its
+    whole 60 s budget for 195 entries where the quick list returned 180 in 0.016 s, and
+    then started a 300 s retry. That is six minutes of disk work per cold session for
+    fifteen more names, so it is earned by a miss now - and both halves of that are
+    asserted here: a hit walks nothing, and the miss that follows leaves the list longer.
     """
     said: list[str] = []
     monkeypatch.setattr(session_module, "log", said.append)
@@ -243,7 +248,7 @@ def test_the_quick_list_answers_and_the_deep_walk_follows_it(monkeypatch: Any) -
 
     def fake_deep(**kwargs: Any) -> list[Any]:
         walked.append(f"deep:{kwargs.get('budget_s')}")
-        return [CHROME]
+        return [CHROME, WIBBLEFLOP]
 
     monkeypatch.setattr(launcher, "scan_quick", fake_quick)
     monkeypatch.setattr(launcher, "scan", fake_deep)
@@ -252,17 +257,59 @@ def test_the_quick_list_answers_and_the_deep_walk_follows_it(monkeypatch: Any) -
     session.cfg = SimpleNamespace(data_dir=None)
     session._apps = None
     session._deep_done = False
+    session.open_said = ""
 
     async def run() -> None:
         await session.app_index_built()
+        # A name the quick list holds opens, and the install trees are not walked for it.
+        assert session.open_target("chrome"), "a name the quick list holds did not open"
+        assert walked == ["quick"], f"a name the quick list holds still walked the trees: {walked}"
+        assert getattr(session, "_app_index_deep", None) is None, "the deep walk started with nothing missing"
+
+        # A miss earns the walk, and the sentence says the true state while it runs.
+        from drishti.instant import InstantError
+
+        with pytest.raises(InstantError) as refused:
+            session.open_target("wibbleflop")
+        assert "deeper list is still being read" in str(refused.value), str(refused.value)
+        assert getattr(session, "_app_index_deep", None) is not None, "the miss did not start the deep walk"
+        await session._app_index_deep
+        assert walked == ["quick", "deep:60.0"], f"the miss did not walk the trees: {walked}"
+
+        # The name the quick list missed now opens, from the list the walk replaced.
+        assert session._deep_done is True
+        assert session.open_target("wibbleflop") == WIBBLEFLOP.target
+
+    asyncio.run(run())
+    assert session._apps == [CHROME, WIBBLEFLOP]
+
+
+def test_a_second_miss_does_not_start_a_second_walk(monkeypatch: Any) -> None:
+    """Two misses while the walk is still reading queue one walk, not two."""
+    walked: list[str] = []
+
+    def fake_deep(**kwargs: Any) -> list[Any]:
+        walked.append(f"deep:{kwargs.get('budget_s')}")
+        return [CHROME]
+
+    monkeypatch.setattr(launcher, "scan", fake_deep)
+    monkeypatch.setattr(launcher, "last_scan", lambda: launcher.ScanReport(seconds=0.4, entries=1))
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps = []
+    session._deep_done = False
+    session.open_said = ""
+
+    async def run() -> None:
+        from drishti.instant import InstantError
+
+        for _ in range(3):
+            with pytest.raises(InstantError):
+                session.open_target("wibbleflop")
         await session._app_index_deep
 
     asyncio.run(run())
-
-    assert walked[0] == "quick", f"the first answer did not come from the quick list: {walked}"
-    assert walked[1] == "deep:60.0", f"the deep walk did not follow at the first long budget: {walked}"
-    assert session._apps == [CHROME]
-    assert session._deep_done is True
+    assert walked == ["deep:60.0"], f"the misses started more than one walk: {walked}"
 
 
 def test_a_name_the_quick_list_misses_says_the_deep_list_is_still_reading(monkeypatch: Any) -> None:
