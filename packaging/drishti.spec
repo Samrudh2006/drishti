@@ -4,12 +4,16 @@
 
 import glob
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
-block_cipher = None
-
 _HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from version_info import write_version_file  # noqa: E402
+
+block_cipher = None
 _ROOT = os.path.dirname(_HERE)
 # The recorded runs a skill may ship, if any skill does. See the datas list.
 _SKILL_REPLAYS = [
@@ -106,6 +110,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=True,
+    version=write_version_file(exe_name="drishti.exe", description="Drishti brain"),
     # Built from his eye by scripts/make_icons.py, at every size Windows asks for:
     # the tight crop at 16 and 24, the whole tile above that.
     icon="icons/drishti.ico",

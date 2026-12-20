@@ -549,7 +549,7 @@ def doctor_fixes(
         fixes.append(
             f"Drishti.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
             f"every request in the app fails. Paste the key in Drishti > Settings > Models, or pick "
-            "Local there to use Ollama on this Mac with no key."
+            "Local there to use Ollama on this machine with no key."
         )
     return fixes
 
@@ -614,22 +614,22 @@ def voice_check(cfg: Config, probe: Any = None) -> tuple[str, str | None]:
             assert key is not None
             fix = (
                 f"Voice uses {cfg.stt}, which needs {KEY_ENV_FOR.get(key, 'a ' + key + ' key')}. Set it, or keep "
-                "the voice on this Mac with a local Whisper server: --stt whisper-local (README: Voice that stays on your Mac)."
+                "the voice on this machine with a local Whisper server: --stt whisper-local (README: Voice that stays on this machine)."
             )
         return line, fix
     base = cfg.base_url_unchecked(LOCAL_VENDOR)
     status = asyncio.run((probe or probe_local)(base))
-    line = f"{cfg.stt}, audio stays on this Mac: {status}{lang}"
+    line = f"{cfg.stt}, audio stays on this machine: {status}{lang}"
     if status.startswith("answers"):
         return line, None
     if status.startswith("REFUSED"):
         return line, (
-            f"The local speech-to-text URL is not on this Mac ({base}). Set "
+            f"The local speech-to-text URL is not on this machine ({base}). Set "
             "DRISHTI_WHISPER_LOCAL_BASE_URL=http://127.0.0.1:8178/v1."
         )
     return line, (
-        f"Voice is set to stay on this Mac, but no local Whisper server answers at {base}. "
-        f"Start one (README: Voice that stays on your Mac): {LOCAL_STT_START}"
+        f"Voice is set to stay on this machine, but no local Whisper server answers at {base}. "
+        f"Start one (README: Voice that stays on this machine): {LOCAL_STT_START}"
     )
 
 
@@ -1924,7 +1924,7 @@ def serve_notes(cfg: Config) -> list[str]:
         try:
             notes.append(
                 f"speech-to-text {cfg.stt} at {loopback_url(cfg.base_url_unchecked(LOCAL_VENDOR))}: "
-                "audio stays on this Mac"
+                "audio stays on this machine"
             )
         except LocalURLError as exc:
             notes.append(f"speech-to-text {cfg.stt} is refused: {exc}")
@@ -2262,7 +2262,7 @@ def _machine_checks() -> list[tuple[str, bool, str]]:
         detail = str(exc)
     checks.append(("engine", engine, detail))
     client = shutil.which("drishti-client") or shutil.which("drishti-client.exe")
-    checks.append(("windows client", bool(client), client or "not on PATH; run install.bat"))
+    checks.append(("windows client", bool(client), client or "not on PATH; install Drishti from the Windows installer"))
     checks.append(("ffmpeg (mp4)", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "optional"))
     try:
         import faster_whisper  # noqa: F401
@@ -3693,7 +3693,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument(
         "--stt",
         help="speech-to-text spec, e.g. openai:gpt-4o-mini-transcribe, deepseek:asr, or parakeet:v3 or "
-        "whisper-local to keep the audio on this Mac (setup: the README section Voice that stays on your Mac)",
+        "whisper-local to keep the audio on this machine (setup: the README section Voice that stays on this machine)",
     )
     r.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     mode = r.add_mutually_exclusive_group()
@@ -4149,6 +4149,26 @@ def _arm_fault_dump() -> None:
         return
 
 
+def _brain_log_path() -> Path:
+    override = os.environ.get("DRISHTI_BRAIN_LOG", "").strip()
+    if override:
+        return Path(override)
+    from .config import ensure_config_dir
+
+    return ensure_config_dir() / "brain.log"
+
+
+def _write_brain_log(line: str) -> None:
+    try:
+        path = _brain_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {line}\n")
+    except OSError:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     # The element helper, before anything else: a frozen build has no `python -m` to run
     # it with, so the child is this same executable with a private flag - the shape
@@ -4161,12 +4181,22 @@ def main(argv: list[str] | None = None) -> int:
         return _element_helper()
     safe_console()
     _arm_fault_dump()
-    args = build_parser().parse_args(given)
+    _write_brain_log(f"starting: drishti {__version__} argv={given!r}")
+    try:
+        args = build_parser().parse_args(given)
+    except SystemExit as exc:
+        if exc.code not in (None, 0):
+            _write_brain_log(f"early exit (SystemExit): code={exc.code!r} argv={given!r}")
+        raise
     try:
         return int(args.func(args) or 0)
     except ConfigError as exc:
+        _write_brain_log(f"error (ConfigError): {exc}")
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:
+        _write_brain_log(f"fatal ({type(exc).__name__}): {exc}")
+        raise
 
 
 if __name__ == "__main__":

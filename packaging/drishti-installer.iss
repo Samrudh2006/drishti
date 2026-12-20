@@ -127,11 +127,16 @@ Filename: "{app}\{#AppExe}"; Parameters: "--setup"; Description: "Start {#AppNam
 ; the check with "the install folder is still there with 1 files", because the choice
 ; this script writes at install time is not in the file list the uninstaller keeps.
 Type: files; Name: "{app}\uninstall-data-choice.txt"
+Type: files; Name: "{localappdata}\{#AppName}\installed-at"
+Type: filesandordirs; Name: "{app}\drishti"
 Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{userappdata}\{#AppName}"
+Type: dirifempty; Name: "{localappdata}\{#AppName}"
 
 [Code]
 var
   DataPage: TInputOptionWizardPage;
+  RemoveDataRequested: Boolean;
 
 function InitializeSetup: Boolean;
 begin
@@ -248,35 +253,65 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
+  ChoiceFile: String;
+  ChoiceRaw: AnsiString;
   Choice: String;
   Answer: Integer;
-  Remove: Boolean;
+  Survivors: String;
+  AppDir: String;
 begin
-  if CurUninstallStep <> usUninstall then
-    Exit;
-  Remove := False;
-  { A silent uninstall must not ask either. SuppressibleMsgBox already answers IDNO
-    there, and this guard makes that explicit rather than relying on it. }
-  if AnyData and (not UninstallSilent) then
+  if CurUninstallStep = usUninstall then
   begin
-    { The uninstaller never deletes a person's data without asking. The default is
-      No: a stray Enter key must not throw away their tasks. }
-    { SuppressibleMsgBox, not MsgBox: a silent uninstall has nobody to ask, and
-      the answer it takes there is No - keep the data. A silent run that deleted
-      someone's tasks because no one was watching would be the worst possible
-      default, and the check on the runner asserts the file survived. }
-    Answer := SuppressibleMsgBox('Also remove your Drishti data?' + #13#10 + #13#10 +
-      'Tasks and settings are kept in:' + #13#10 +
-      '  ' + DataFolder('roaming') + #13#10 +
-      '  ' + DataFolder('local') + #13#10 + #13#10 +
-      'Choose No to keep them, which is what happens if you just press Enter.',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO);
-    Remove := (Answer = IDYES);
-  end;
-  if Remove then
+    RemoveDataRequested := False;
+    ChoiceFile := ExpandConstant('{app}\uninstall-data-choice.txt');
+    if FileExists(ChoiceFile) and LoadStringFromFile(ChoiceFile, ChoiceRaw) then
+    begin
+      Choice := LowerCase(Trim(String(ChoiceRaw)));
+      if Choice = 'remove' then
+        RemoveDataRequested := True;
+    end;
+    { A silent uninstall must not ask either. SuppressibleMsgBox already answers IDNO
+      there, and this guard makes that explicit rather than relying on it. }
+    if (not RemoveDataRequested) and AnyData and (not UninstallSilent) then
+    begin
+      { The uninstaller never deletes a person's data without asking. The default is
+        No: a stray Enter key must not throw away their tasks. }
+      Answer := SuppressibleMsgBox('Also remove your Drishti data?' + #13#10 + #13#10 +
+        'Tasks and settings are kept in:' + #13#10 +
+        '  ' + DataFolder('roaming') + #13#10 +
+        '  ' + DataFolder('local') + #13#10 + #13#10 +
+        'Choose No to keep them, which is what happens if you just press Enter.',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO);
+      RemoveDataRequested := (Answer = IDYES);
+    end;
+    if RemoveDataRequested then
+    begin
+      DelTree(DataFolder('roaming'), True, True, True);
+      DelTree(DataFolder('local'), True, True, True);
+    end;
+  end
+  else if CurUninstallStep = usPostUninstall then
   begin
-    DelTree(DataFolder('roaming'), True, True, True);
-    DelTree(DataFolder('local'), True, True, True);
+    Survivors := '';
+    AppDir := ExpandConstant('{app}');
+    if DirExists(AppDir) then
+      DelTree(AppDir, True, True, True);
+    if DirExists(AppDir) then
+      Survivors := Survivors + AppDir + #13#10;
+    if RemoveDataRequested then
+    begin
+      if DirExists(DataFolder('roaming')) then
+        Survivors := Survivors + DataFolder('roaming') + #13#10;
+      if DirExists(DataFolder('local')) then
+        Survivors := Survivors + DataFolder('local') + #13#10;
+    end;
+    if Survivors <> '' then
+    begin
+      Log('Uninstall incomplete; could not remove:' + #13#10 + Survivors);
+      if not UninstallSilent then
+        MsgBox('Uninstall could not remove all Drishti folders:' + #13#10 + Survivors, mbError, MB_OK);
+      RaiseException('Uninstall incomplete; remaining folders: ' + Survivors);
+    end;
   end;
 end;
 

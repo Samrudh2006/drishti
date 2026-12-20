@@ -11,9 +11,13 @@
 # What is deliberately not bundled: any model weights. The brain is a separate
 # process; the exe connects to it over loopback.
 
+import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
+if str(Path(SPECPATH)) not in sys.path:
+    sys.path.insert(0, str(Path(SPECPATH)))
+from version_info import write_version_file  # noqa: E402
 
 a = Analysis(
     [str(ROOT / "src" / "drishti" / "client" / "__main__.py")],
@@ -75,6 +79,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,  # windowed: no console window on a double-click
+    version=write_version_file(exe_name="drishti-client.exe", description="Drishti Windows client"),
     # A dialog waits for a person, and nobody is at the machine: a windowed build
     # that showed one stayed alive at 120 s after its own deadline had passed. The
     # entry point writes the failure to the --log file instead, which is the only
