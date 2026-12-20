@@ -391,6 +391,49 @@ def test_a_report_with_nothing_in_it_is_empty_not_a_crash() -> None:
     assert setup.task_state(object())["status"] == "unread"
 
 
+def test_a_session_that_lost_its_connection_is_not_still_starting() -> None:
+    """A session whose socket is gone is not starting: it ended, and the page said it hadn't.
+
+    The person started a request, the connection dropped, and the last card sat on "The
+    task session is still starting." forever - a spinner for a process that was already
+    over. The client's report already records why the session stopped; the card reads it.
+    """
+
+    class Report:
+        tasks: list[Any] = []
+        said: list[Any] = []
+        errors: list[Any] = []
+        closed = "channel error (the socket closed while a request was in flight)"
+
+    snapshot = setup.task_state(Report())
+    assert snapshot["status"] == "not_connected"
+    assert "channel error" in snapshot["closed"]
+
+    step = [s for s in setup.steps(setup.Model(kind="none", label="", detail=""), snapshot, "act") if s.key == setup.TASK_STEP][0]
+    assert "lost the connection" in step.evidence
+    assert "still starting" not in step.evidence
+
+
+def test_a_finished_session_is_not_reported_as_a_lost_one() -> None:
+    class Report:
+        tasks = [{"title": "open Notepad", "state": "done"}]
+        said: list[Any] = []
+        errors: list[Any] = []
+        closed = "done (the brain closed the session after the last task finished)"
+
+    snapshot = setup.task_state(Report())
+    assert snapshot["status"] == "available"
+    assert snapshot["closed"] == ""
+
+
+def test_the_first_task_area_renders_a_lost_connection_instead_of_a_spinner() -> None:
+    from drishti.client import setup_page
+
+    page = setup_page.PAGE
+    assert 't.status === "not_connected"' in page
+    assert "lost the connection to this session" in page
+
+
 def test_the_opened_setup_page_reads_the_client_report_and_quits_the_client(monkeypatch: Any) -> None:
     from drishti.client import __main__ as entry
     from drishti.client.app import Client
@@ -962,3 +1005,43 @@ def test_a_stop_waits_for_the_readings_thread(monkeypatch: pytest.MonkeyPatch) -
         release.set()
         timer.cancel()
         page.stop()
+
+
+def test_a_dropped_connection_makes_the_first_task_card_say_so(monkeypatch: Any) -> None:
+    """From the wire down: the socket dies mid-request, and the card says the connection dropped.
+
+    The unit above proves the card reads the record. This one proves the record is written
+    when a connection actually drops, so the two halves are joined by something other than
+    my own reading of them: a client whose next read raises, and the page's own state built
+    from that client's report.
+    """
+    import asyncio
+
+    from drishti.client.app import Client
+
+    async def fake_open(self: Client, timeout: float = 10.0) -> dict[str, object]:
+        self.report.session = {"brain": "fake"}
+        return self.report.session
+
+    reads = {"n": 0}
+
+    async def fake_next(self: Client) -> dict[str, object]:
+        reads["n"] += 1
+        if reads["n"] == 1:
+            return {"type": "computer.commands", "data": {"cmds": []}}
+        raise ConnectionResetError("the brain hung up")
+
+    monkeypatch.setattr(Client, "open", fake_open)  # type: ignore[attr-defined]
+    monkeypatch.setattr(Client, "_next", fake_next)  # type: ignore[attr-defined]
+    from drishti.client import trouble
+
+    client = Client("ws://127.0.0.1:1/v1/session", mode="drive", seconds=5)  # type: ignore[arg-type]
+    # A run that loses its connection with a request unfinished does not come back with a
+    # report: it raises, so the process can say one sentence and exit with a status. The
+    # record on the client is written before it raises, and that record is what the page
+    # reads while the process is still up.
+    with pytest.raises(trouble.BrainTrouble):
+        asyncio.run(client.run())
+    assert client.report.closed.startswith("closed:"), client.report.closed
+    snapshot = setup.task_state(client.report)
+    assert snapshot["status"] == "not_connected", snapshot
