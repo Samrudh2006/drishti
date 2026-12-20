@@ -13,13 +13,14 @@ could not prove and which test proves the half that does not need a desktop.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import sys
 import time
 
 import pytest
+
+from tests.uia_client import require_client
 
 pytestmark = pytest.mark.windows
 
@@ -94,29 +95,6 @@ root.mainloop()
 '''
 
 
-def _require_the_uia_client() -> None:
-    """The walk needs the optional `uia` client, and a runner without it has proved nothing.
-
-    The package is asked for with `find_spec`, the same question `readiness._has` asks and
-    the one `tests/test_structure_cli.py` pins: importing it here would answer something
-    else as well, because on a Windows runner the import can raise `RPC_E_CHANGED_MODE`
-    when pytest's thread is already in an apartment, and a client that is installed and
-    broken would then be reported as a client that is missing.
-
-    A failure and not a skip: the walk is applicable on Windows, and `tests/conftest.py`
-    already fails a Windows run for a skipped `windows` test, so a skip here would only
-    replace that sentence with a worse one. CI installs the client with
-    `pip install -e ".[dev,uia]"`, the same install the gating `windows` job uses.
-    """
-    if importlib.util.find_spec("uiautomation") is not None:
-        return
-    pytest.fail(
-        "this machine has no UI Automation client installed, so the walk this file exists to "
-        'prove could not run. Install it with: pip install -e ".[dev,uia]"',
-        pytrace=False,
-    )
-
-
 def _skip_no_desktop(what: str) -> None:
     pytest.skip(
         f"this machine has no Windows desktop, so what could not be proved here is {what}. "
@@ -133,7 +111,7 @@ def probe_window(tmp_path):
 
     if sys.platform != "win32":
         _skip_no_desktop("that a real window's controls come back named through the helper")
-    _require_the_uia_client()
+    require_client()
     script = tmp_path / "helper_probe_window.ps1"
     script.write_text(APP, encoding="utf-8")
     process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
@@ -169,7 +147,7 @@ def tk_probe_window(tmp_path):
 
     if sys.platform != "win32":
         _skip_no_desktop("that a window whose toolkit publishes no names comes back as boxes with none")
-    _require_the_uia_client()
+    require_client()
     script = tmp_path / "helper_probe_window.py"
     script.write_text(TK_APP, encoding="utf-8")
     process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell

@@ -22,7 +22,16 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.windows
+from tests.uia_client import require_client
+
+pytestmark = [
+    pytest.mark.windows,
+    pytest.mark.skipif(
+        sys.platform != "win32",
+        reason="both rectangles this compares are Windows calls - user32's GetWindowRect and UI "
+        "Automation's box for the same window - so there is nothing to compare on another desktop",
+    ),
+]
 
 TITLE = "drishti-coordinate-probe"
 
@@ -70,12 +79,10 @@ def probe_window(tmp_path):
 
 
 def test_the_table_and_the_window_agree_on_where_the_window_is(probe_window) -> None:
-    from drishti.structure.uia_win import UiaUnavailable, read_elements
+    from drishti.structure.uia_win import read_elements
 
-    try:
-        elements = read_elements(title_contains=TITLE)
-    except UiaUnavailable as missing:
-        pytest.skip(f"no UI Automation here: {missing}")
+    require_client()
+    elements = read_elements(title_contains=TITLE)
     assert elements, "the probe window produced no elements"
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)

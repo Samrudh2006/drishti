@@ -17,7 +17,17 @@ import time
 
 import pytest
 
-pytestmark = pytest.mark.windows
+from tests.uia_client import require_client
+
+pytestmark = [
+    pytest.mark.windows,
+    pytest.mark.skipif(
+        sys.platform != "win32",
+        reason="a real Windows window's table comes from UI Automation, which no other desktop has. "
+        "tests/test_elements_linux.py proves the Linux table and tests/test_element_helper.py proves "
+        "the transport on any machine",
+    ),
+]
 
 TITLE = "drishti-element-probe"
 
@@ -43,6 +53,7 @@ root.mainloop()
 def probe_window(tmp_path):
     import subprocess
 
+    require_client()
     script = tmp_path / "probe_window.py"
     script.write_text(APP, encoding="utf-8")
     process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
@@ -55,8 +66,11 @@ def probe_window(tmp_path):
         while time.monotonic() < deadline:
             try:
                 found = read_elements(title_contains=TITLE)
-            except UiaUnavailable as missing:
-                pytest.skip(f"no UI Automation here: {missing}")
+            except UiaUnavailable:
+                # The window is not up yet, or the walk is not working. Both are retried
+                # until the deadline and then named by the failure below: a skip here used
+                # to say "no UI Automation here" for either, which was true of neither.
+                found = []
             if found:
                 yield found
                 return

@@ -367,7 +367,7 @@ def test_a_typing_request_has_no_document_capability() -> None:
     """
     from drishti import deliver
 
-    assert deliver.capability("type release notes, first draft") in (None, "", "screen")
+    assert deliver.capability("type release notes, first draft") is None
 
 
 def test_the_focused_element_the_client_reported_reaches_the_gate() -> None:
