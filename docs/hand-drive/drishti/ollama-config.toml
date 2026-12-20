@@ -1,0 +1,6 @@
+# Local CPU Ollama hand-drive config (no product code changed)
+# Raised timeouts because default model_call_timeout_s=30.0 / model_first_token_s=20.0
+# timed out at 60.9 s on Intel UHD Graphics CPU-only inference.
+model_call_timeout_s = 300.0
+model_first_token_s = 300.0
+local_first_token_s = 300.0
