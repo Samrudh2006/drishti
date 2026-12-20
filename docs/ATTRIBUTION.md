@@ -23,11 +23,16 @@ Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
   MIT). Every file that is not byte for byte is named below with the commit or the phase
   that changed it, and a file that is not named here is byte for byte - the list is
-  exhaustive, so this paragraph carries no count that could go stale. The phases, in
+  exhaustive, so this paragraph carries no count that could go stale. The clients stay a
+  derivative work of the pinned tree even where every file in it has been changed: most of
+  the directory still descends from that commit, so the upstream notice in NOTICE is required
+  for the directory as a whole, not only for the files that are still unchanged. The phases, in
   order: the few files changed before today, the protocol phase of 2026-12-19 in which the
   wire contract became ours, the input and capture phases that followed it, and the
   clean-room phase of 2026-12-19 in which the last client code that was still upstream's
-  was rewritten as ours and the crates, the binaries and the two launchers took our name.
+  was rewritten as ours and the crates, the binaries and the two launchers took our name,
+  and the rename phase of 2026-12-20 in which the shared core crate - the one every other
+  crate depends on, and the last to keep the upstream name - became `drishti-client-core`.
   A phase is named by its subject and
   date rather than by a hash,
   because a patch cannot know the hash it will land under: the protocol phase's first
@@ -37,10 +42,13 @@ Kept as reference, not built: the Rust clients in clients/
     clients/Cargo.toml                 rust-version 1.88, which the crate needs
                                        (80e4075), the gate crate's workspace entry and
                                        its two regex dependencies gone (8e2210d), then
-                                       the protocol crate's new name (the protocol phase)
+                                       the protocol crate's new name (the protocol phase),
+                                       then the core crate's new name in the workspace
+                                       dependency (the rename phase)
     clients/MONOREPO.md                the protocol file's new name (caa786a)
     clients/README.md                  the Linux e2e script's path (60547cc)
-    clients/core/Cargo.toml            the protocol crate's new name (the protocol phase)
+    clients/core/Cargo.toml            the protocol crate's new name (the protocol phase),
+                                       then its own name: drishti-client-core (the rename phase)
     clients/core/src/backend.rs         the tree's node in the Accessibility seam
     clients/core/src/effect.rs         new: what changed after a line was posted, and the
                                        tally that keeps "posted" apart from "seen" (the input phase)
@@ -176,7 +184,7 @@ Kept as reference, not built: the Rust clients in clients/
   three client crates stay reference.
     clients/scripts/fake_brain.py                rewritten to start this tree's brain; it imported freefall.config and
                                                  freefall.server, and neither exists
-    clients/windows/Cargo.toml                   the crate and its two binaries are drishti-windows and drishti-fixture (the clean-room phase)
+    clients/windows/Cargo.toml                   the crate and its two binaries are drishti-windows and drishti-fixture (the clean-room phase), and its description names Drishti (the rename phase)
     clients/windows/README.md                    the binary it documents is drishti-windows (the clean-room phase)
     clients/windows/packaging/Drishti.wxs        renamed from Freefall.wxs; product, folder and environment names are ours (the clean-room phase)
     clients/windows/packaging/build-msi.ps1      the crate, the binary and the installer names are ours (the clean-room phase)
