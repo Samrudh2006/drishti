@@ -82,6 +82,7 @@ TABLE = {
     ],
     "skipped": 2,
     "errors": 1,
+    "unnamed": 3,
     "cached": False,
 }
 
@@ -111,7 +112,10 @@ for line in sys.stdin.buffer:
             ctypes.memset(1, 0, 8)  # a real fault: 0xc0000005 on Windows, SIGSEGV elsewhere
         if mode == "sleep":
             time.sleep(30)
-        answer(TABLE)
+        payload = dict(TABLE)
+        if mode == "answer-old":
+            payload.pop("unnamed", None)  # a helper from before the field existed
+        answer(payload)
         continue
     answer({"ok": False, "v": 1, "kind": "error", "message": "no " + str(op)})
 '''
@@ -144,11 +148,26 @@ def test_the_parent_asks_a_process_and_gets_the_same_table(tmp_path: Path) -> No
     assert isinstance(found[0], Element)
     assert found[0].actions == frozenset({"click"})
     assert reader.skipped == 2 and reader.errors == 1, "the counters still mean what they meant"
+    assert reader.unnamed == 3, (
+        "the helper's count of controls with no words has to survive the boundary: it is the "
+        "number a session needs to say a window publishes no names instead of calling the "
+        "control absent"
+    )
     assert asked == [], "a helper that answers is not a death"
     pump = reader._pump_thread
     assert pump is not None and pump.is_alive()
     reader.close()
     assert not pump.is_alive() and reader._pump_thread is None
+
+
+def test_an_answer_from_a_helper_without_the_unnamed_count_reads_as_zero(tmp_path: Path) -> None:
+    """A helper older than the field is not an error: absent means none counted, not a raise."""
+    reader = ProcessReader(argv=child(tmp_path, "answer-old"))
+    try:
+        reader.read(reader.window())
+        assert reader.unnamed == 0
+    finally:
+        reader.close()
 
 
 def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -> None:

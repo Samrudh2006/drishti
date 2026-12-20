@@ -217,6 +217,10 @@ class ProcessReader:
         # that logged `reader.skipped` still logs a number.
         self.skipped = 0
         self.errors = 0
+        # How many of the elements it returned carry no words at all. The helper has always
+        # answered this and the parent used to drop it, so a session on Windows could not
+        # report the one thing a window whose toolkit publishes no names needs said.
+        self.unnamed = 0
         self.cached_read = False
         self.timed_out = False
         self.starts = 0
@@ -281,6 +285,7 @@ class ProcessReader:
         answer = self._ask("read", **fields)
         self.skipped = int(answer.get("skipped") or 0)
         self.errors = int(answer.get("errors") or 0)
+        self.unnamed = int(answer.get("unnamed") or 0)
         self.cached_read = bool(answer.get("cached"))
         return tree_from_json(answer)
 
