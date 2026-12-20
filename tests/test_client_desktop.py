@@ -30,9 +30,20 @@ from drishti.harness import Harness
 # How long a stand-in desktop call takes. Long enough that a loop held for its whole
 # duration is unmistakable, short enough that the suite does not notice it.
 CALL_S = 0.3
-# What counts as "the loop kept running". A tenth of the call: an order of magnitude
-# below the block being measured, and far above the few milliseconds a tick costs.
-FREE_S = 0.1
+# What counts as "the loop kept running", as a share of the operation it ran beside.
+#
+# The property every one of these tests holds is that the loop was not held for the
+# operation's duration, so the bound is a share of that duration rather than a constant
+# beside it. A fixed 100 ms said nothing about the work being measured, and on a loaded
+# runner a loop that was demonstrably free measured 194 ms beside a 300 ms call and
+# failed an assertion whose intent it satisfied (run 50695315496, macos job 156431743272,
+# head d364d7cb) - while the same head's other macos run passed the same test.
+#
+# Three quarters sits below the paired test's own line for a held loop - that one needs
+# the gap to be over four fifths of the call - so a loop that really was blocked still
+# fails, with room between the two bounds. Every assertion below has been checked that
+# way: with the operation moved onto the loop, each one fails.
+FREE_SHARE = 0.75
 
 
 def longest_gap(call: Any) -> tuple[Any, float]:
@@ -91,7 +102,9 @@ def test_a_desktop_call_does_not_hold_the_loop(desktop_worker: DesktopThread) ->
         await thread.acall(time.sleep, CALL_S)
 
     _answer, gap = longest_gap(off_the_loop)
-    assert gap < FREE_S, f"the loop went {gap:.2f}s without running while a {CALL_S}s call was in flight"
+    assert gap < CALL_S * FREE_SHARE, (
+        f"the loop went {gap:.2f}s without running while a {CALL_S}s call was in flight"
+    )
 
 
 def test_every_desktop_call_lands_on_one_thread(desktop_worker: DesktopThread) -> None:
@@ -242,7 +255,9 @@ def test_the_loop_stays_free_while_the_owning_thread_works() -> None:
             await desk.acall(time.sleep, CALL_S)
 
         _answer, gap = longest_gap(off_the_loop)
-    assert gap < FREE_S, f"the loop went {gap:.2f}s without running while a {CALL_S}s call was in flight"
+    assert gap < CALL_S * FREE_SHARE, (
+        f"the loop went {gap:.2f}s without running while a {CALL_S}s call was in flight"
+    )
 
 
 def test_the_actor_is_built_on_the_owning_thread() -> None:
@@ -280,7 +295,9 @@ def test_a_line_is_carried_out_off_the_loop_on_the_desktop_thread() -> None:
     outcome, gap = longest_gap(carry)
     assert outcome.ok and outcome.via == "slow-actor"
     assert actor.ran, "the line never reached the desktop"
-    assert gap < FREE_S, f"the loop went {gap:.2f}s without running while a line was carried out"
+    assert gap < CALL_S * FREE_SHARE, (
+        f"the loop went {gap:.2f}s without running while a line was carried out"
+    )
     assert actor.on is not None and actor.on != threading.get_ident()
 
 
@@ -307,7 +324,9 @@ def test_the_stand_in_client_answers_off_the_loop_too() -> None:
     _answer, gap = longest_gap(answer)
     assert harness.result.steps and harness.result.steps[0]["ok"]
     assert sent and sent[-1]["type"] == "computer.command.results"
-    assert gap < FREE_S, f"the loop went {gap:.2f}s without running while the harness answered"
+    assert gap < CALL_S * FREE_SHARE, (
+        f"the loop went {gap:.2f}s without running while the harness answered"
+    )
 
 
 def test_a_refused_line_is_written_to_the_log_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
