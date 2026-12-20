@@ -208,7 +208,9 @@ def test_the_apartment_state_is_asked_on_the_thread_that_asks() -> None:
     state = comthread.apartment_state()
 
     if sys.platform == "win32":
-        assert state in {"none", "STA", "MTA"} or state.startswith("unknown"), state
+        # APTTYPE_NA and APTTYPE_MAINSTA are apartments too: the check used to accept
+        # only two names, so a main single-threaded apartment failed it as "type 3".
+        assert state in {"none", "STA", "MTA", "NA", "MAINSTA"} or state.startswith("unknown"), state
     else:
         assert state == "n/a (not Windows)", state
     assert comthread.os_thread_id() is None or isinstance(comthread.os_thread_id(), int)

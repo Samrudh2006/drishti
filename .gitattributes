@@ -17,3 +17,8 @@ docs/**/*.css text eol=lf
 docs/**/*.js text eol=lf
 docs/**/*.json text eol=lf
 docs/**/*.webmanifest text eol=lf
+
+# A shell script with CRLF line endings is not a shell script: `bash -n` returns 1 with
+# an empty stderr on the Windows runner, which is how test_the_shell_script_parses failed
+# there. The checkout is where the bytes change, so the checkout is where it is pinned.
+*.sh text eol=lf

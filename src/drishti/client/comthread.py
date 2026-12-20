@@ -53,7 +53,10 @@ def apartment_state() -> str:
             return "none"
         if code != 0:
             return f"unknown (0x{code:08X})"
-        return {0: "STA", 1: "MTA"}.get(kind.value, f"type {kind.value}")
+        # APTTYPE: 0 STA, 1 MTA, 2 NA, 3 MAINSTA. The line exists to be read by a person,
+        # so it says the name; "type 3" was a number where a word belonged, and the
+        # Windows runner is where a main single-threaded apartment turns up.
+        return {0: "STA", 1: "MTA", 2: "NA", 3: "MAINSTA"}.get(kind.value, f"type {kind.value}")
     except Exception:  # the measurement must never be the thing that fails
         return "unknown"
 
