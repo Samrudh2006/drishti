@@ -54,7 +54,7 @@ def test_the_windows_walk_visits_every_child_not_the_first_four() -> None:
 
 def test_the_windows_walks_only_limits_are_depth_and_total() -> None:
     """The two caps that exist, named: levels and total elements. Neither is four."""
-    assert MAX_DEPTH == 8 and MAX_ELEMENTS == 400
+    assert MAX_DEPTH == 16 and MAX_ELEMENTS == 400
     # A chain deeper than the depth cap stops at the cap and says how many it skipped.
     root = Control("level 0")
     node = root

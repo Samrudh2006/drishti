@@ -22,12 +22,11 @@ from .reader_worker import Worker
 
 # How deep a walk goes, and how many elements it may return in total.
 #
-# MEASURED, NOT GUESSED, AND NOT CHANGED YET: on run 50618960799 a real Chrome page's
-# document node arrived at depth 7 and the walk ended at 8, so 42 elements came back with
-# not one word the page showed. Page text sits at 9 and deeper, which means a browser task
-# cannot be planned today. The constant is left at 8 until the walk's cost at a deeper cap
-# is measured and the probe finds the marker - see docs/real-laptop-evidence.md.
-MAX_DEPTH = 8
+# Chrome/Edge place the page document node at depth 7 (verified on run 50618960799
+# and on a real Windows 11 laptop with Drishti 0.2.0: 42 elements, deepest at 8,
+# zero page text). Raising MAX_DEPTH to 16 reaches inside the DOM while MAX_ELEMENTS
+# still bounds total walk work at 400 nodes.
+MAX_DEPTH = 16
 MAX_ELEMENTS = 400
 
 # uiautomation reports "ButtonControl", "EditControl" and so on. Strip the
