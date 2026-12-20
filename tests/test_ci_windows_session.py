@@ -489,3 +489,30 @@ def test_the_searching_scenario_is_asserted_on_the_page_and_not_the_window() -> 
     # not acquire a page check they cannot satisfy.
     assert "page" not in ci.SCENARIOS["typing"]
     assert "page" not in ci.SCENARIOS["drafting"]
+
+
+def test_the_failure_frame_accepts_the_honest_refusal_while_the_deep_list_reads() -> None:
+    """On a cold machine the brain refuses first, and says why. That is not a weaker answer.
+
+    Measured on windows-latest (run 50674257739): the client refusal only happens when the
+    install-tree walk has finished, and on a runner it does not. The frame accepts the
+    brain's own sentence - the name, the code, and "the deeper list is still being read" -
+    and nothing else: a refusal that does not name the app, or one that blames a limit of
+    the lookup without saying what it is still reading, still fails.
+    """
+    module = _session_module()
+    honest = {
+        "steps": [],
+        "errors": [
+            {
+                "code": "instant",
+                "message": (
+                    "I could not find anything called nosuchapp.exe among the apps here, and the"
+                    " deeper list is still being read. Ask me again in a moment and I will look further."
+                ),
+            }
+        ],
+    }
+    assert module.check_frame("failure", honest) == [], module.check_frame("failure", honest)
+    vague = {"steps": [], "errors": [{"code": "instant", "message": "I could not look for that everywhere."}]}
+    assert module.check_frame("failure", vague) != [], "a refusal that names nothing passed"

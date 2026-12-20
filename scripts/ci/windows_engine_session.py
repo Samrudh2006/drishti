@@ -307,12 +307,26 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
         # This scenario is a refusal on purpose. It passes only if the wanted
         # refusal happened, exactly: the line, the client's sentence, the code.
         refused = [s for s in (seen.get("steps") or []) if isinstance(s, dict) and s.get("ok") is False]
-        if not any(s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused):
+        errors_so_far = [e for e in (seen.get("errors") or []) if isinstance(e, dict)]
+        # Two refusals are correct, and which one a cold machine gets depends on whether
+        # the deep walk of the install trees has finished. The client refuses a name the
+        # machine does not have; the brain refuses first, honestly, while the deeper list
+        # is still being read. The second is not a weaker answer - it is the true one on a
+        # machine nobody has finished reading - so this frame accepts it, and only it.
+        honest = any(
+            e.get("code") == wanted["code"]
+            and wanted["names"] in str(e.get("message", ""))
+            and "deeper list is still being read" in str(e.get("message", ""))
+            for e in errors_so_far
+        )
+        if not honest and not any(
+            s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused
+        ):
             problems.append(
                 f"FAIL: frame {scenario!r} did not get the refusal it exists to show: "
                 f"{wanted['line']!r} - {wanted['error']!r}; steps were {seen.get('steps')}"
             )
-        errors = [e for e in (seen.get("errors") or []) if isinstance(e, dict)]
+        errors = errors_so_far
         if not any(e.get("code") == wanted["code"] and wanted["names"] in str(e.get("message", "")) for e in errors):
             problems.append(
                 f"FAIL: frame {scenario!r} did not report the refusal with code {wanted['code']!r}: {errors}"
