@@ -124,7 +124,10 @@ def main(argv: list[str] | None = None) -> int:
         address = f"ws://{host}:{args.port}/v1/session"
         run_folder = folder / "press-run"
         run_folder.mkdir(exist_ok=True)
-        code, _shot = csc.run_exe(args.exe, address, run_folder)
+        # The app the client acts in is the probe, not the default Notepad: run 50612116569
+        # carried the plan into Notepad's table and the engine refused it with "element 2 is
+        # not in the table this turn was shown" - the right refusal for the wrong window.
+        code, _shot = csc.run_exe(args.exe, address, run_folder, target=WINDOW)
         print(f"client exited with {code}", flush=True)
         time.sleep(2.0)
         after = count_in(state)
