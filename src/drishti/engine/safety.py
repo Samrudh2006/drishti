@@ -745,6 +745,16 @@ class SafetyGate:
                     "writing the clipboard replaces what you had copied, so I am asking first",
                     code=PROVENANCE_CONFIRM,
                 )
+        if cmd.verb == "drag":
+            # A drag is a click that carries something and lets go at a point the gate
+            # cannot read: a folder, a slider, a selection dropped on a delete button. A
+            # click with no reported control already asks for that reason; a drag asks
+            # for it and carries more.
+            return Verdict(
+                "confirm",
+                "this drags from one point to another, and the drop can land on anything, so I am asking first",
+                code=FOCUS,
+            )
         if cmd.verb == "copy":
             # `copy` is the same act as `clipboard write` by another name: a region of the
             # screen goes on the clipboard and what the person had there is gone. Asking
