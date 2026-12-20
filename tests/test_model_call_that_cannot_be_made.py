@@ -12,7 +12,6 @@ import asyncio
 from typing import Any
 
 import httpx
-import pytest
 
 from drishti.clock import SessionClock
 from drishti.engine.adapter import OurBrain, Result
@@ -23,7 +22,6 @@ from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
 from drishti.server.session import failure_message
 
-vendored = pytest.importorskip("drishti.brain.loop")
 from tests.test_engine_vendored_parity import Brain, BrainConfig, Ring, Sink  # noqa: E402
 
 NAME = "openrouter:google/gemini-3.1-flash-lite"

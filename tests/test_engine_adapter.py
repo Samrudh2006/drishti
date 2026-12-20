@@ -9,7 +9,6 @@ import pytest
 
 from drishti.engine.adapter import OurBrain, Result
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402

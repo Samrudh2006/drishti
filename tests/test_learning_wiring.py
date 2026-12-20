@@ -12,7 +12,7 @@ from drishti.cli import _cmd_lessons, _cmd_skills
 from drishti.intelligence import catalogue
 from drishti.lessons import Lessons
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
+import drishti.brain.loop as vendored_brain
 Brain = vendored_brain.Brain
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402

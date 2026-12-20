@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
 
 from drishti.engine.adapter import OurBrain
 from drishti.engine.gate import Frame
@@ -19,7 +18,6 @@ from drishti.engine.loop import EngineLoop, Outcome, Turn
 
 from tests.test_engine_vendored_parity import Provider, Ring, Sink
 
-pytest.importorskip("drishti.brain.loop")
 from drishti.brain.loop import BrainConfig  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402

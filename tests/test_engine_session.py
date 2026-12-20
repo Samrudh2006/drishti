@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
 
 from drishti.engine.session import SessionOurBrain
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402

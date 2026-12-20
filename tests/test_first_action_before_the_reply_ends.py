@@ -26,14 +26,13 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-import pytest
 from PIL import Image
 
 from drishti.engine.decide import Decision, parse
 from drishti.engine.gate import Frame as OurFrame
 from drishti.engine.loop import EngineLoop, Outcome
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
+import drishti.brain.loop as vendored_brain
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.adapter import OurBrain  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402

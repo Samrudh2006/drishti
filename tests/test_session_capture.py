@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from drishti.capture import backends, displays
 from drishti.config import Config
 from drishti.server.session import Session
 
@@ -49,8 +50,6 @@ def session(tmp_path: Path) -> Session:
 def fake_capture(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Capture that never touches a screen, and records that it was started."""
     started: list[str] = []
-    backends = pytest.importorskip("drishti.capture.backends")
-    displays = pytest.importorskip("drishti.capture.displays")
 
     def make_backend(*args: Any, **kwargs: Any) -> Any:
         started.append("backend")

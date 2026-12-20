@@ -35,9 +35,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.act.executor import ExecResult  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.elements import parse_table  # noqa: E402

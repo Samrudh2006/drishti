@@ -18,14 +18,13 @@ import io
 from dataclasses import dataclass, field
 from typing import Any
 
-import pytest
 from PIL import Image
 
 from drishti.engine.decide import Decision, parse
 from drishti.engine.gate import Frame as OurFrame
 from drishti.engine.loop import EngineLoop, Outcome
 
-vendored_brain = pytest.importorskip("drishti.brain.loop")
+import drishti.brain.loop as vendored_brain
 from drishti.act.events import HeldState  # noqa: E402
 from drishti.act.executor import ExecResult  # noqa: E402
 from drishti.capture.ring import FrameRing  # noqa: E402
