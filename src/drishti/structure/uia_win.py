@@ -20,6 +20,13 @@ from typing import Any, Iterable
 from .elements import Element, Rect, ROLE_ACTIONS, dump
 from .reader_worker import Worker
 
+# How deep a walk goes, and how many elements it may return in total.
+#
+# MEASURED, NOT GUESSED, AND NOT CHANGED YET: on run 50618960799 a real Chrome page's
+# document node arrived at depth 7 and the walk ended at 8, so 42 elements came back with
+# not one word the page showed. Page text sits at 9 and deeper, which means a browser task
+# cannot be planned today. The constant is left at 8 until the walk's cost at a deeper cap
+# is measured and the probe finds the marker - see docs/real-laptop-evidence.md.
 MAX_DEPTH = 8
 MAX_ELEMENTS = 400
 

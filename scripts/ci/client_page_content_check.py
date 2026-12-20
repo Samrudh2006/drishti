@@ -94,14 +94,25 @@ def classify(reply: dict) -> tuple[str, str]:
             "candidate 2: the walk stops at the document node",
             f"{len(elements)} elements, a document node is there and nothing inside it carries a name",
         )
-    if has_document and not page_nodes:
-        return "candidate 2: depth", f"{len(elements)} elements, document node present, no page children"
+    depths = [int(element.get("depth") or 0) for element in elements]
+    deepest = max(depths) if depths else 0
+    if has_document and deepest >= 8 and not page_nodes:
+        return (
+            "candidate 2: the walk stops at its depth cap",
+            f"{len(elements)} elements, document node present, deepest element at depth {deepest}",
+        )
     if BUTTON in text:
         return "page content is partly there", "the button is named but the marker is not"
     if not has_document:
         return (
             "candidate 3: this is not the page's window",
             f"{len(elements)} elements, none of them a document node: {roles[:8]}",
+        )
+    if has_document and deepest >= 8:
+        return (
+            "candidate 2: the walk stops at its depth cap",
+            f"{len(elements)} elements, document node present, deepest element at depth {deepest}, "
+            "and no marker above it",
         )
     return "candidate 1: the page tree is not built yet", f"{len(elements)} elements, none carries the marker"
 
