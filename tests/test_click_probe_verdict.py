@@ -122,3 +122,16 @@ def test_the_control_window_belongs_to_the_app_the_guard_refuses() -> None:
     assert "-File" in argv and argv[-2].endswith("probe.ps1"), argv
     assert "drishti-refusal-probe" in check.REFUSAL_APP
     assert ".count" in check.REFUSAL_APP and ".rect" in check.REFUSAL_APP
+
+
+def test_the_refusal_is_read_from_the_brain_because_that_is_where_it_is_written() -> None:
+    """The control looked in the client log for a sentence the brain writes.
+
+    On ca993b70 the refusal happened and the control called it a dropped click, because the
+    brain wrote `sink returned for 'click 288 213': ok=False detail='Drishti does not act in
+    terminal or shell windows'` and the client log held three startup lines and nothing else.
+    The guard runs where the line is judged; the client only carries the answer back.
+    """
+    brain = "engine: sink returned for 'click 288 213': ok=False detail='Drishti does not act in terminal or shell windows'\n"
+    assert check.product_refusal(brain) == "Drishti does not act in terminal or shell windows"
+    assert check.click_verdict(0, check.product_refusal(brain))[0] == "refused"

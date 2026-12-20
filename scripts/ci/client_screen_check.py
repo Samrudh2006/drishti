@@ -800,7 +800,15 @@ def _refusal_control(
             pressed = _probe_count(state)
             log_path = run_folder / "client.log"
             log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-            refusal = product_refusal(log_text)
+            # The refusal is the BRAIN's sentence, not the client's: the guard runs where the
+            # line is judged and the client only carries the answer back. Reading the client
+            # log alone is why this control reported `dropped` for a refusal that had already
+            # happened - on ca993b70 the brain wrote `sink returned for 'click 288 213':
+            # ok=False detail='Drishti does not act in terminal or shell windows'` while the
+            # client log held three startup lines and nothing else.
+            brain_path = folder / "brain-refuse.log"
+            brain_text = brain_path.read_text(encoding="utf-8", errors="replace") if brain_path.exists() else ""
+            refusal = product_refusal(brain_text) or product_refusal(log_text)
             verdict, sentence = click_verdict(pressed, refusal)
             ok = verdict == "refused"
             print(f"refusal control: client exited with {code}", flush=True)
