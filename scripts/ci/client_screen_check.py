@@ -820,8 +820,14 @@ def _refusal_control(
                     "dropped click look the same in this check"
                 )
             if not ok:
-                print("--- client log (refusal control) ---", flush=True)
-                print(tail(log_path, 3000), flush=True)
+                # Every file that run wrote, because a client that dies without a word is
+                # the case where the check must not guess. The first version printed only
+                # client.log, and the run that failed had three startup lines in it and
+                # nothing else - the reason was in a file the check did not read.
+                for path in (log_path, run_folder / "client.out", run_folder / "client.err",
+                             folder / "brain-refuse.log"):
+                    print(f"--- {path.name} (refusal control) ---", flush=True)
+                    print(tail(path, 3000), flush=True)
         finally:
             brain.terminate()
             try:
