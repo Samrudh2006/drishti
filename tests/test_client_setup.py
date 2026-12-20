@@ -538,7 +538,12 @@ def test_speech_routes_use_the_brains_report_and_the_configured_stt_key(monkeypa
     assert checked == [exe]
     assert missing["kind"] == "needs-model"
     assert "You can type now" in missing["detail"]
-    assert missing["command"].endswith("speech-model install parakeet:v3")
+    # The model the page offers is the one the brain prefetches and the one that hears
+    # Telugu (session_build._prefetch, evals/stt/RESULTS.md): it used to offer
+    # parakeet:v3, 670 MB, which cannot hear Telugu at all, on a Telugu-first product.
+    assert missing["command"].endswith("speech-model install swanada:te")
+    assert missing["fetch"] == "swanada:te"
+    assert "186 MB" in missing["detail"]
     local = setup.speech_state(cfg, read=lambda _: ["whisper:small ready", "parakeet:v3 ready"])
     assert local["kind"] == "local"
     assert "parakeet:v3 on this PC" in local["detail"]

@@ -176,6 +176,45 @@ def speech_status_lines(exe: Path | None) -> list[str]:
     return result.stdout.splitlines()
 
 
+def speech_fetch(cfg: config_module.Config) -> tuple[str, int]:
+    """The model the page offers to download, and how many bytes it is.
+
+    The Indic tier, because that is the recogniser this product ships for Telugu and
+    Hindi and the one the brain prefetches at start (`session_build._prefetch`). A
+    config that names one of local_speech's own models keeps that one: the person said
+    which model they want. The size is summed from the same catalog the download hashes
+    against, so the number on the button cannot drift from what arrives.
+    """
+    from ..audio import local_speech
+    from ..voice import swanada
+
+    spec = str(getattr(cfg, "stt", "") or "").strip()
+    if local_speech.is_local(spec):
+        return spec, sum(size for _, size, _ in local_speech.MODELS[spec].files.values())
+    language = str(getattr(cfg, "stt_language", "") or "").strip().lower()[:2]
+    if language not in swanada.WEIGHTS:
+        language = "te"  # the language the brain prefetches when nobody named one
+    return f"swanada:{language}", swanada.WEIGHTS[language].total
+
+
+SPEECH_NAMES = {"te": "the Telugu model", "hi": "the Hindi model"}
+
+
+def speech_size_text(spec: str) -> str:
+    """The size, in the words the brain's own sentence uses. One source for both."""
+    from ..audio import local_speech
+    from ..voice import swanada
+
+    if spec.startswith("swanada:"):
+        return swanada.size_text(spec.split(":", 1)[1])
+    return f"{sum(size for _, size, _ in local_speech.MODELS[spec].files.values()) // 1_000_000} MB"
+
+
+def speech_label(spec: str) -> str:
+    language = spec.split(":", 1)[1] if spec.startswith("swanada:") else ""
+    return SPEECH_NAMES.get(language, spec)
+
+
 def speech_state(
     cfg: config_module.Config,
     *,
@@ -218,13 +257,25 @@ def speech_state(
             "kind": "needs-model",
             "detail": "Voice needs a speech model. Offline mode is on, so downloads are off. You can still type.",
         }
-    model = cfg.stt if local_speech.is_local(cfg.stt) or vendor == "swanada" else local_speech.DEFAULT
+    model, size = speech_fetch(cfg)
     command = "drishti" if exe is None else "& '" + str(exe).replace("'", "''") + "'"
-    return {
+    answer: dict[str, Any] = {
+        # The size is on the page before the press, not after it: a 186 MB download
+        # with no number is how a first run reads as a hang.
         "kind": "needs-model",
-        "detail": "Voice needs a speech model. You can type now, or install one with this command:",
+        # The number is the brain's own: `swanada.size_text` sums the same WEIGHTS the
+        # install hashes against, so the button and the brain's first line cannot drift.
+        "detail": (
+            f"Voice needs a speech model: {speech_label(model)}, {speech_size_text(model)}, "
+            "downloaded once. You can type now, or download it here:"
+        ),
         "command": f"{command} speech-model install {model}",
+        "fetch": model,
+        "fetch_label": speech_label(model),
+        "mb": size // 1_000_000,
+        "bytes": size,
     }
+    return answer
 
 
 def upgrade() -> dict[str, Any]:
@@ -365,6 +416,164 @@ class Puller:
             "error": self.error,
             "last": self.lines[-3:],
         }
+
+
+class SpeechPuller:
+    """The speech model download, started from the page and watched from the page.
+
+    The page used to hand a person a command to copy into a terminal they were never
+    told how to open - a quoted path to the packaged brain, then `speech-model install
+    swanada:te` - and nothing said how big it was or whether it had started. The brain
+    already prints `progress 0.42`, then `ready` or `error <sentence>`; this runs it and
+    keeps those lines, and it never invents a percentage the brain did not print.
+
+    Offline is refused before a process starts, in the same sentence the terminal gets.
+    """
+
+    def __init__(
+        self,
+        exe: Path | None = None,
+        spawn: Callable[[list[str]], Any] | None = None,
+        on_ready: Callable[[], Any] | None = None,
+    ) -> None:
+        self._exe = exe
+        # Called once when the download lands: the reading that says "needs-model" is
+        # cached, and without this the row keeps saying it after the model is on disk -
+        # a page that is honest about a state it has stopped checking.
+        self._on_ready = on_ready
+        self._spawn = spawn or self._popen
+        self._process: Any = None
+        self._thread: threading.Thread | None = None
+        self.spec = ""
+        self.state = "idle"  # idle | running | done | failed
+        self.percent = 0
+        self.error = ""
+        self.lines: list[str] = []
+
+    @staticmethod
+    def _popen(argv: list[str]) -> Any:
+        return subprocess.Popen(  # noqa: S603 - the argv is built here, not by a caller
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
+    def argv(self, spec: str) -> list[str]:
+        """What to run: the packaged brain beside this client, or this interpreter."""
+        if self._exe is not None:
+            return [str(self._exe), "speech-model", "install", spec]
+        if getattr(sys, "frozen", False):
+            raise OSError("no packaged brain was found")
+        return [sys.executable, "-m", "drishti", "speech-model", "install", spec]
+
+    def begin(self, spec: str, *, offline: bool = False) -> bool:
+        """Start the download. False when one is running, or nothing can start it."""
+        if self.state == "running":
+            return False
+        if offline:
+            from .. import offline as offline_module
+
+            self.state = "failed"
+            self.error = offline_module.feature_refused("the on-device speech download", "the network")
+            return False
+        try:
+            argv = self.argv(spec)
+            self._process = self._spawn(argv)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            self.state = "failed"
+            self.error = f"the download could not start ({type(exc).__name__}: {exc})"
+            return False
+        self.spec, self.state, self.percent, self.error, self.lines = spec, "running", 0, "", []
+        self._thread = threading.Thread(target=self._watch, name="drishti-speech", daemon=True)
+        self._thread.start()
+        return True
+
+    def _watch(self) -> None:
+        process = self._process
+        out = getattr(process, "stdout", None)
+        try:
+            for line in out or ():
+                text = str(line).strip()
+                if not text:
+                    continue
+                self.lines = (self.lines + [text])[-40:]
+                if text.startswith("progress "):
+                    try:
+                        self.percent = max(self.percent, min(100, int(float(text.split()[1]) * 100)))
+                    except (IndexError, ValueError):
+                        pass
+                elif text.startswith("error "):
+                    # The brain's own sentence: it names what failed and what still works.
+                    self.error = text[len("error ") :]
+                elif text == "ready":
+                    self.state, self.percent = "done", 100
+            code = process.wait()
+        except Exception as exc:
+            self.state = "failed"
+            self.error = f"the download stopped ({type(exc).__name__}: {exc})"
+            return
+        if self.state == "done" and self._on_ready is not None:
+            try:
+                self._on_ready()
+            except Exception as exc:  # a stale reading must not become a crashed watcher
+                print(f"speech: the model landed but the reading was not refreshed ({type(exc).__name__}: {exc})")
+        if self.error:
+            self.state = "failed"
+        elif self.state != "done":
+            self.state = "failed" if code else "done"
+            if code:
+                self.error = f"the download stopped (the brain exited {code}). Try again."
+            else:
+                self.percent = 100
+
+    def stop(self) -> None:
+        process, self._process = self._process, None
+        if process is not None and getattr(process, "poll", lambda: 0)() is None:
+            try:
+                process.kill()
+            except Exception:
+                pass
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "state": self.state,
+            "spec": self.spec,
+            "percent": self.percent,
+            "error": self.error,
+            "last": self.lines[-3:],
+        }
+
+
+def reconnect() -> dict[str, Any]:
+    """What to do when the page cannot reach Drishti, in this build's own terms.
+
+    A packaged install has a Start entry because the installer makes one. A checkout
+    does not, and telling a person who installed from source to open Drishti from Start
+    sends them to a menu item that does not exist on their machine - the same frozen-only
+    assumption as an `.exe` path or a `winget` line. The instruction is chosen by the
+    same test the client uses to decide whether it is installed
+    (`client.__main__._is_installed`: `sys.frozen`), and a source install is given the
+    command that starts it, which is what `run.bat` does.
+
+    This is the one place the sentence is written. The page renders it in the first
+    card and in the first-task area, so the two cannot disagree about the same fact.
+    """
+    if bool(getattr(sys, "frozen", False)):
+        return {
+            "installed": True,
+            "sentence": "Drishti is not answering on this PC. Open Drishti from Start, then press Retry.",
+            "command": "",
+            "restart": "Choose Quit Drishti at the top, then open Drishti from Start.",
+        }
+    return {
+        "installed": False,
+        "sentence": "Drishti is not answering on this PC. Start it where you installed it, then press Retry:",
+        "command": "run.bat",
+        "restart": "Choose Quit Drishti at the top, then start it again with run.bat.",
+    }
 
 
 KEY_ENV = "OPENROUTER_API_KEY"
@@ -1072,6 +1281,14 @@ class SetupServer:
         from .. import offline as offline_module
 
         self.puller = Puller(offline=offline_module.on(cfg or config_module.load_config()))
+        # The speech model, on the same terms: a process this panel starts, watched from
+        # the page, and refused before it starts when the machine is offline.
+        self.speech_puller = SpeechPuller(
+            exe=speech_exe,
+            # Read again, once, when the model lands: the row must say the model is
+            # present without anyone pressing Check again.
+            on_ready=lambda: self.speech(again=True),
+        )
         self._local: dict[str, Any] | None = None
 
     # -- the reading the page shows
@@ -1191,6 +1408,7 @@ class SetupServer:
             "local": self.local() if measured else (self._local or LOCAL_MEASURING),
             "speech": self.speech() if measured else (self._speech_reading() or SPEECH_MEASURING),
             "pull": self.puller.as_dict(),
+            "speechpull": self.speech_puller.as_dict(),
             "key_env": KEY_ENV,
             "done": self.done,
             "closed": self.closed,
@@ -1200,6 +1418,9 @@ class SetupServer:
             # Read on every poll, so the card appears when the brain asks and goes
             # when the answer is given, without the page reloading itself.
             "consent": self.consent_state(),
+            # The one sentence for "cannot reach Drishti", so the first card and the
+            # first-task area cannot say two different things about the same condition.
+            "reconnect": reconnect(),
         }
 
     def consent_state(self) -> dict[str, Any]:
@@ -1318,6 +1539,7 @@ class SetupServer:
         if self.phones is not None:
             self.phones.stop()
         self.puller.stop()
+        self.speech_puller.stop()
 
     # -- the door
     def _base(self) -> str:
@@ -1485,6 +1707,24 @@ class SetupServer:
                         {
                             "started": started,
                             "error": "" if started else setup.puller.error or "a download is already running",
+                            "state": setup.state(),
+                        },
+                    )
+                    return
+                if rest == "api/speech":
+                    # The page's own button. The model is the one the panel named, and
+                    # the size was on the page before this press.
+                    from .. import offline as offline_module
+
+                    spec = str(body.get("spec") or "").strip()
+                    if not spec:
+                        spec, _size = speech_fetch(setup.cfg or config_module.load_config())
+                    started = setup.speech_puller.begin(spec, offline=offline_module.on(setup.cfg))
+                    self._json(
+                        HTTPStatus.OK,
+                        {
+                            "started": started,
+                            "error": "" if started else setup.speech_puller.error or "a download is already running",
                             "state": setup.state(),
                         },
                     )

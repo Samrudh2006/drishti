@@ -141,9 +141,26 @@ def installed(language: str) -> bool:
     return all((home / f.name).is_file() and (home / f.name).stat().st_size == f.size for f in weights.files)
 
 
+def size_text(language: str) -> str:
+    """A model's size in words a person reads, summed from the weights this build pins.
+
+    It was the literal "186 MB" in three sentences while the page computed its own number
+    from `WEIGHTS`: the same fact written twice, which is how the hotkey, the `.bat` and
+    the consent each ended up disagreeing with themselves. Below a gigabyte it is whole
+    megabytes, truncated rather than rounded - 186,525,476 bytes is "186 MB" and not
+    "187 MB", which is the number this project writes everywhere, and a download line
+    that rounds up overstates what is about to arrive. Above a gigabyte it is one decimal
+    of a gigabyte, because "1.2 GB" is a sentence and "1234567890 bytes" is not.
+    """
+    total = WEIGHTS[language].total if language in WEIGHTS else 0
+    if total >= 1_000_000_000:
+        return f"{total / 1_000_000_000:.1f} GB"
+    return f"{total // 1_000_000} MB"
+
+
 def start_line(language: str) -> str:
     name = LANGUAGE_NAMES.get(language, language)
-    return f"{name} speech needs a one-time 186 MB model. Downloading it now."
+    return f"{name} speech needs a one-time {size_text(language)} model. Downloading it now."
 
 
 def ready_line(language: str) -> str:
@@ -162,7 +179,7 @@ def halfway_line(language: str, percent: int = 50) -> str:
 def absent_line(language: str) -> str:
     name = LANGUAGE_NAMES.get(language, language)
     tail = STILL_WORKS.get(language, STILL_WORKS["en"])
-    return f"{name} speech needs a one-time 186 MB model and there is no connection to fetch it. {tail}"
+    return f"{name} speech needs a one-time {size_text(language)} model and there is no connection to fetch it. {tail}"
 
 
 def stopped_line(language: str, percent: int) -> str:
@@ -195,7 +212,7 @@ def unwired_line(language: str) -> str:
     name = LANGUAGE_NAMES.get(language, language)
     tail = STILL_WORKS.get(language, STILL_WORKS["en"])
     return (
-        f"{name} speech needs a one-time 186 MB model and this build cannot download it. {tail}"
+        f"{name} speech needs a one-time {size_text(language)} model and this build cannot download it. {tail}"
     )
 
 

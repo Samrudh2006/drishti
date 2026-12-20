@@ -89,7 +89,8 @@ PAGE = """<!doctype html>
   input[type=password] { font:inherit; flex:1; background:var(--code); color:var(--text); border:1px solid var(--line);
     border-radius:11px; padding:11px 13px; }
   #bar { height:8px; background:#202834; border-radius:999px; overflow:hidden; margin:10px 0 6px; }
-  #fill { height:100%; width:0%; background:var(--accent); transition:width .4s ease; }
+  #vbar { height:8px; background:#202834; border-radius:999px; overflow:hidden; margin:10px 0 6px; }
+  #fill, #vfill { height:100%; width:0%; background:var(--accent); transition:width .4s ease; }
   #pct { color:var(--dim); font-size:13px; }
   .muted { color:var(--dim); font-size:13px; }
   .hidden { display:none !important; }
@@ -137,6 +138,8 @@ PAGE = """<!doctype html>
   <h2>Get to your first task</h2>
   <p class="lead">Say what you want done. It looks at the screen, then does it.</p>
   <p class="sub" id="firstnext" role="status">Checking which models are ready&hellip;</p>
+  <p class="muted hidden" id="firstreconnect"></p>
+  <button class="ghost small hidden" id="retry">Retry</button>
   <button class="small hidden" id="practice">Try it now</button>
   <p class="muted" style="margin:10px 0 0" id="practicenote"></p>
 </div>
@@ -199,6 +202,21 @@ PAGE = """<!doctype html>
       <span class="note" id="keynote" role="status">Saved in your Windows user environment.</span>
     </details>
   </div>
+  <div id="voiceways">
+    <p><b>Understand speech on this PC</b></p>
+  <p class="sub" id="voiceroute">Checking voice setup&hellip;</p>
+    <div class="row hidden" id="voiceinstall">
+      <button class="small" id="voicefetch">Download the speech model</button>
+      <span class="note" id="voicenote" role="status"></span>
+    </div>
+    <div id="voiceprogress" class="hidden"><div id="vbar"><div id="vfill"></div></div><span id="vpct"></span></div>
+    <details id="voicecmd">
+      <summary>The command, if you prefer a terminal</summary>
+      <div class="row"><code id="voicecommand"></code>
+      <button class="ghost small" data-copy="voicecommand">Copy command</button></div>
+    </details>
+  </div>
+
 </div>
 
 <div class="card hidden" id="card-phone">
@@ -216,11 +234,6 @@ PAGE = """<!doctype html>
 
 <div class="card hidden" id="card-task">
   <h2>Your first task</h2>
-  <p class="sub" id="voiceroute">Checking voice setup&hellip;</p>
-  <div class="row hidden" id="voiceinstall">
-    <code id="voicecommand"></code>
-    <button class="ghost small" data-copy="voicecommand">Copy command</button>
-  </div>
   <textarea id="ask" aria-label="Task to run" placeholder="Open Notepad and type hello"></textarea>
   <div class="row" style="margin-top:10px">
     <button id="run">Run it</button>
@@ -326,7 +339,11 @@ function renderPhone(p) {
 function renderDetail() {
   const ready = state && state.model.ready;
   $("card-task").classList.toggle("hidden", !ready);
-  $("card-model").classList.toggle("hidden", !!ready && detail !== "card-model" && state.model.kind !== "demo");
+  // Kept open while a speech model can still be fetched: the voice row lives in this
+  // card because a speech model is something the brain thinks with, not a task, and a
+  // card that hides it the moment the chat model is ready hides the one thing left to do.
+  const voice = !!(state && state.speech && state.speech.fetch);
+  $("card-model").classList.toggle("hidden", !!ready && !voice && detail !== "card-model" && state.model.kind !== "demo");
   for (const id of ["card-phone", "card-hotkey"]) {
     $(id).classList.toggle("hidden", id !== detail);
   }
@@ -417,12 +434,14 @@ function renderTask(t) {
   box.innerHTML = "";
   if (!t) return;
   const hasTask = (t.tasks || []).length > 0;
-  if (t.status === "unread" || t.status === "starting" || (!hasTask && !(t.errors || []).length)) {
+  if (t.status === "unread" || t.status === "starting" || t.status === "unreachable" || (!hasTask && !(t.errors || []).length)) {
     const status = document.createElement("p");
     status.className = "muted";
-    status.textContent = t.status === "unread"
-      ? "Drishti couldn't read the task result. Check the app you asked it to use."
-      : t.status === "starting" ? "The task session is still starting." : "No tasks yet.";
+    status.textContent = t.status === "unreachable"
+      ? unreachable
+      : t.status === "unread"
+        ? "Drishti couldn't read the task result. Check the app you asked it to use."
+        : t.status === "starting" ? "The task session is still starting." : "No tasks yet.";
     box.appendChild(status);
   }
   const error = (t.errors || []).at(-1);
@@ -460,6 +479,32 @@ function renderTask(t) {
     said.textContent = t.said.slice(-2).join(" ");
     box.appendChild(said);
   }
+}
+
+function renderSpeech(speech, pull) {
+  // The size is on the button, and it comes from the panel's own reading of the model
+  // catalog - so it is on the page before the press, not after it. A progress line with
+  // no size is how a 186 MB download reads as a hang.
+  const fetch = speech.fetch || "";
+  const running = pull.state === "running";
+  const done = pull.state === "done";
+  $("voiceinstall").classList.toggle("hidden", !fetch || done);
+  if (fetch) {
+    $("voicefetch").textContent = "Download " + (speech.fetch_label || fetch)
+      + (speech.mb ? " (" + speech.mb + " MB)" : "");
+    $("voicefetch").disabled = running;
+  }
+  $("voiceprogress").classList.toggle("hidden", !running);
+  if (running) {
+    const percent = Math.max(0, Math.min(100, pull.percent || 0));
+    $("vfill").style.width = percent + "%";
+    $("vpct").textContent = percent + "%";
+  }
+  let note = "";
+  if (pull.state === "failed") note = pull.error || "The download stopped. Try again.";
+  else if (done) note = "The model is on this PC. Hold the keys and say what you want.";
+  else if (running) note = "Downloading, " + (pull.percent || 0) + " percent. It is not hung.";
+  text("voicenote", note);
 }
 
 function renderLocal(l, pull) {
@@ -553,7 +598,8 @@ function render(s) {
   text("voiceroute", speech.detail || "Could not check voice setup. You can still type.");
   text("hotkeyvoice", speech.detail || "Could not check voice setup. You can still type.");
   text("voicecommand", speech.command || "");
-  $("voiceinstall").classList.toggle("hidden", !speech.command);
+  $("voicecmd").classList.toggle("hidden", !speech.command);
+  renderSpeech(speech, s.speechpull || {});
   renderLocal(s.local, s.pull);
   renderPhone(s.phone);
   renderTask(s.task);
@@ -576,6 +622,36 @@ function renderConsent(c) {
   if (needed) $("consentlines").textContent = (c.lines || []).join("\\n");
 }
 
+let unreachable = "";
+
+function restartSentence() {
+  // Same rule as the unreachable sentence: the server says how this build restarts,
+  // because a checkout has no Start entry to send anyone to.
+  const r = (state && state.reconnect) || {};
+  return r.restart || "start Drishti again when you are ready.";
+}
+
+function sayUnreachable() {
+  // The sentence is the server's (`reconnect()` in setup.py), because only the server
+  // knows whether this build is the installed one. The fallback is for the first load,
+  // before any state has arrived: it names no menu and gives no order, because at that
+  // moment nothing here knows what this machine has.
+  const r = (state && state.reconnect) || {};
+  unreachable = r.sentence || "Drishti is not answering on this PC yet.";
+  text("firstnext", unreachable);
+  text("firstreconnect", r.command ? ("Start it with: " + r.command) : "");
+  $("firstreconnect").classList.toggle("hidden", !r.command);
+  $("retry").classList.remove("hidden");
+  // "Checking voice setup…" is a spinner for a process that is not running: while the
+  // page cannot reach Drishti, the voice line says what is true - it cannot be checked -
+  // instead of describing a check that will never finish.
+  text("voiceroute", "Voice cannot be checked until Drishti answers.");
+  text("hotkeyvoice", "Voice cannot be checked until Drishti answers.");
+  // The same truth in the first-task area: it said "The task session is still starting"
+  // for the same condition, which is two places disagreeing about one fact.
+  renderTask({status: "unreachable"});
+}
+
 async function load() {
   if (actionsPending || pollPending) return;
   pollPending = true;
@@ -584,9 +660,14 @@ async function load() {
     const r = await fetch(BASE + "/api/state", {cache: "no-store"});
     if (!r.ok) throw new Error();
     const data = await r.json();
-    if (generation === pollGeneration) render(data);
+    if (generation === pollGeneration) {
+      unreachable = "";
+      $("retry").classList.add("hidden");
+      $("firstreconnect").classList.add("hidden");
+      render(data);
+    }
   } catch (e) {
-    if (generation === pollGeneration) text("firstnext", "Can't reach Drishti. Close this window and open Drishti from Start.");
+    if (generation === pollGeneration) sayUnreachable();
   } finally {
     pollPending = false;
   }
@@ -605,9 +686,8 @@ async function post(path, body) {
     if (data.state) render(data.state);
     return data;
   } catch (e) {
-    const error = "Can't reach Drishti. Close this window and open it from Start.";
-    text("firstnext", error);
-    return {error};
+    sayUnreachable();
+    return {error: unreachable};
   } finally {
     --actionsPending;
   }
@@ -647,13 +727,20 @@ $("uselocal").onclick = async () => {
   const saved = $("saved");
   saved.classList.remove("hidden");
   saved.textContent = data.saved
-    ? "Model set. Choose Quit Drishti at the top, then open Drishti from Start."
+    ? ("Model set. " + restartSentence())
     : ("Could not save it: " + (data.error || "no reason given"));
 };
 
 $("pair").onclick = async () => { $("pair").disabled = true; await post("/api/phone"); };
 
 $("run").onclick = async () => {
+  // Pressing Run while the page cannot reach Drishti tries the connection first and then
+  // runs: the person who has just started the brain gets their task, not a sentence
+  // telling them the connection is down when it is now up.
+  if (unreachable) {
+    await load();
+    if (unreachable) return;
+  }
   const ask = $("ask").value.trim();
   const note = $("note");
   note.className = "";
@@ -682,13 +769,29 @@ $("download").onclick = async () => {
   if (!data.started) { $("localnote").textContent = data.error || "Could not start the download. Open Ollama and try again."; $("download").disabled = false; }
 };
 
+$("voicefetch").onclick = async () => {
+  $("voicefetch").disabled = true;
+  const data = await post("/api/speech", {begin: true});
+  if (!data.started) {
+    $("voicenote").textContent = data.error || "The download could not start. You can still type.";
+    $("voicefetch").disabled = false;
+  }
+};
+
+$("retry").onclick = async () => {
+  $("retry").disabled = true;
+  text("firstnext", "Checking…");
+  await load();
+  $("retry").disabled = false;
+};
+
 $("demo").onclick = async () => {
   const enabled = state?.model?.kind !== "demo";
   const data = await post("/api/use-demo", {enabled});
   const note = $("demonote");
   note.textContent = data.saved
-    ? (enabled ? "Preview set. Choose Quit Drishti, then reopen from Start. It will follow a fixed script and click nothing."
-      : "Preview disabled. Choose Quit Drishti, then reopen from Start to use a real model.")
+    ? (enabled ? ("Preview set. " + restartSentence() + " It will follow a fixed script and click nothing.")
+      : ("Preview disabled. " + restartSentence() + " It will use a real model."))
     : (data.error || "the demo could not be saved");
 };
 
@@ -697,7 +800,7 @@ $("usekey").onclick = async () => {
   const note = $("keynote");
   if (data.saved) {
     $("key").value = "";
-    note.textContent = "Key saved. Choose Quit Drishti at the top, then open it from Start.";
+    note.textContent = ("Key saved. " + restartSentence());
   } else {
     note.textContent = data.error || "the key was not saved";
   }
@@ -707,7 +810,7 @@ $("quit").onclick = async () => {
   $("quit").disabled = true;
   const data = await post("/api/quit");
   if (data.accepted) {
-    text("firstnext", "Drishti is quitting. Open it again from Start when you're ready.");
+    text("firstnext", "Drishti is quitting. " + restartSentence());
     closePanel();
     return;
   }
