@@ -214,6 +214,7 @@ def _of(
     """
     verb = cmd.verb
     element = _element(cmd, targets)
+    floor = getattr(cmd, "tier_floor", None)
 
     # 1. Showing and reading: nothing here can change the app.
     if verb in NON_ACTING:
