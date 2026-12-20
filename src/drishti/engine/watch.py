@@ -280,6 +280,7 @@ class Watch:
         desk: Desk,
         *,
         notify: Callable[[str], None] | None = None,
+        watching: Callable[[], None] | None = None,
         interval_s: float = INTERVAL_S,
         confirm_s: float = CONFIRM_S,
         timeout_s: float = 0.0,
@@ -292,6 +293,12 @@ class Watch:
         self.condition = condition
         self.desk = desk
         self.notify = notify
+        # Called once, after the first sample is taken: the moment this is actually
+        # watching, as opposed to the moment it was constructed. The command prints its
+        # "watching for ..." line here, so that line means what it says - and a check
+        # that waits for it is waiting for the watch to have started, rather than
+        # guessing how long startup takes on the machine it happens to run on.
+        self._watching = watching
         self.interval_s = max(0.0, float(interval_s))
         self.confirm_s = max(0.0, float(confirm_s))
         self.timeout_s = max(0.0, float(timeout_s))
@@ -386,6 +393,9 @@ class Watch:
             self._failures = 0
             self.samples += 1
             verdict = self._sample(sight)
+            if self._watching is not None:
+                announce, self._watching = self._watching, None
+                announce()
             if verdict is not None:
                 ending = verdict
                 break

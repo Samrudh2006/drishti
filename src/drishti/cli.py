@@ -1358,16 +1358,19 @@ def cmd_watch(args: argparse.Namespace) -> int:
     def say(sentence: str) -> None:
         print(f"watch: {sentence}", flush=True)
 
+    watching = lambda: print(f"watching for {condition.sentence()}", flush=True)  # noqa: E731
     watch = Watch(
         condition,
         desk,
         notify=say,
+        watching=watching,
         interval_s=args.interval if args.interval is not None else INTERVAL_S,
         confirm_s=args.confirm if args.confirm is not None else CONFIRM_S,
         timeout_s=args.timeout or 0.0,
         repeat=bool(args.repeat),
     )
-    print(f"watching for {condition.sentence()}", flush=True)
+    # The line is printed by the watch itself, after its first sample: "watching for X"
+    # is then true of a watch that has started, not of one about to start.
     try:
         ending = watch.run()
     except KeyboardInterrupt:
