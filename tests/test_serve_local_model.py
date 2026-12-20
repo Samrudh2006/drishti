@@ -6,6 +6,7 @@ import asyncio
 import os
 import shutil
 import socket
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -293,9 +294,11 @@ def test_the_first_run_demo_still_cannot_post_live_input(tmp_path: Path) -> None
     asyncio.run(run())
 
 
-def test_a_consent_socket_path_fits_where_macos_says_it_must(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the 104-byte limit this pins is a POSIX one; a Windows unix socket is not that",
+)
+def test_a_consent_socket_path_fits_where_macos_says_it_must(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The socket the consent test binds is short enough for macOS, whatever TMPDIR is.
 
     Proved by binding a real socket at the path the fixture hands out, with TMPDIR set to

@@ -102,6 +102,18 @@ user32.CreateWindowExW.argtypes = [
     ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
 ]
 user32.DefWindowProcW.restype = ctypes.c_ssize_t
+user32.DefWindowProcW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+# An HMODULE is a pointer. Without this ctypes returns it as a C int, the handle is truncated
+# to 32 bits, and RegisterClassW dereferences the bad hInstance and faults - run 50585165974,
+# `Windows fatal exception: access violation` at line 61 of this script.
+kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+user32.RegisterClassW.restype = ctypes.c_ushort
+user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+user32.PeekMessageW.argtypes = [ctypes.POINTER(MSG), ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint]
+user32.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
+user32.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
+user32.DispatchMessageW.restype = ctypes.c_ssize_t
 
 proc = WNDPROC(on_message)
 wc = WNDCLASSW()
@@ -155,6 +167,10 @@ def a_measured_window(tmp_path: Path) -> Any:
     process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
     try:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
+        # The same truncation: a window handle is a pointer, and a truthiness check on a
+        # truncated one is a check that cannot answer.
+        user32.FindWindowW.restype = ctypes.c_void_p
+        user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
         deadline = time.time() + 15
         while time.time() < deadline:
             if user32.FindWindowW(None, TITLE):
@@ -214,6 +230,31 @@ def test_line_1_a_named_control_pressed_by_invoke(a_measured_window: Path) -> No
         f"Outcome.verified would be {'True' if (after is not None and after != before) else 'False (no readable change)'}"
     )
     say(f"line 1: the control is {element.role!r} at {element.rect!r}, name {element.name!r}")
+
+
+def test_a_module_handle_comes_back_at_full_width() -> None:
+    """A handle one call returns and another consumes must be the same width at both ends.
+
+    Run 50585165974: `restype` was set on `CreateWindowExW` and not on `GetModuleHandleW`, so
+    ctypes handed back the HMODULE as a C int, the top 32 bits were dropped, and
+    `RegisterClassW` faulted on the bad hInstance. Asserting the declaration would pass on a
+    tree where the value was still truncated, so this asks for the value and checks its
+    width - and then shows the truncation it is about, so a change that quietly re-broke it
+    fails here rather than in a child process three steps away.
+    """
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+    kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+    handle = kernel32.GetModuleHandleW(None)
+    assert handle, "no module handle at all"
+    assert handle > 2**32, f"the module handle came back as {handle:#x}, which is a truncated pointer"
+
+    kernel32.GetModuleHandleW.restype = ctypes.c_int
+    as_int = kernel32.GetModuleHandleW(None)
+    assert as_int & 0xFFFFFFFF == handle & 0xFFFFFFFF, "the two reads disagree about the low bits"
+    assert as_int != handle, "reading it as an int lost nothing, so this test is proving nothing"
 
 
 def test_line_2_a_typed_line_read_back_in_notepad() -> None:

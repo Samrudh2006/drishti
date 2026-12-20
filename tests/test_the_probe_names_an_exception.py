@@ -34,7 +34,9 @@ import sys
 sys.path.insert(0, {root!r})
 from tests import comtypes_probe
 
-if not comtypes_probe.watch_exceptions():
+installed = comtypes_probe.watch_exceptions()
+print(f"handler installed: {installed}", flush=True)
+if not installed:
     raise SystemExit("the handler was not installed")
 
 
@@ -72,7 +74,9 @@ if not kernel32.AddVectoredExceptionHandler(1, swallower):
 
 from tests import comtypes_probe
 
-if not comtypes_probe.watch_exceptions():
+installed = comtypes_probe.watch_exceptions()
+print(f"handler installed: {installed}", flush=True)
+if not installed:
     raise SystemExit("the handler was not installed")
 
 raise_exception = kernel32.RaiseException
@@ -90,7 +94,9 @@ import sys
 sys.path.insert(0, {root!r})
 from tests import comtypes_probe
 
-if not comtypes_probe.watch_exceptions():
+installed = comtypes_probe.watch_exceptions()
+print(f"handler installed: {installed}", flush=True)
+if not installed:
     raise SystemExit("the handler was not installed")
 
 for _ in range(2000):
