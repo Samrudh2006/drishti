@@ -439,6 +439,18 @@ class Dispatcher:
         """
         x, y = centre
         name = str(element.get("title") or element.get("name") or element.get("role") or "")
+        # WHERE THE PRESS WILL GO, in one line. Run 50614837714 named the button the
+        # client itself numbers #2, measured its box centre over the button's own handle,
+        # and the actor still posted to the form - so the box that arrived is not the box
+        # that was measured, and nothing in the log could say which of the two numbers was
+        # used. This says it: both boxes and the point the actor is handed.
+        print(
+            f"element press: #{element.get('n')} "
+            f"frame=({element.get('x')},{element.get('y')},{element.get('w')},{element.get('h')}) "
+            f"screen=({element.get('sx')},{element.get('sy')},{element.get('sw')},{element.get('sh')}) "
+            f"-> centre ({x},{y})",
+            flush=True,
+        )
         what = f"#{element['n']} {name!r} at ({x},{y})"
         click = Line(verb="click", lane="input", text=f"click {x} {y}")
         pressed = await self._run_actor({"line": click.text}, click)
