@@ -366,6 +366,7 @@ class ProcessReader:
                     "its last read did not answer"
                 )
             started_before = self.starts
+            deaths_before = len(self._death_times)
             process, answers = self._ensure(op)
             deadline = self.timeout_s + (STARTUP_GRACE_S if self.starts != started_before else 0.0)
             payload = json.dumps({"op": op, "v": VERSION, **fields}).encode("utf-8") + b"\n"
@@ -380,6 +381,15 @@ class ProcessReader:
             try:
                 raw = answers.get(timeout=deadline)
             except queue.Empty:
+                # A helper that died while this answer was pending is a death, not a window
+                # that stayed silent. The pump records the death and the answer queue stays
+                # empty, so on a loaded machine the timeout won the race and a dead helper
+                # was reported as "the window did not answer within 3.00s" - the one
+                # distinction this module exists to make, lost. Asked before the timeout is
+                # reported, and never after a successful answer, so a slow window is still
+                # a slow window.
+                if process.poll() is not None or len(self._death_times) > deaths_before:
+                    self._died(process, op, "stopped answering")
                 self._retire(process)
                 self.timed_out = True
                 self._degraded_until = self._clock() + self.cooldown_s
