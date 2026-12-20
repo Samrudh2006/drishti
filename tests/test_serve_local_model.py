@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import shutil
+import socket
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +17,31 @@ from drishti.config import Config
 from drishti.engine import local_llm
 from drishti.server.dispatch import DryRunOnly, MissingKey
 from drishti.server.session import Session
+
+
+def _a_short_socket_dir() -> Path:
+    """A directory short enough that a unix socket can be bound inside it.
+
+    macOS refuses a bind whose path is over 104 bytes. pytest's `tmp_path` lives under
+    `/private/var/folders/.../pytest-of-runner/pytest-N/<test name>0`, which is longer than
+    that before a filename is added, so the macos job failed with `OSError: AF_UNIX path
+    too long` before the test's own subject ran. `TMPDIR` can be long for the same reason,
+    so the socket gets a directory of its own in the shortest temp root the platform has.
+    The product's socket is `~/.drishti/control-<port>` and is never this long; only the
+    test's scratch path was.
+    """
+    root = "/tmp" if os.path.isdir("/tmp") else tempfile.gettempdir()
+    return Path(tempfile.mkdtemp(prefix="dr-", dir=root))
+
+
+@pytest.fixture()
+def short_control_path() -> Iterator[Path]:
+    """Where this test binds its control socket, short enough to bind anywhere."""
+    directory = _a_short_socket_dir()
+    try:
+        yield directory / "control"
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 @pytest.mark.parametrize(
@@ -104,7 +134,7 @@ def test_session_start_uses_the_selected_planner(
 
 @pytest.mark.parametrize("action", ["approve", "decline", "typed-stop", "spoken-stop", "stale-yes", "disconnect"])
 def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, action: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, short_control_path: Path, action: str
 ) -> None:
     from contextlib import suppress
     from io import BytesIO
@@ -133,7 +163,7 @@ def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
 
         monkeypatch.setattr(session_module, "make_stt", lambda *_: StopRecognizer())
         monkeypatch.setattr(session_module, "heard_speech", lambda *_: True)
-    monkeypatch.setattr(server, "socket_path", lambda _: tmp_path / "control")
+    monkeypatch.setattr(server, "socket_path", lambda _: short_control_path)
     monkeypatch.setattr(Session, "_elements_read", lambda *args, **kwargs: [])  # no real desktop in this test
     reply = 'say "the local model answered"\ndone "read the status"\n'
     with FakeOllama(models=("qwen3-vl:8b",), replies=(reply,)) as ollama:
@@ -261,3 +291,31 @@ def test_the_first_run_demo_still_cannot_post_live_input(tmp_path: Path) -> None
             await session.close()
 
     asyncio.run(run())
+
+
+def test_a_consent_socket_path_fits_where_macos_says_it_must(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The socket the consent test binds is short enough for macOS, whatever TMPDIR is.
+
+    Proved by binding a real socket at the path the fixture hands out, with TMPDIR set to
+    something long enough that the old path could not have been bound at all. The first
+    assertion keeps the scenario honest: if it ever stops being longer than the limit, this
+    test is no longer testing the failure it was written for.
+    """
+    long_root = tmp_path / ("long-" * 20)
+    long_root.mkdir()
+    monkeypatch.setenv("TMPDIR", str(long_root))
+    monkeypatch.setattr(tempfile, "tempdir", None)  # gettempdir re-reads TMPDIR
+    assert len(os.fsencode(long_root / "control")) > 104, "this test no longer simulates the macOS limit"
+    directory = _a_short_socket_dir()
+    path = directory / "control"
+    try:
+        assert len(os.fsencode(path)) <= 104, f"the socket path is {len(os.fsencode(path))} bytes: {path}"
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(str(path))
+        finally:
+            server.close()
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
