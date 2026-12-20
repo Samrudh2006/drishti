@@ -3360,7 +3360,12 @@ class Session:
                 await self.publish_tasks()
                 published = time.monotonic() - started
                 if waiting_for_apps:
-                    self._start_app_index()
+                    # The quick list, for the same reason as the gate's own path: an
+                    # instant `open` awaits this job, and a deep walk started here is the
+                    # one it waits for. Measured on windows-latest (run 50680626533,
+                    # our-engine (failure) job 156385143181): with the deep walk started
+                    # here the log still read "cold Windows scan 8.000s, 21 entries".
+                    self._start_app_index(quick=True)
                 await self.fresh()
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
