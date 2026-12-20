@@ -45,6 +45,18 @@ def test_a_tree_that_collects_is_let_through(tmp_path: Path) -> None:
     assert collection_error(root) == ""
 
 
+def test_no_interpreter_with_pytest_is_a_refusal_not_a_pass() -> None:
+    """The first real push was refused with "No module named pytest" - the gate working.
+
+    It refused because the check could not run, and that is the right answer, but it also
+    means the gate must find an interpreter that can import pytest rather than assuming the
+    one that runs land_main.py can. A push is never allowed to proceed unchecked.
+    """
+    why = collection_error(Path("."), python="")
+    assert why, "a machine with no pytest was reported as a pass"
+    assert "pytest" in why, why
+
+
 def test_a_collection_check_that_cannot_run_is_a_refusal_not_a_pass() -> None:
     """No interpreter, no check: that is not a green."""
     import subprocess

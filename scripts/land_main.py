@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -115,10 +117,30 @@ def _run_collection(cmd: list[str], root: Path) -> subprocess.CompletedProcess[s
     return subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed command
 
 
+def find_pytest() -> str:
+    """An interpreter that can import pytest, or "" when there is none.
+
+    The gate ran `sys.executable` and refused the first push with "No module named
+    pytest" - which is the gate working, on the wrong problem: the check could not run,
+    and a check that cannot run must never read as a pass. So the interpreter is found
+    first, the environment can name one with DRISHTI_PYTEST, and nothing here guesses a
+    path.
+    """
+    candidates = [os.environ.get("DRISHTI_PYTEST", ""), sys.executable, shutil.which("python3") or "", shutil.which("python") or ""]
+    for candidate in candidates:
+        if not candidate:
+            continue
+        probe = subprocess.run([candidate, "-c", "import pytest"], capture_output=True, text=True, check=False)  # noqa: S603
+        if probe.returncode == 0:
+            return candidate
+    return ""
+
+
 def collection_error(
     root: Path,
     *,
     run: Callable[[list[str], Path], subprocess.CompletedProcess[str]] | None = None,
+    python: str | None = None,
 ) -> str:
     """Why the test tree does not collect, or "" when it does.
 
@@ -133,7 +155,10 @@ def collection_error(
     So the collection runs before every push, because it is the cheapest check that can
     see the difference between "a test failed" and "there are no tests".
     """
-    cmd = [sys.executable, "-m", "pytest", "--co", "-q", "-p", "no:cacheprovider"]
+    interpreter = python if python is not None else find_pytest()
+    if not interpreter:
+        return "no interpreter on this machine can import pytest, so the collection was not checked"
+    cmd = [interpreter, "-m", "pytest", "--co", "-q", "-p", "no:cacheprovider"]
     try:
         done = (run or _run_collection)(cmd, root)
     except OSError as exc:
@@ -149,6 +174,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default="Samrudh2006/drishti")
     parser.add_argument("--token-file", default="/tmp/patK.txt")
     parser.add_argument("--dry-run", action="store_true", help="say what it would do and exit")
+    parser.add_argument(
+        "--pytest",
+        default=os.environ.get("DRISHTI_PYTEST", ""),
+        metavar="PYTHON",
+        help="interpreter that can import pytest, for the collection check; found automatically when omitted",
+    )
     parser.add_argument(
         "--fixing-red",
         default="",
@@ -188,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
-    uncollected = collection_error(Path.cwd())
+    uncollected = collection_error(Path.cwd(), python=args.pytest or None)
     if uncollected:
         print(f"refusing: {uncollected}", file=sys.stderr)
         return 5
