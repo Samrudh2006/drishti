@@ -1323,6 +1323,8 @@ def cmd_undo(args: argparse.Namespace) -> int:
     from drishti.clock import SessionClock
     from drishti.engine.commands import Command
     from drishti.engine.focusfield import read as read_field
+    from drishti.engine.gated import GatedSink
+    from drishti.engine.safety import SafetyGate
     from drishti.killswitch import KillSwitch
 
     try:
@@ -1330,13 +1332,22 @@ def cmd_undo(args: argparse.Namespace) -> int:
     except RuntimeError as exc:
         print(f"nothing was taken back: {exc}")
         return 2
-    executor = Executor(backend, SessionClock(), KillSwitch(), live=True)
+    gate = SafetyGate()
+    executor = GatedSink(Executor(backend, SessionClock(), KillSwitch(), live=True), gate=gate, runs_dir=str(cfg.runs_dir or ""))
 
     def send(key: str) -> str | None:
         command = Command(verb="press", args={"keys": [key]}, raw=f"press {key}")
-        result = asyncio.run(executor.execute(command, None))
-        error = getattr(result, "error", None)
-        return str(error) if error else None
+
+        async def _send_guarded() -> str | None:
+            assessment = await gate.assess(command, None, f"undo press {key}")
+            decision = await gate.finalize(command, assessment)
+            if decision.action != "allow":
+                return str(decision.reason or "refused by safety gate")
+            result = await executor.execute(command, None)
+            error = getattr(result, "error", None)
+            return str(error) if error else None
+
+        return asyncio.run(_send_guarded())
 
     taken = Undoer(Journal(path), send, read_field, report=print).undo(last)
     if not taken:
