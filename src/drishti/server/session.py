@@ -2027,7 +2027,9 @@ class Session:
         previous = self.mode
         self.mode = mode or self.mode
         try:
-            b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None, check_key=not adaptive)
+            b = self.brain(
+                provider, decider, planning=True, model=NoModel() if routine else None, check_key=not adaptive
+            )
             if speech_end is not None:
                 from drishti.engine.role_brains import RolePlanner
 
@@ -2942,9 +2944,7 @@ class Session:
                 if self.mode == "guide":
                     raise ValueError(self.INSTANT_ERRORS["guide_mode"])
                 apps = await self.app_index_built()
-                plan = planned or await asyncio.to_thread(
-                    closing.plan, command, apps=apps, windowing=self.windowing()
-                )
+                plan = planned or await asyncio.to_thread(closing.plan, command, apps=apps, windowing=self.windowing())
                 if plan.ok and plan.needs_confirmation:
                     self.pending_close = plan
                     self.tasks.note(plan.said, t.id)
@@ -3005,9 +3005,7 @@ class Session:
             # (they reach whatever is playing, and nothing leaves the machine), and a
             # title opens the search page in the person's own browser instead of this
             # process fetching a video id.
-            self._media = (
-                media.router_for(resolver=media.NoResolver()) if offline.on(self.cfg) else media.router_for()
-            )
+            self._media = media.router_for(resolver=media.NoResolver()) if offline.on(self.cfg) else media.router_for()
         return self._media
 
     def start_media(self, text: str, command: Any, mode: Any = None, user: Any = False) -> Any:
@@ -3094,7 +3092,14 @@ class Session:
             self._app_index_job = lookup
         return lookup
 
-    async def _build_app_index(self) -> Any:
+    # How long each attempt at the walk may take. The first is what a request waits for;
+    # the rest run off the loop and each one replaces the list only when it finishes. A
+    # walk that stops short is a limit of the lookup, not the machine's list - and until
+    # now the short list was kept for the rest of the session, so every later `open`
+    # answered from a walk that never finished and only a restart cleared it.
+    APP_INDEX_BUDGETS: tuple[float, ...] = (8.0, 60.0, 300.0)
+
+    async def _build_app_index(self, budget_s: float | None = None) -> Any:
         from drishti import launcher, opening
 
         started = time.monotonic()
@@ -3102,7 +3107,12 @@ class Session:
         # say nothing at all, and a line that is only written on the way out cannot
         # tell a slow machine from a stuck one.
         log("app-index: walking the install trees for the list of installed apps")
-        apps = await asyncio.to_thread(opening.app_index, data_dir=getattr(self.cfg, "data_dir", None) or None)
+        apps = await asyncio.to_thread(
+            opening.app_index,
+            data_dir=getattr(self.cfg, "data_dir", None) or None,
+            refresh=budget_s is not None,
+            budget_s=budget_s,
+        )
         self._apps = apps
         report = launcher.last_scan()
         if report is not None and report.short:
@@ -3112,9 +3122,35 @@ class Session:
                 f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries), and the list is"
                 f" SHORT: the walk stopped at its budget before finishing {', '.join(report.unfinished)}"
             )
+            self._retry_app_index(budget_s)
         else:
             log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
         return apps
+
+    def _retry_app_index(self, tried: float | None) -> None:
+        """Walk again with more time, off the loop, after a budget stopped the first walk.
+
+        Nobody is waiting on this one: it is what turns a short list into the machine's
+        own list while the person is still at the keyboard, instead of leaving every
+        later `open` to answer from a walk that never finished. Each retry is longer than
+        the last, and after the last one the list stays short and keeps saying so.
+        """
+        from drishti import launcher
+
+        current = launcher.SCAN_BUDGET_S if tried is None else tried
+        longer = next((budget for budget in self.APP_INDEX_BUDGETS if budget > current), None)
+        if longer is None:
+            log("app-index: the walk stopped short at every budget, so the list stays short and says so")
+            return
+
+        async def again() -> None:
+            await self._build_app_index(budget_s=longer)
+
+        task = asyncio.create_task(again(), name=f"app-index-retry-{longer:.0f}s")
+        # Nobody awaits this task: read its exception so a failed retry is logged by the
+        # callback rather than raised into the loop's default handler as an orphan.
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        self._app_index_retry = task
 
     async def _resolve_open(self, target: str) -> str | None:
         """What `open <target>` would open, when this brain can see that machine.
@@ -3294,8 +3330,10 @@ class Session:
                 )
                 b = self.brain(decider=decider, model=NoModel())
                 if resolve_open:
-                    log(f"instant open: task published at {published:.3f}s, app-index wait {index_wait:.3f}s, "
-                        f"dispatch at {time.monotonic() - started:.3f}s")
+                    log(
+                        f"instant open: task published at {published:.3f}s, app-index wait {index_wait:.3f}s, "
+                        f"dispatch at {time.monotonic() - started:.3f}s"
+                    )
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
             spoken = getattr(self, "open_said", "")
@@ -3325,7 +3363,8 @@ class Session:
         except TimeoutError:
             message = (
                 "Looking up installed apps exceeded the task time limit. No app was opened."
-                if blocked_on_index else "Task exceeded its time limit"
+                if blocked_on_index
+                else "Task exceeded its time limit"
             )
             self.stopped.add(t.id)
             ended = "stopped"
@@ -4054,10 +4093,7 @@ class Session:
             if text_rows:
                 found = ocr_read.merge(tree_rows, text_rows) if tree_rows else text_rows
                 tag = f"{tag}+ocr" if tree_rows else "ocr"
-                log(
-                    f"elements: {tag}: {len(tree_rows)} from the tree, "
-                    f"{len(found) - len(tree_rows)} from the picture"
-                )
+                log(f"elements: {tag}: {len(tree_rows)} from the tree, {len(found) - len(tree_rows)} from the picture")
         if not found:
             log("elements: nothing on this screen could be read")
             self.elements.note = EMPTY_TREE_NOTE
@@ -4105,17 +4141,11 @@ class Session:
         # And why the rest went, counted by the same function that dropped them.
         dropped = ax_module.dropped(found, frame=frame, display=display)
         if any(dropped.values()):
-            log(
-                "elements: dropped "
-                + ", ".join(f"{count} {reason}" for reason, count in dropped.items() if count)
-            )
+            log("elements: dropped " + ", ".join(f"{count} {reason}" for reason, count in dropped.items() if count))
             # One dropped element, with the numbers that decide between a smaller
             # capture, a different scale and a different display.
             if dropped.get("outside the frame"):
-                log(
-                    "elements: "
-                    + ax_module.frame_and_element_report(found, frame=frame, display=display)
-                )
+                log("elements: " + ax_module.frame_and_element_report(found, frame=frame, display=display))
         if found and not payload.get("elements"):
             # Every element was dropped, so the two numbers agree on zero and nothing
             # has been read. Say why, with the numbers the drop compares.

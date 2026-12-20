@@ -67,7 +67,9 @@ def test_the_walk_stops_at_its_budget_and_names_the_trees_it_did_not_finish(tmp_
     entries, unfinished = launcher._windows_file_entries((str(tmp_path),), deadline=1.5)
 
     assert len(entries) == 1, f"the walk went past its deadline: it collected {len(entries)} of 10 folders"
-    assert unfinished == (str(tmp_path.resolve()),), "a walk stopped by its budget did not say which tree it left unfinished"
+    assert unfinished == (str(tmp_path.resolve()),), (
+        "a walk stopped by its budget did not say which tree it left unfinished"
+    )
 
 
 def test_a_walk_with_no_deadline_still_walks_everything(tmp_path: Path, monkeypatch: Any) -> None:
@@ -128,8 +130,11 @@ def test_the_session_says_it_is_walking_and_says_when_the_list_is_short(monkeypa
 
     assert apps == [CHROME]
     assert said[0] == "app-index: walking the install trees for the list of installed apps", said[0]
-    assert "SHORT" in said[-1], said[-1]
-    assert r"C:\Program Files" in said[-1], "the line that says the list is short does not say which tree it missed"
+    # The short line is looked for rather than taken from the end: a short list starts a
+    # retry, and the retry says it is walking again before this coroutine is inspected.
+    short = [line for line in said if "SHORT" in line]
+    assert short, said
+    assert r"C:\Program Files" in short[-1], "the line that says the list is short does not say which tree it missed"
 
 
 def test_a_complete_scan_is_not_described_as_short(monkeypatch: Any) -> None:
@@ -207,3 +212,46 @@ def test_a_complete_list_still_says_the_name_is_not_there(monkeypatch: Any) -> N
     said = str(refused.value)
     assert "could not find anything called" in said, said
     assert "limit of the lookup" not in said, "a complete list was described as an incomplete lookup"
+
+
+def test_a_short_list_is_walked_again_with_more_time(monkeypatch: Any) -> None:
+    """The budget is a promise to the waiting request, not a verdict about the machine.
+
+    A walk that stops short used to be kept for the rest of the session: every later
+    `open` answered from a list that never finished, and only a restart cleared it. The
+    retry gives the same trees longer, nobody waits on it, and a finished walk replaces
+    the short list.
+    """
+    said: list[str] = []
+    monkeypatch.setattr(session_module, "log", said.append)
+    monkeypatch.setattr(opening, "_cache", {})
+    budgets: list[float | None] = []
+    reads = {"n": 0}
+
+    def fake_last_scan() -> Any:
+        # One build reads the report twice: once inside opening.app_index, once in the
+        # session's own line. The first build is short both times; the retry is complete.
+        reads["n"] += 1
+        if reads["n"] <= 2:
+            return launcher.ScanReport(seconds=8.0, entries=1, unfinished=(r"C:\Program Files",))
+        return launcher.ScanReport(seconds=41.0, entries=9)
+
+    def fake_scan(**kwargs: Any) -> list[Any]:
+        budgets.append(kwargs.get("budget_s"))
+        return [CHROME]
+
+    monkeypatch.setattr(launcher, "scan", fake_scan)
+    monkeypatch.setattr(launcher, "last_scan", fake_last_scan)
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps = None
+
+    async def run() -> None:
+        await session.app_index_built()
+        await session._app_index_retry
+
+    asyncio.run(run())
+
+    assert budgets == [None, 60.0], f"the retry did not walk again with a longer budget: {budgets}"
+    assert session._apps == [CHROME]
+    assert any("SHORT" in line for line in said), said
