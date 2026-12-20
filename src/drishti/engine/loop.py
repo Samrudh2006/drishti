@@ -1131,7 +1131,16 @@ class EngineLoop:
                         run.named_lines += 1
                     elif aimed == naming.BY_PIXEL:
                         run.pixel_lines += 1
-                    key = action_key(decision, pointer)
+                    # An element line's identity is the line itself. Its landing point is
+                    # the control's box, re-read for every press, and a box that comes
+                    # back a pixel different made the same `press #2` look like a new
+                    # action - which is how six identical presses in one turn were all
+                    # allowed through.
+                    key = (
+                        getattr(decision, "raw", "")
+                        if getattr(decision, "on_element", False)
+                        else action_key(decision, pointer)
+                    )
                     if decision.verb in PRESSING_VERBS and key in pressed_this_turn:
                         # A line this task already ran, with no change since: running it
                         # again is how one press becomes six. Refused here, with its own

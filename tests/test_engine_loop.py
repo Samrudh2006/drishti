@@ -856,3 +856,19 @@ def test_a_different_line_on_the_same_control_is_allowed() -> None:
     )
     engine.run("press Save")
     assert executed == ["press #2", "click 640 360"], executed
+
+
+def test_a_press_by_name_is_the_same_press_even_if_its_box_moves() -> None:
+    """The control's box is re-read for every press; a pixel of drift is not a new action.
+
+    Measured: six identical `press #2` lines in one turn all ran, because the key carried
+    the landing point and the re-read box came back a pixel different each time.
+    """
+    engine, executed = loop(
+        [
+            [decision("press #2"), decision("press #2"), decision("press #2")],
+            [decision('done "pressed Save"')],
+        ]
+    )
+    engine.run("press Save")
+    assert executed == ["press #2"], executed
