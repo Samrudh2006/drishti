@@ -835,7 +835,12 @@ def main(argv: list[str] | None = None) -> int:
                 # may hold the text while the run was not a success.
                 ok = False
                 lines.append(f"FAIL: a task did not finish: {unfinished_tasks} (history: {seen['states']})")
-            if not seen.get("commands"):
+            if not seen.get("commands") and not SCENARIOS[args.scenario].get("refusal"):
+                # A refusal scenario can end before any line goes out, because the brain
+                # refuses a name it cannot look for. That is the outcome the frame exists
+                # to show, not a missing command: run 50682691441, our-engine (failure)
+                # job 156391644822 refused in the brain with the honest sentence and sent
+                # nothing, and the frame was marked red for the wrong reason.
                 ok = False
                 lines.append("FAIL: no command reached the client")
             title = str(seen.get("window", ""))
