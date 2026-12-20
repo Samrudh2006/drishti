@@ -613,7 +613,9 @@ def test_a_shortcut_is_opened_as_the_program_it_names(monkeypatch: Any) -> None:
     assert started == [["notepad.exe"]], f"the shortcut was launched as a program: {started}"
     assert not any(line.lower().endswith(".lnk") for line in started[0]), started
     assert shelled == [], "a shortcut to a known program was handed to the shell anyway"
-    assert "shortcut to notepad.exe" in " ".join(actor.notes), actor.notes
+    # The file itself could not be read here (it is a Windows path on this box), so the
+    # table is what answered - which is the fallback, and says so.
+    assert "known here" in " ".join(actor.notes), actor.notes
 
 
 def test_a_shortcut_to_something_unknown_is_started_by_the_shell(monkeypatch: Any) -> None:
@@ -624,3 +626,22 @@ def test_a_shortcut_to_something_unknown_is_started_by_the_shell(monkeypatch: An
     assert shelled == [shortcut], f"the shell was not asked to start it: {shelled}"
     assert started == [], f"an unknown shortcut was launched as a program: {started}"
     assert "through the shell" in " ".join(actor.notes), actor.notes
+
+
+def test_a_shortcut_is_started_as_the_program_its_file_names(monkeypatch: Any, tmp_path: Path) -> None:
+    """Word, VS Code, Spotify: the names a person says are not in this build's table.
+
+    The target is read from the shortcut's own file, and the program is then started the
+    same way a named one is - which is what keeps the window findable and the frame
+    photographable. The table is not consulted at all when the file answers.
+    """
+    from tests.test_a_shortcut_says_where_it_points import WORD, a_shortcut
+
+    shortcut = tmp_path / "Word.lnk"
+    shortcut.write_bytes(a_shortcut(local=WORD, wide=WORD))
+    actor, started, shelled = _an_actor(monkeypatch, {str(shortcut): True})
+    actor._open(str(shortcut))
+    assert started == [[WORD]], f"the program the shortcut names was not started: {started}"
+    assert shelled == [], shelled
+    assert actor.candidates == (WORD.lower(),), actor.candidates
+    assert f"shortcut to {WORD}" in " ".join(actor.notes), actor.notes

@@ -26,7 +26,7 @@ import time
 from ctypes import wintypes
 from typing import Any, Callable
 
-from drishti import opening, readback
+from drishti import opening, readback, shortcuts
 from drishti.engine import focusfield
 from drishti.act import background
 from drishti.act.pacing import type_paced
@@ -766,7 +766,11 @@ class DesktopActor:
             target = self._through_the_shortcut(target)
             if not target:
                 return
-        if os.path.isfile(target):
+            # The path came out of the shortcut's own file, so it is one path whatever
+            # this box says about it. Splitting it on a space would launch "C:\Program"
+            # with the rest as an argument, and a wrong launch is worse than none.
+            name, argument = target, ""
+        elif os.path.isfile(target):
             name, argument = target, ""
         else:
             name, _, argument = target.partition(" ")
@@ -830,10 +834,20 @@ class DesktopActor:
         else goes to the shell, the way Explorer starts it; there is then no window of
         ours to wait for, and the note says which of the two happened.
         """
+        target = shortcuts.target(shortcut)
+        if target:
+            # The program is started exactly as if the person had named it, so the window
+            # is still found, focused and captured by the same code below: the shortcut
+            # changes which program runs, and nothing about what happens after.
+            self.notes.append(f"{shortcut} is a shortcut to {target}")
+            return target
         stem = os.path.splitext(os.path.basename(shortcut))[0]
         known = EXECUTABLES.get(stem.lower(), "")
         if known:
-            self.notes.append(f"{shortcut} is a shortcut to {known}")
+            # A fallback, not the route. It covers the names in this build's table and not
+            # the ones a person says - Word, VS Code, Spotify - so the file is read first,
+            # and this only catches a shortcut that carries no local path at all.
+            self.notes.append(f"{shortcut} names no program this can read; the name {known} is known here")
             return resolve_executable(known)
         opening.open_uri(shortcut)
         self.notes.append(f"opened the shortcut {shortcut} through the shell")
