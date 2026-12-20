@@ -75,6 +75,29 @@ def plan_text(number: int) -> str:
     return f'press #{number}\ndone "pressed the named control"\n'
 
 
+def bring_to_front(handle: int) -> str:
+    """Put the probe's window in front, and say what Windows answered.
+
+    The session's element table is the FRONT window's table, so the window the plan
+    numbers must be the window in front when the client connects. The `--drishti-elements`
+    read names its window explicitly, which is why it can find the button while the
+    session's #2 was something else in the same form - the press was then posted to the
+    form and the button never counted it (run 50613443935).
+    """
+    if not handle:
+        return "no window handle to raise"
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        root = user32.GetAncestor(handle, 2)  # GA_ROOT
+        user32.ShowWindow(root, 9)  # SW_RESTORE
+        raised = bool(user32.SetForegroundWindow(root))
+        return f"raised hwnd={root:#x}: {raised}"
+    except Exception as exc:  # pragma: no cover - a Windows call
+        return f"could not raise the probe window: {type(exc).__name__}: {exc}"
+
+
 def count_in(state: Path) -> int:
     path = state.with_suffix(".count")
     if not path.exists():
@@ -120,8 +143,8 @@ def main(argv: list[str] | None = None) -> int:
         if len(rect) == 4:
             cx, cy = int(rect[0]) + int(rect[2]) // 2, int(rect[1]) + int(rect[3]) // 2
             under, klass, pid = csc.window_at_point(cx, cy)
-            button_handle = 0
             handle_path = state.with_suffix(".handle")
+            button_handle = 0
             if handle_path.exists():
                 try:
                     button_handle = int(str(handle_path.read_text(encoding="utf-8")).strip() or "0")
@@ -137,6 +160,16 @@ def main(argv: list[str] | None = None) -> int:
                     f"the element's centre ({cx},{cy}) is not over a button: the window there is "
                     f"class={klass!r}, so a press at that point cannot reach the control the plan named"
                 )
+
+        handle_path = state.with_suffix(".handle")
+        button_handle = 0
+        if handle_path.exists():
+            try:
+                button_handle = int(str(handle_path.read_text(encoding="utf-8")).strip() or "0")
+            except ValueError:
+                button_handle = 0
+        print(f"the probe's window: {bring_to_front(button_handle)}", flush=True)
+        time.sleep(1.0)
 
         before = count_in(state)
         plan = folder / "plan-press.txt"
