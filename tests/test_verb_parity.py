@@ -9,8 +9,13 @@ claim for that verb written down and checked.
 
 A case is one of:
   parity   - both parsers agree on the verb and on what the client needs;
-  stricter - ours deliberately refuses something the vendored parse accepts;
   gap      - ours is missing something, named here so the count is visible.
+
+There is no `stricter` case today, and there is no test waiting for one. Every strictness
+that was expected turned out to be shared, so those lines live in REFUSED_BY_BOTH; the list
+that held them stayed empty and its parametrized test never ran a single case, which is a
+comment with a green tick on it. The first case that is genuinely stricter gets its own test,
+with the two assertions written out, and the day it exists is the day it runs.
 """
 
 from __future__ import annotations
@@ -123,11 +128,6 @@ PARITY = [
 # Refused by both, for the same reason: the element is not in the table shown.
 REFUSED_BY_BOTH = ["press #9", 'type #9 "x"', "click #9", "wait 11000", "copy 10 20", "inspect 1 2"]
 
-# Ours refuses what the vendored parse lets through, on purpose. Empty today: every
-# strictness I expected turned out to be shared, which is the better answer and is
-# why the cases moved to REFUSED_BY_BOTH.
-STRICTER: list[tuple[str, str]] = []
-
 # Ours is missing this. One place, so the count is visible.
 KNOWN_GAPS = {
     "task add": "ours parses it, but VERB_FOR_SINK has no entry, so the engine cannot send it",
@@ -143,13 +143,6 @@ def test_ours_and_the_vendored_parse_agree(line: str) -> None:
 def test_both_refuse_an_element_that_was_not_shown(line: str) -> None:
     assert wire_shape(line) == {"refused": True}
     assert ours_shape(line) == {"refused": True}
-
-
-@pytest.mark.skipif(not STRICTER, reason="no verb where ours is stricter than the vendored parse today")
-@pytest.mark.parametrize("line,why", STRICTER)
-def test_ours_is_deliberately_stricter(line: str, why: str) -> None:
-    assert ours_shape(line) == {"refused": True}, why
-    assert wire_shape(line) != {"refused": True}, f"the vendored parse also refuses {line!r}: update the claim"
 
 
 def test_the_known_gaps_are_the_ones_we_know() -> None:
