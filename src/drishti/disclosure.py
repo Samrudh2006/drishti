@@ -215,6 +215,28 @@ def destination(spec: str) -> str:
     return _host(spec) or str(spec or "").split(":", 1)[0].strip() or "no address configured"
 
 
+def address_of(config: Any, spec: str) -> str:
+    """The address a spec sends to, read through the config that sets its base URL.
+
+    One function for both surfaces: the question a person answers before reading the
+    clipboard and the screen they consented on must name the same host, or the pair is two
+    readings of one config and the day they disagree is the day the consent was for
+    something else. A vendor name is not an address, so the configured base URL is
+    resolved first: a company's host is named as the host, and a name pointed at a
+    loopback port is this machine.
+    """
+    vendor = str(spec or "").split(":", 1)[0].strip().lower()
+    reader = getattr(config, "base_url_unchecked", None)
+    if vendor and callable(reader):
+        try:
+            base = str(reader(vendor) or "")
+        except Exception:
+            base = ""
+        if base:
+            return destination(base)
+    return destination(spec)
+
+
 def planner_destination(config: Any, spec: str = "") -> str:
     """Where the words go when a model answers: a host, or "this machine".
 
@@ -228,16 +250,7 @@ def planner_destination(config: Any, spec: str = "") -> str:
     hosted = str(spec or "") or str(getattr(config, "provider", "") or "")
     if getattr(config, "offline", False) or not hosted:
         return "this machine"
-    vendor = hosted.split(":", 1)[0].strip().lower()
-    reader = getattr(config, "base_url_unchecked", None)
-    if vendor and callable(reader):
-        try:
-            base = str(reader(vendor) or "")
-        except Exception:
-            base = ""
-        if base:
-            return destination(base)
-    return destination(hosted)
+    return address_of(config, hosted)
 
 
 def clipboard_read_ask(where: str) -> str:
@@ -272,7 +285,7 @@ def services(config: Any) -> list[Service]:
         spec = str(getattr(config, field, "") or "")
         if not spec:
             continue
-        where = destination(spec)
+        where = address_of(config, spec)
         # Two fields can name the same service (a decider that is the planner). The
         # list is of services, so the same role and address is said once.
         entry = Service(role=role, destination=where, receives=receives, on_this_machine=where == "this machine")
