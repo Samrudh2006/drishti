@@ -18,6 +18,7 @@ inside the window is logged at "layout".
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import sys
 import time
 
@@ -25,6 +26,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_foreign("cairo")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 LOG_PATH = sys.argv[1]
@@ -34,6 +36,7 @@ ENABLE_AFTER_MS = 0
 SECOND_AFTER_MS = 0
 TEXT_AFTER_MS = 0
 TEXT = ""
+TRIGGER: Path | None = None
 for flag, value in zip(sys.argv[4::2], sys.argv[5::2]):
     if flag == "--enable-after":
         ENABLE_AFTER_MS = int(value)
@@ -43,13 +46,16 @@ for flag, value in zip(sys.argv[4::2], sys.argv[5::2]):
         TEXT_AFTER_MS = int(value)
     elif flag == "--text":
         TEXT = value
+    elif flag == "--trigger":
+        TRIGGER = Path(value)
 
 _log = open(LOG_PATH, "a", buffering=1, encoding="utf-8")  # noqa: SIM115 - one log for the process's life
 _started = time.monotonic()
 
 
 def log(event: str, **fields: object) -> None:
-    record = {"event": event, "t": round(time.monotonic() - _started, 4)}
+    now = time.monotonic()
+    record = {"event": event, "t": round(now - _started, 4), "monotonic": now}
     record.update(fields)
     _log.write(json.dumps(record) + "\n")
 
@@ -164,9 +170,10 @@ def on_area_draw(widget: Gtk.Widget, cr: object) -> bool:
     cr.set_source_rgb(0, 0, 0)  # type: ignore[attr-defined]
     cr.set_line_width(3)  # type: ignore[attr-defined]
     if path:
-        cr.move_to(path[0][0], path[0][1])  # type: ignore[attr-defined]
+        left, top = area.get_allocation().x, area.get_allocation().y
+        cr.move_to(path[0][0] - left, path[0][1] - top)  # type: ignore[attr-defined]
         for x, y in path[1:]:
-            cr.line_to(x, y)  # type: ignore[attr-defined]
+            cr.line_to(x - left, y - top)  # type: ignore[attr-defined]
         cr.stroke()  # type: ignore[attr-defined]
     return False
 
@@ -186,27 +193,31 @@ def save_png() -> None:
     cr.set_source_rgb(0, 0, 0)
     cr.set_line_width(3)
     if path:
-        cr.move_to(path[0][0], path[0][1])
+        left, top = area.get_allocation().x, area.get_allocation().y
+        cr.move_to(path[0][0] - left, path[0][1] - top)
         for x, y in path[1:]:
-            cr.line_to(x, y)
+            cr.line_to(x - left, y - top)
         cr.stroke()
     surface.write_to_png(PNG_PATH)
     log("png", path=PNG_PATH, points=len(path))
+    path.clear()
 
 
 scroller = Gtk.ScrolledWindow()
 scroller.set_size_request(200, 200)
-scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.ALWAYS)
+scroller.set_policy(Gtk.PolicyType.ALWAYS, Gtk.PolicyType.ALWAYS)
 fixed.put(scroller, 340, 80)
-tall = Gtk.Label(label="\n".join(f"row {n}" for n in range(200)))
+tall = Gtk.Label(label="\n".join(f"row {n} " + "wide column " * 12 for n in range(200)))
+tall.set_xalign(0)
 scroller.add(tall)
 
 
-def on_scroll(adjustment: Gtk.Adjustment) -> None:
-    log("scroll", value=round(adjustment.get_value(), 2))
+def on_scroll(adjustment: Gtk.Adjustment, axis: str) -> None:
+    log("scroll", axis=axis, value=round(adjustment.get_value(), 2))
 
 
-scroller.get_vadjustment().connect("value-changed", on_scroll)
+scroller.get_vadjustment().connect("value-changed", on_scroll, "y")
+scroller.get_hadjustment().connect("value-changed", on_scroll, "x")
 scroller.add_events(Gdk.EventMask.SCROLL_MASK)
 scroller.connect("scroll-event", lambda widget, event: (log("scroll_event", direction=int(event.scroll.direction), x=round(event.scroll.x, 1), y=round(event.scroll.y, 1)), False)[1])
 
@@ -258,12 +269,23 @@ window.connect("map-event", lambda *_: (GLib.timeout_add(300, on_layout), False)
 window.connect("destroy", lambda *_: Gtk.main_quit())
 window.show_all()
 entry.grab_focus()
-if ENABLE_AFTER_MS:
-    GLib.timeout_add(ENABLE_AFTER_MS, enable_late)
-if SECOND_AFTER_MS:
-    GLib.timeout_add(SECOND_AFTER_MS, open_second)
-if TEXT_AFTER_MS:
-    GLib.timeout_add(TEXT_AFTER_MS, arrive_text)
+def schedule_changes() -> bool:
+    if TRIGGER and not TRIGGER.exists():
+        return True
+    if ENABLE_AFTER_MS:
+        GLib.timeout_add(ENABLE_AFTER_MS, enable_late)
+    if SECOND_AFTER_MS:
+        GLib.timeout_add(SECOND_AFTER_MS, open_second)
+    if TEXT_AFTER_MS:
+        GLib.timeout_add(TEXT_AFTER_MS, arrive_text)
+    return False
+
+
+if TRIGGER:
+    GLib.timeout_add(20, schedule_changes)
+else:
+    schedule_changes()
+log("late_state", enabled=late.get_sensitive())
 GLib.timeout_add(120_000, lambda: (Gtk.main_quit(), False)[1])
 log("started", title=TITLE, pid=__import__("os").getpid())
 Gtk.main()

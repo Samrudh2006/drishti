@@ -86,3 +86,25 @@ def test_the_rendered_table_carries_every_row() -> None:
         assert f"`{row.id}`" in table, f"{row.id} is missing from the rendered table"
         assert row.state in table
     assert table.startswith(f"{len(vocabulary.CAPABILITIES)} rows:")
+
+
+def test_desktop_evidence_page_covers_every_registry_row_and_keeps_windows_unproven() -> None:
+    path = TESTS.parent / "docs" / "VERBS.md"
+    states = {
+        vocabulary.PROVEN: "PROVEN ON A REAL X SERVER",
+        vocabulary.CREATED: "PROVEN AGAINST A FIXTURE",
+        vocabulary.UNPROVEN: "UNPROVEN",
+    }
+    entries = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("| `"):
+            name, linux, evidence, windows = line.strip("|").split("|")
+            key = name.strip().strip("`")
+            assert key not in entries, key
+            entries[key] = (linux.strip(), evidence.strip(), windows.strip())
+    assert set(entries) == {row.id for row in vocabulary.CAPABILITIES}
+    for row in vocabulary.CAPABILITIES:
+        linux, evidence, windows = entries[row.id]
+        assert linux == states[row.state], row.id
+        assert windows == "UNPROVEN", row.id
+        assert len(evidence) > 30, row.id

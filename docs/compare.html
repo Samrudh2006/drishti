@@ -342,6 +342,10 @@
         <p><b>Why the Drishti row ends where it does.</b> The staged Linux client sent no screen to its brain during this run, so it did not make a model request. The capture path was later fixed in <code>c7dda0c</code> and checked against a real window. Separately, a direct Ollama probe reported about 2,041 MiB at load time on a machine with 1,992 MiB and no swap; the model server was killed while loading. That probe tells us the model did not load here, not why the app never called it. There is still no measured no-key natural-language win over Valen or Opensky.</p>
       </div>
 
+      <div class="cmp-notes">
+        <p><b>A separate Drishti limitation on Linux X11.</b> In a later verb test under Xfwm, Drishti's window lookup looked only at root children, which were the window manager's frames rather than the titled application windows inside them. <code>wait window</code> timed out on a visible window; <code>open mousepad</code> launched the editor but did not find its window. Trial 8's successful named-control click is a different path. We did not test window discovery in the three other products.</p>
+      </div>
+
       <h3 class="sub-h">What the table says, read plainly.</h3>
       <div class="cmp-notes">
         <p><b>1. The standard instruction pressed nothing on any of the four.</b> Four products, one sentence, one window, and not one button pressed: rows 1, 3, 6 and 9. Drishti’s row stopped before the instruction could be planned, so it counts as no press rather than as a failure. That is the first thing to say, and it is ours as much as theirs.</p>

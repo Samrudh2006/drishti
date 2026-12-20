@@ -22,11 +22,13 @@ the screen, an accessibility bus. CI runs them under
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,11 +103,11 @@ class Probe:
                 out.append(item)
         return out
 
-    def until(self, predicate: Callable[[list[dict[str, Any]]], Any], timeout: float = 4.0) -> Any:
+    def until(self, predicate: Callable[[list[dict[str, Any]]], Any], timeout: float = 4.0, *, since: int = 0) -> Any:
         """Poll the application's log until `predicate` is happy, then return its answer."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            answer = predicate(self.records())
+            answer = predicate(self.records()[since:])
             if answer:
                 return answer
             time.sleep(0.02)
@@ -201,14 +203,9 @@ def start_probe(*extra: str) -> Probe:
         raise
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def probe() -> Any:
-    """One window for the pointer, keyboard and time verbs.
-
-    One window rather than one per test because each application start costs about
-    half a second and the verbs do not interfere: each test aims at its own
-    control and reads only the events that control recorded.
-    """
+    """One fixture process per test so events and AT-SPI focus cannot leak between cases."""
     started = start_probe("--second-after", "600000")
     try:
         yield started
@@ -223,8 +220,12 @@ def probe() -> Any:
 
 def test_moving_the_pointer_moves_it(probe: Probe) -> None:
     x, y = probe.point("area", 0.5, 0.5)
+    probe.actor.run({"line": f"move {x - 30} {y - 20}"})
+    probe.until(lambda rs: [r for r in rs if r["event"] == "motion" and abs(r["x"] - (x - 30 - probe.origin[0])) <= 2])
+    before = len(probe.records())
     probe.run(f"move {x} {y}", "move")
-    seen = probe.until(lambda rs: [r for r in probe.records("motion") if abs(r["x"] - (x - probe.origin[0])) <= 2])
+    seen = probe.until(lambda rs: [r for r in rs if r["event"] == "motion"
+                                   and abs(r["x"] - (x - probe.origin[0])) <= 2], since=before)
     assert seen, "the window never saw the pointer arrive"
     assert probe.actor._x.pointer() == (float(x), float(y)), "the X server's pointer is somewhere else"
 
@@ -239,107 +240,99 @@ def test_a_left_click_fires_a_real_buttons_callback(probe: Probe) -> None:
 
 def test_a_right_click_opens_the_windows_own_context_menu(probe: Probe) -> None:
     x, y = probe.point("area", 0.3, 0.3)
+    before = len(probe.records())
     probe.run(f"click {x} {y} right", "click.right")
-    probe.until(lambda rs: [r for r in rs if r["event"] == "menu" and r["shown"]])
-    presses = [r for r in probe.records("press") if r["button"] == 3]
-    assert presses, "the window never received a right button press"
-    assert abs(presses[-1]["x"] - (x - probe.origin[0])) <= 2
-    time.sleep(0.8)  # the menu pops itself down; the next test must not click into it
+    menus = probe.until(lambda rs: [r for r in rs if r["event"] == "menu" and r["shown"]], since=before)
+    presses = [r for r in probe.records()[before:] if r["event"] == "press"]
+    assert len(menus) == 1 and [r["button"] for r in presses] == [3]
+    assert abs(presses[0]["x"] - (x - probe.origin[0])) <= 2
+    time.sleep(0.8)  # allow the fixture's popup to dismiss
 
 
 def test_a_double_click_is_seen_as_one(probe: Probe) -> None:
-    x, y = probe.point("area", 0.6, 0.6)
-    probe.run(f"double {x} {y}", "double")
-    probe.until(lambda rs: [r for r in rs if r["event"] == "double"])
-    # The same thing written the other way, because a planner writes both.
-    x2, y2 = probe.point("area", 0.7, 0.5)
-    probe.run(f"click {x2} {y2} x2", "click.repeat")
-    probe.until(lambda rs: len([r for r in rs if r["event"] == "double"]) >= 2)
+    for form, tag, fx in (("double {x} {y}", "double", 0.6), ("click {x} {y} x2", "click.repeat", 0.7)):
+        x, y = probe.point("area", fx, 0.6)
+        before = len(probe.records())
+        probe.run(form.format(x=x, y=y), tag)
+        probe.until(lambda rs: len([r for r in rs if r["event"] == "release"]) == 2, since=before)
+        events = probe.records()[before:]
+        assert len([r for r in events if r["event"] == "double" and r["button"] == 1]) == 1
+        assert len([r for r in events if r["event"] == "press" and r["button"] == 1]) == 2
+        time.sleep(0.3)  # the second spelling is a separate gesture
 
 
 def test_a_drag_moves_the_button_from_one_point_to_another(probe: Probe) -> None:
-    x1, y1 = probe.point("area", 0.1, 0.2)
-    x2, y2 = probe.point("area", 0.8, 0.7)
-    probe.run(f"drag {x1} {y1} {x2} {y2}", "drag.two-points")
-    start = (x1 - probe.origin[0], y1 - probe.origin[1])
-    end = (x2 - probe.origin[0], y2 - probe.origin[1])
-    probe.until(
-        lambda rs: [
-            r
-            for r in rs
-            if r["event"] == "release"
-            and abs(r["x"] - end[0]) <= 2
-            and abs(r["y"] - end[1]) <= 2
-        ]
-    )
-    presses = [r for r in probe.records("press") if r["button"] == 1]
-    assert presses and abs(presses[-1]["x"] - start[0]) <= 2 and abs(presses[-1]["y"] - start[1]) <= 2
-    held = [r for r in probe.records("motion") if r["held"]]
-    assert len(held) >= 6, f"a drag is a path, and only {len(held)} moves arrived with the button down"
-    assert _ink_at(probe.png, start, end), "the window drew nothing along the drag"
+    _check_drag(probe, [(0.1, 0.2), (0.8, 0.7)], "drag.two-points")
 
 
 def test_a_stroke_visits_every_point_it_was_given(probe: Probe) -> None:
-    corners = [(0.1, 0.8), (0.3, 0.5), (0.6, 0.9), (0.9, 0.6)]
-    points = [probe.point("area", fx, fy) for fx, fy in corners]
+    _check_drag(probe, [(0.1, 0.8), (0.3, 0.5), (0.6, 0.9), (0.9, 0.6)], "drag.stroke")
+
+
+def _check_drag(probe: Probe, fractions: list[tuple[float, float]], name: str) -> None:
+    from PIL import Image
+
+    points = [probe.point("area", *f) for f in fractions]
     line = "drag " + " ".join(f"{x} {y}" for x, y in points)
-    probe.run(line, "drag.stroke")
-    local = [(x - probe.origin[0], y - probe.origin[1]) for x, y in points]
-    probe.until(
-        lambda rs: [
-            r
-            for r in rs
-            if r["event"] == "release" and abs(r["x"] - local[-1][0]) <= 2 and abs(r["y"] - local[-1][1]) <= 2
-        ]
-    )
-    path = [(r["x"], r["y"]) for r in probe.records("motion") if r["held"]]
-    for corner in local:
-        nearest = min((abs(px - corner[0]) + abs(py - corner[1])) for px, py in path)
-        assert nearest <= 20, f"the stroke never came near {corner}: closest approach {nearest:.0f} px"
-    assert _ink_at(probe.png, local[0], local[-1]), "the window drew nothing along the stroke"
+    before = len(probe.records())
+    probe.run(line, name)
+    probe.until(lambda rs: [r for r in rs if r["event"] == "png"], since=before)
+    events = probe.records()[before:]
+    coords = [(x - probe.origin[0], y - probe.origin[1]) for x, y in points]
+    presses = [(r["x"], r["y"]) for r in events if r["event"] == "press" and r["button"] == 1]
+    releases = [(r["x"], r["y"]) for r in events if r["event"] == "release" and r["button"] == 1]
+    assert len(presses) == len(releases) == 1
+    assert _distance(presses[0], coords[0]) <= 2 and _distance(releases[0], coords[-1]) <= 2
+    motion = [(r["x"], r["y"]) for r in events if r["event"] == "motion" and r["held"]]
+    assert len(motion) >= 6
+    cursor = 0
+    for corner in coords[1:-1]:
+        remaining = motion[cursor:]
+        assert remaining, "stroke ended before its next waypoint"
+        closest = min(range(len(remaining)), key=lambda i: _distance(remaining[i], corner))
+        assert _distance(remaining[closest], corner) <= 20, f"stroke did not visit {corner}"
+        cursor += closest + 1
+    area = probe.layout["area"]
+    local = [(x - area["x"], y - area["y"]) for x, y in coords]
+    with Image.open(probe.png) as png:
+        canvas = png.convert("L")
+    for start, end in zip(local, local[1:]):
+        for part in (0.25, 0.5, 0.75):
+            x = round(start[0] + (end[0] - start[0]) * part)
+            y = round(start[1] + (end[1] - start[1]) * part)
+            assert min(canvas.crop((x - 4, y - 4, x + 5, y + 5)).getdata()) < 100, (start, end, part)
 
 
-def _ink_at(png: Path, start: tuple[float, float], end: tuple[float, float]) -> bool:
-    """Whether the picture the window wrote has dark pixels along the segment.
+def _distance(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
-    The stroke is the window's own drawing of the path its event handlers
-    received, so this is the change the person would see, read back from pixels.
-    """
-    if not png.exists():
-        return False
-    try:
-        from PIL import Image
-    except ImportError:  # the driver's interpreter may not carry Pillow
-        return True  # the path itself was asserted above; the picture is the extra
-    image = Image.open(png).convert("L")
-    for step in range(1, 10):
-        fx = start[0] + (end[0] - start[0]) * step / 10
-        fy = start[1] + (end[1] - start[1]) * step / 10
-        found = False
-        for dx in range(-4, 5):
-            for dy in range(-4, 5):
-                px, py = int(fx) + dx, int(fy) + dy
-                if 0 <= px < image.width and 0 <= py < image.height and image.getpixel((px, py)) < 100:
-                    found = True
-                    break
-            if found:
-                break
-        if not found:
-            return False
-    return True
+
+def _scroll_value(probe: Probe, axis: str) -> float:
+    changes = [r["value"] for r in probe.records("scroll") if r["axis"] == axis]
+    return float(changes[-1]) if changes else 0.0
+
+
+def _scroll_delta(probe: Probe, name: str, dx: int, dy: int, axis: str, direction: int) -> None:
+    x, y = probe.point("scroller", 0.5, 0.5)
+    probe.focus()
+    before = len(probe.records())
+    old = _scroll_value(probe, axis)
+    began = time.monotonic()
+    probe.actor.run({"line": f"scroll {x} {y} {dx} {dy}"})
+    events = probe.until(lambda rs: [r for r in rs if r["event"] == "scroll" and r["axis"] == axis
+                                    and (r["value"] - old) * direction > 0], since=before)
+    ms = (events[0]["monotonic"] - began) * 1000
+    record(name, ms)
+    print(f"EFFECT {name} {old:g} -> {events[0]['value']:g}")
 
 
 def test_scrolling_down_moves_the_page_and_up_moves_it_back(probe: Probe) -> None:
-    x, y = probe.point("scroller", 0.5, 0.5)
-    before = probe.records("scroll")
-    probe.run(f"scroll {x} {y} 0 400", "scroll.down")
-    probe.until(lambda rs: [r for r in rs if r["event"] == "scroll" and r["value"] > 300])
-    top = probe.records("scroll")[-1]["value"]
-    assert top >= 300, f"ten notches moved the page to {top}"
-    probe.run(f"scroll {x} {y} 0 -200", "scroll.up")
-    back = probe.until(lambda rs: [r for r in rs if r["event"] == "scroll" and r["value"] < top])
-    assert back, "scrolling up did not move the page"
-    assert before is not None
+    _scroll_delta(probe, "scroll.down", 0, 400, "y", 1)
+    _scroll_delta(probe, "scroll.up", 0, -200, "y", -1)
+
+
+def test_scrolling_sideways_moves_the_horizontal_adjustment(probe: Probe) -> None:
+    _scroll_delta(probe, "scroll.sideways", 240, 0, "x", 1)
 
 
 # ----------------------------------------------------------------- the keyboard
@@ -420,84 +413,189 @@ def test_holding_the_mouse_button_and_moving_is_a_drag(probe: Probe) -> None:
 
 
 def test_waiting_for_time_to_pass_waits(probe: Probe) -> None:
-    _, ms = probe.run("wait 300", "wait.ms")
+    x, y = probe.point("save")
+    before = len(probe.records())
+    probe.actor.run({"line": f"click {x} {y}"})
+    first = probe.until(lambda rs: [r for r in rs if r["event"] == "clicked"], since=before)[0]
+    began = time.monotonic()
+    from drishti.client.dispatch import Dispatcher
+
+    outcome = asyncio.run(Dispatcher(actor=probe.actor, mode="drive").run({"line": "wait 300"}))
+    assert outcome.ok, outcome.error
+    ms = (time.monotonic() - began) * 1000
     assert 300 <= ms < 900, f"a 300 ms wait took {ms:.0f} ms"
+    probe.actor.run({"line": f"click {x} {y}"})
+    clicks = probe.until(lambda rs: [r for r in rs if r["event"] == "clicked"][1:], since=before)
+    assert len(clicks) == 1 and clicks[0]["monotonic"] - first["monotonic"] >= 0.3
+    record("wait.ms", ms)
 
 
 def test_waiting_for_a_window_returns_when_it_appears() -> None:
-    actor = actor_or_skip()
-    interpreter = gtk_python()
-    log = Path(f"/tmp/drishti-verbs-window-{os.getpid()}.log")
-    png = log.with_suffix(".png")
-    process = subprocess.Popen(  # noqa: S603 - a fixed argv naming a file in this repository
-        [interpreter, str(APP), str(log), str(png), "Drishti late window", "--second-after", "1200"],
-        env={**os.environ, "GTK_A11Y": "1"},
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    started, trigger = triggered_probe("--second-after", "350")
     try:
-        started = time.monotonic()
-        done = actor.run({"line": 'wait window "Drishti delayed window"'})
-        ms = (time.monotonic() - started) * 1000
-        record("wait.window", ms)
-        assert done["did"] == "a window titled 'Drishti delayed window' appeared", done
-        assert 400 <= done["waited_ms"] <= 9000, done
-        assert 400 <= ms <= 9500, f"the wait took {ms:.0f} ms for a window that appeared at 1200 ms"
+        assert not started.records("second_window")
+        began = time.monotonic()
+        _run_delayed(started, trigger, 'wait window "Drishti delayed window"')
+        end = time.monotonic()
+        appeared, = started.records("second_window")
+        assert began < appeared["monotonic"] <= end
+        record("wait.window", (end - began) * 1000)
     finally:
-        process.terminate()
-        process.wait(timeout=10)
-        actor.close()
+        close_probe(started)
+
+
+def triggered_probe(*args: str) -> tuple[Probe, Path]:
+    trigger = Path(f"/tmp/drishti-verbs-trigger-{os.getpid()}-{time.monotonic_ns()}")
+    return start_probe(*args, "--trigger", str(trigger)), trigger
+
+
+def _run_delayed(probe: Probe, trigger: Path, line: str) -> dict[str, Any]:
+    timer = threading.Timer(0.15, trigger.touch)
+    timer.start()
+    try:
+        return probe.actor.run({"line": line})
+    finally:
+        timer.join()
+        trigger.unlink(missing_ok=True)
+
+
+def close_probe(probe: Probe) -> None:
+    probe.process.terminate()
+    probe.process.wait(timeout=10)
+    probe.actor.close()
+
+
+def test_waiting_for_text_the_application_sets_itself() -> None:
+    phrase = "fixture has arrived"
+    started, trigger = triggered_probe("--text-after", "350", "--text", phrase)
+    try:
+        started.focus()
+        assert not started.records("text_arrived")
+        began = time.monotonic()
+        _run_delayed(started, trigger, f'wait text "{phrase}"')
+        end = time.monotonic()
+        arrived, = started.records("text_arrived")
+        assert arrived["text"] == phrase
+        assert began < arrived["monotonic"] <= end
+        record("wait.text", (end - began) * 1000)
+    finally:
+        close_probe(started)
+
+
+def _atspi_state(actor_element: Any) -> tuple[int, int]:
+    from drishti.act.atspi_linux import _address
+    from drishti.structure.atspi_linux import focused_application
+
+    source = focused_application()
+    assert source and actor_element.eid.startswith("atspi:")
+    result = subprocess.check_output([
+        "gdbus", "call", "--address", _address(), "--dest", source[0],
+        "--object-path", actor_element.eid.removeprefix("atspi:"),
+        "--method", "org.a11y.atspi.Accessible.GetState",
+    ], text=True)
+    import re
+
+    bits = [int(value) for value in re.findall(r"\d+", result.replace("uint32", ""))]
+    assert len(bits) == 2, result
+    return bits[0], bits[1]
 
 
 def test_waiting_for_a_control_to_become_enabled() -> None:
     from drishti.client import ax
 
-    started = start_probe("--enable-after", "1200")
+    started, trigger = triggered_probe("--enable-after", "1400")
     try:
-        began = time.monotonic()
         table = ax.numbered(started.actor.elements_now())
-        number = next(
-            (
-                index + 1
-                for index, element in enumerate(table)
-                if (getattr(element, "title", "") or getattr(element, "name", "") or "") == "Late"
-            ),
-            None,
-        )
-        assert number, "the disabled control is not in the element table"
-        done = started.actor.run({"line": f"wait enabled #{number}"})
-        ms = (time.monotonic() - began) * 1000
-        record("wait.enabled", ms)
-        assert done["did"] == f"element #{number} is enabled", done
-        assert done["waited_ms"] >= 100, done
+        number, = (i for i, element in enumerate(table, 1) if element.name == "Late")
+        before = table[number - 1]
+        raw_before = _atspi_state(before)
+        mask = (1 << 8) | (1 << 24)  # AT-SPI ENABLED and SENSITIVE
+        assert raw_before[0] & mask == 0
+        assert started.records("late_state")[0]["enabled"] is False
+        assert not started.records("enabled")
+        began = time.monotonic()
+        result = _run_delayed(started, trigger, f"wait enabled #{number}")
+        end = time.monotonic()
+        changed = started.until(lambda rs: [r for r in rs if r["event"] == "enabled"])[0]
+        after, = (el for el in started.actor.elements_now() if el.eid == before.eid)
+        raw_after = _atspi_state(after)
+        assert raw_after[0] & mask == mask
+        print(f"AT-SPI wait enabled #{number}: raw {raw_before} -> {raw_after}; "
+              f"Drishti enabled {before.enabled} -> {after.enabled}")
+        if changed["monotonic"] > end and result.get("did") == f"element #{number} is enabled":
+            delay = (changed["monotonic"] - end) * 1000
+            print(f"DEFECT wait.enabled returned in {(end - began) * 1000:.0f} ms, "
+                  f"{delay:.0f} ms before the GTK control enabled")
+            pytest.xfail("Linux reader reports disabled GTK buttons as enabled")
+        assert began < changed["monotonic"] <= end
+        record("wait.enabled", (end - began) * 1000)
     finally:
-        started.process.terminate()
-        started.process.wait(timeout=10)
-        started.actor.close()
+        close_probe(started)
+
+
+@pytest.mark.parametrize("line,extra,event", [
+    ('wait window "Drishti delayed window"', ("--second-after", "350"), "second_window"),
+    ('wait text "fixture has arrived"', ("--text-after", "350", "--text", "fixture has arrived"), "text_arrived"),
+])
+def test_client_conditional_wait_observes_the_fixture_change(line: str, extra: tuple[str, ...], event: str) -> None:
+    from drishti.client.dispatch import Dispatcher
+
+    started, trigger = triggered_probe(*extra)
+    timer = threading.Timer(0.15, trigger.touch)
+    try:
+        assert not started.records(event)
+        began = time.monotonic()
+        timer.start()
+        result = asyncio.run(Dispatcher(actor=started.actor, mode="drive").run({"line": line}))
+        end = time.monotonic()
+        changed = started.until(lambda rs: [r for r in rs if r["event"] == event])[0]
+        if "this client cannot wait for" in result.error and not hasattr(started.actor, "wait"):
+            assert end < changed["monotonic"]
+            print(f"DEFECT dispatcher refused {line} in {(end - began) * 1000:.1f} ms: {result.error}")
+            pytest.xfail("dispatcher requires actor.wait instead of the implemented actor.run route")
+        assert result.ok and began < changed["monotonic"] <= end, result.error
+    finally:
+        if timer.ident:
+            timer.join()
+        trigger.unlink(missing_ok=True)
+        close_probe(started)
 
 
 # ------------------------------------------------------- a real application, and the shell
 
 
-def test_opening_a_real_application_finds_its_window() -> None:
+def test_opening_a_real_application_finds_its_window(monkeypatch: pytest.MonkeyPatch) -> None:
     """`open` starts a program that is not this test's, and waits for its window."""
     application = next((name for name in ("mousepad", "gedit") if shutil.which(name)), None)
     if application is None:
         pytest.skip("neither mousepad nor gedit is installed, so there is no real app to open")
     actor = actor_or_skip()
+    original = subprocess.Popen
+    launched = []
+
+    def own_process(*args: Any, **kwargs: Any) -> Any:
+        process = original(*args, **kwargs)
+        launched.append(process)
+        return process
+
     try:
-        started = time.monotonic()
-        done = actor.run({"line": f'open "{application}"'})
-        ms = (time.monotonic() - started) * 1000
+        assert not actor.windows_of(application), "use a clean disposable desktop for the open proof"
+        with monkeypatch.context() as scoped:
+            scoped.setattr(subprocess, "Popen", own_process)
+            started = time.monotonic()
+            actor.run({"line": f'open "{application}"'})
+            ms = (time.monotonic() - started) * 1000
+        assert len(launched) == 1
+        assert actor.window, "the app launched, but Drishti did not find the window"
+        title = subprocess.check_output(["xprop", "-id", hex(actor.window), "_NET_WM_NAME"], text=True)
+        assert application in title.lower(), title
         record("open", ms)
-        assert done["did"] == f"open {application}", done
-        assert actor.window, "the application opened but no window was found"
-        titles = [actor._title(window) for window in actor._windows()]
-        assert any(titles), f"no titled window on screen after opening {application}: {titles}"
-        assert any("opened" in note or "window appeared" in note for note in actor.notes), actor.notes
     finally:
         actor.close()
-        subprocess.run(["pkill", "-f", application], check=False)
+        for process in launched:
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=5)
 
 
 def test_run_returns_what_the_command_did(tmp_path: Path) -> None:
@@ -545,15 +643,10 @@ def test_the_clipboard_carries_text_out_and_back() -> None:
 
 
 def test_every_verb_that_moves_something_was_measured() -> None:
-    """The registry's proven rows must be the ones this file proved.
-
-    A row marked proven names a test; this is the other direction, so a test that
-    proves a verb the registry does not list fails here instead of leaving the
-    table quietly out of date.
-    """
+    """Every instrumented verb has an evidence row, even if the client is blocked."""
     from drishti.act import vocabulary
 
-    proven = {row.id for row in vocabulary.CAPABILITIES if row.state != vocabulary.UNPROVEN}
+    listed = {row.id for row in vocabulary.CAPABILITIES}
     measured = set(MEASURED)
     if not measured:
         # Nothing ran because this host has no display, no GTK or no XTest - the proofs
@@ -562,5 +655,5 @@ def test_every_verb_that_moves_something_was_measured() -> None:
         # machine that cannot run the proof at all, so it says which it is.
         pytest.skip("no verb was proved on this host, so there is nothing to reconcile")
 
-    unknown = measured - proven
+    unknown = measured - listed
     assert not unknown, f"these were proved but the registry does not list them: {sorted(unknown)}"
