@@ -662,7 +662,7 @@ jobs:
           # the sentence live in `scripts/ci/release_version.py`, the tests hold it in both
           # directions, and this step calls it rather than keeping a copy that can drift.
           $info = (Get-Item $built.FullName).VersionInfo
-          $verdict = python scripts/ci/release_version.py --file-version "$($info.FileVersion)" --tag $tag
+          $verdict = python scripts/ci/release_version.py --file-version "$($info.FileVersion)" --tag $tag 2>&1
           if ($LASTEXITCODE -ne 0) { throw "$verdict" }
           Write-Host $verdict
 
@@ -681,13 +681,25 @@ jobs:
           #
           # A missing notes file must never fail the release: generated notes are worse than
           # written ones and far better than no release because a file was not there.
-          $notes = "docs/release-notes/$version.md"
-          $notesArgs = if (Test-Path -Path $notes -PathType Leaf) {
+          #
+          # THE PATH IS BUILT FROM THE TAG, because that is what the tree names these files.
+          # It used to be built from `$version`, which stripped the `v` and looked for
+          # `docs/release-notes/0.2.0.md` while the repository has `v0.2.0.md` - so the file was
+          # never found, and the release would have carried generated notes instead of the ones
+          # written for it, silently, with every step green.
+          $notes = "docs/release-notes/$tag.md"
+          # AN ARRAY LITERAL, ASSIGNED DIRECTLY, AND NOT FROM AN `if` BLOCK. Assigning the output
+          # of an `if` unrolls a one-element array to a plain string, and `@notesArgs` then splats
+          # that string character by character: gh received `-`, `-`, `g`, `e`, `n`, ... as asset
+          # paths and died on the first one with `no matches found for `-``. The two-element
+          # branch would have splatted correctly, which is why this was invisible until the notes
+          # path sent it down the one-element branch.
+          $notesArgs = @("--generate-notes")
+          if (Test-Path -Path $notes -PathType Leaf) {
             Write-Host "notes from $notes"
-            @("--notes-file", $notes)
+            $notesArgs = @("--notes-file", $notes)
           } else {
             Write-Host "no $notes in the tree, so the notes are generated"
-            @("--generate-notes")
           }
 
           # --verify-tag so a release can never exist for a tag that does not. `upload --clobber`
