@@ -379,7 +379,7 @@
           <p class="loop__tease">The window in front becomes a list of named controls.</p>
           <div class="loop__panel" id="loop-panel-2" aria-labelledby="loop-tab-2">
             <div class="loop__text">
-            <p>The window in front is read as a table of named controls, each with its role, its value and whether it is enabled. The model answers with a number from that list, and the action is checked against the control before anything is clicked: it clicks a name, not a pixel. That table is the Windows path; a browser window is read over CDP instead.</p>
+            <p>The window in front is read as a table of named controls, each with its role, its value and whether it is enabled. The model answers with a number from that list, and the action is checked against the control before anything is clicked: it clicks a name, not a pixel. That table is the Windows path. A browser page is not readable in this build: the accessibility walk stops at depth 8 and a Chrome page's own text sits at 9 and deeper, so a browser window is read as its chrome and its document node and not as what the page shows. The CDP reader in this repository serves the spreadsheet and document lanes; it is not on the engine's path.</p>
           </div>
 
           </div>
