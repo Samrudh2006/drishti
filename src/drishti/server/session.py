@@ -471,6 +471,9 @@ class Session:
         # A skill offered at the end of a run that worked, waiting for a yes or a no.
         # At most one: the next offer replaces it rather than queueing behind it.
         self.pending_offer: Any = None
+        # The text last refused as dictation, kept for exactly one turn: a person told
+        # their instruction was text to keep can say "do it" and have it taken as one.
+        self.refused_text: str | None = None
         # Every acting line refused because a plan still looked pending. It is a
         # refusal, not a no-op: the task it belongs to has to end as a failure, and
         # the count is what a green run is allowed to leave at zero.
@@ -1694,11 +1697,16 @@ class Session:
         what = intent.classify(text)
         which = intent.lane(text)
         if which == "task":
+            self.refused_text = None
             return False
         if which == "sentence":
             # Text to keep rather than a task: said in words instead of typed into
             # whatever happens to be focused, which is what "note this: ..." used to do.
             sentence = intent.refusal(what)
+            # Kept for the next turn only. A verdict this classifier gets wrong is not
+            # something a person can argue with, so the sentence says how to overrule it
+            # and this is the half that makes that sentence true.
+            self.refused_text = str(text) if what.kind == "dictation" else None
         else:
             earlier = self.history
             sentence = converse_module.reply(
@@ -1708,6 +1716,8 @@ class Session:
                 running=self.running_title(),
                 last=earlier[-1] if earlier else None,
             )
+        if which != "sentence":
+            self.refused_text = None
         if self.ws is None:
             # No window to speak through: the fact is kept on stderr rather than lost.
             log(f"answered ({what.kind}): {sentence}")
@@ -1715,6 +1725,28 @@ class Session:
             await self.emit("say", text=sentence)
         self._converse(str(text), sentence, True)
         return True
+
+    def take_recovery(self, text: str) -> str | None:
+        """The instruction this turn is asking to run, or None.
+
+        Two shapes, both exact:
+        * `do it: <anything>` and `as a task: <anything>` are a task by construction - a
+          person who repeats themselves with a prefix is not to be argued with.
+        * `do it` alone is an answer to the dictation refusal that was the last thing
+          said, and to nothing else. The field is read once and cleared whatever this
+          turn turns out to be, so "do it" after "want me to press Save?" stays the
+          confirmation it always was.
+        """
+        from drishti import intent
+
+        forced = intent.forced(text)
+        if forced is not None:
+            return forced
+        refused, self.refused_text = self.refused_text, None
+        if refused is None:
+            return None
+        said = " ".join(str(text).strip().lower().split())
+        return refused if said in intent.TAKE_IT_BACK else None
 
     def running_title(self) -> str:
         """What this session is doing right now, in the words the person gave it."""
@@ -1832,7 +1864,12 @@ class Session:
         # queue and before the fast lanes, and it is asked only of a sentence a person
         # said: a re-activated task, an MCP client's request and a named provider are
         # never re-read as chat.
-        if user and key is None and provider is None and await self.converse(text):
+        taken_back = self.take_recovery(text) if user and key is None and provider is None else None
+        if taken_back is not None:
+            # The refused instruction, unchanged, straight to the task lane: asking the
+            # classifier again would refuse it again, which is the trap this undoes.
+            text = taken_back
+        elif user and key is None and provider is None and await self.converse(text):
             accept.taken()
             return None
         if self.turn_busy() and key is None:

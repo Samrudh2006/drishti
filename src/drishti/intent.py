@@ -915,6 +915,35 @@ def is_conversation(what: Intent, text: str = "") -> bool:
     return what.kind == "question" and about_the_assistant(text or "")
 
 
+# What a person says to overrule a refusal, exactly. Not fuzzy: "do it" after a
+# confirmation is a confirmation, and a matcher that guessed would take it as one.
+TAKE_IT_BACK = frozenset(
+    {
+        "do it",
+        "do it.",
+        "that was a task",
+        "that's a task",
+        "no, do it",
+        "it was a task",
+    }
+)
+
+_FORCED = re.compile(r"^\s*(?:do it|as a task)\s*:\s*(?P<rest>.+)$", re.IGNORECASE | re.DOTALL)
+
+
+def forced(text: str) -> str | None:
+    """The instruction in "do it: <anything>", or None when that is not the shape.
+
+    The escape hatch for a verdict this module got wrong. It costs one regex and it is
+    the only thing in here a person can use to insist.
+    """
+    match = _FORCED.match(text or "")
+    if match is None:
+        return None
+    rest = match.group("rest").strip()
+    return rest or None
+
+
 def lane(text: str) -> str:
     """Which of the three outcomes an utterance takes: task, conversation, sentence.
 
@@ -948,5 +977,8 @@ def refusal(intent: Intent) -> str:
             "hi": "यह सोचना लगा, इसलिए कर नहीं रहा।",
         }.get(intent.language, "I heard that as thinking aloud, so I am not acting on it.")
     if intent.kind == "dictation":
-        return "That sounded like text to keep rather than a task, so I have not acted on it."
+        return (
+            "That sounded like text to keep rather than a task, so I have not acted on it."
+            " Say 'do it' if it was a task and I will take it as one."
+        )
     return intent.clarify

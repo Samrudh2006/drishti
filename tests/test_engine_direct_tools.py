@@ -380,3 +380,55 @@ def test_a_model_written_edit_lands_in_a_file_with_windows_line_endings(tmp_path
         except subprocess.TimeoutExpired:
             proc.kill()
         handle.close()
+
+
+def test_the_prefix_takes_a_refused_instruction_as_a_task_and_the_edit_happens(tmp_path: Path) -> None:
+    """"do it: <instruction>" reaches the same edit path, and the file is the proof.
+
+    The refusal is only survivable if the way out actually acts, so this runs the whole
+    path - the classifier's escape hatch, the session's admission, the engine's edit -
+    and asserts the file on disk, not the lane it took.
+    """
+    out = tmp_path / "out"
+    source = tmp_path / "app.py"
+    source.write_text("def total(xs):\n    return sum(xs)\n", encoding="utf-8")
+    reply = "```old\n    return sum(xs)\n```\n```new\n    return sum(xs) if xs else 0\n```\n"
+    log = tmp_path / "brain.log"
+    plan = tmp_path / "plan.txt"
+    plan.write_text(reply, encoding="utf-8")
+    env = dict(os.environ)
+    env["DRISHTI_ENGINE"] = "ours"
+    env["DRISHTI_ARTIFACTS"] = str(out)
+    env["DRISHTI_FAKE_SCRIPT_FILE"] = str(plan)
+    path = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(SRC) + (os.pathsep + path if path else "")
+    handle = log.open("wb")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "drishti", "serve", "--port", "0", "--provider", "fake:"],
+        cwd=str(ROOT),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        url = url_from(log)
+        assert url is not None, log.read_text(encoding="utf-8", errors="replace")[-2000:]
+        instruction = f"change {source} so that total handles an empty list"
+        result = say(url, f"do it: {instruction}")
+        on_disk = source.read_text(encoding="utf-8")
+        assert "if xs else 0" in on_disk, (
+            f"the prefixed instruction did not reach the edit: states={[str(t.get('state')) for t in result.tasks]}"
+            f" said={result.said} errors={result.errors} disk={on_disk!r}"
+        )
+        # The prefix is a way of insisting, not part of what the person asked for: the
+        # task must carry the instruction and not the words that forced it.
+        titles = [str(t.get("title") or "") for t in result.tasks]
+        assert titles and titles[0] == instruction, f"the task carries the prefix: {titles}"
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        handle.close()
