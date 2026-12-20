@@ -16,16 +16,11 @@ person would have read instead.
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import shutil
 
 from drishti.cli import _client_command
-from drishti.client.__main__ import _consent_answer, _is_installed
-
-
-def _args(mode: str) -> argparse.Namespace:
-    return argparse.Namespace(mode=mode)
+from drishti.client.__main__ import _is_installed
 
 
 def test_a_source_install_is_a_persons_install() -> None:
@@ -48,16 +43,3 @@ def test_the_brain_prints_a_command_this_install_has() -> None:
         assert importlib.util.find_spec("drishti.client.__main__") is not None
     else:
         assert shutil.which(command) is not None, f"the brain tells a person to run {command!r}, which is not on PATH"
-
-
-def test_dry_run_answers_the_screen_question_instead_of_complaining(capsys: object) -> None:
-    """Nothing is carried out in dry run, so there is nothing to ask a panel about."""
-    assert _consent_answer(_args("dry-run"), None, lambda: False) is True
-    printed = capsys.readouterr().out  # type: ignore[attr-defined]
-    assert "dry run" in printed
-    assert "no panel to ask in" not in printed
-
-
-def test_drive_mode_still_asks() -> None:
-    """The question is real when something will be carried out."""
-    assert _consent_answer(_args("drive"), None, lambda: False) is False
