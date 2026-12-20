@@ -1492,7 +1492,14 @@ class OurBrain:
         from drishti.engine.commands import Command
 
         for keys in (["ctrl", "a"], ["backspace"]):
-            _run(self.executor.execute(Command(verb="press", args={"keys": keys}, raw="press " + "+".join(keys)), frame))
+            removal = Command(verb="press", args={"keys": keys}, raw="press " + "+".join(keys))
+            # The same gate every other line meets. This pair is a press of Ctrl+A and
+            # then Backspace on whatever has focus, which is the destroy class, and it
+            # used to reach the executor without the gate being asked at all.
+            refused = self._refused(removal, frame)
+            if refused:
+                return f"I did not remove it: {refused}"
+            _run(self.executor.execute(removal, frame))
         held: Any = None
         try:
             from drishti.structure import uia_win
