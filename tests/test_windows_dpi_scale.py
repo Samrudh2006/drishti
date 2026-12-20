@@ -6,7 +6,20 @@ import sys
 
 import pytest
 
-from drishti.capture import displays_win
+# `displays_win` calls `ctypes.WinDLL` and `ctypes.WINFUNCTYPE` at import, so it cannot be
+# imported on Linux or macOS at all - and an import at module scope made collection fail
+# there, which took every job in the suite down with one AttributeError. The product imports
+# this module inside the functions that need it (capture/displays.py, clickmark.py), and
+# tests/test_everything_imports.py already lists it as Windows-only; this file was the one
+# place that did not.
+if sys.platform == "win32":  # pragma: no cover - the guard is the point
+    from drishti.capture import displays_win
+else:
+    displays_win = None  # type: ignore[assignment]
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32", reason="Win32 display enumeration"
+)
 
 
 @pytest.mark.parametrize(
