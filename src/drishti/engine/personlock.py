@@ -196,7 +196,13 @@ def needs_answer(
     keys: Iterable[str] = (),
     irreversible: bool = False,
 ) -> bool:
-    """A one-line form of `PersonLock.needs` for callers that only want the answer."""
+    """A one-line form of `PersonLock.needs` for callers that only want the answer.
+
+    Nothing calls it: the gate asks `PersonLock.needs` directly (`engine/safety.py`), and
+    a second call site for the same rule is a second place for it to be read differently.
+    Kept as the short form to reach for if a caller ever appears that must not build a
+    lock, not wired today.
+    """
     return (
         PersonLock().needs(cmd, field=field, targets=targets, under=under, keys=keys, irreversible=irreversible)
         is not None

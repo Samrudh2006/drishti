@@ -1,7 +1,14 @@
-"""Post-action read-back verification helpers.
+"""A second opinion nobody consults: do not wire these in.
 
-Ensures typing is observed to land once (not twice) and refuses claiming `done`
-when the window did not change.
+Two rules live here - "the typing landed exactly once" and "the window changed before a
+done" - and both are already enforced where they are acted on: the actor's own read-back
+(`actor.py`, `TypingMismatch` and `readback.MATCH/DIFFERS`) and `done_needs_change` in the
+engine. Wiring these would put two implementations of "did the typing land" side by side,
+and two implementations of one rule drift: one of them starts answering a slightly
+different question and nothing says which is right.
+
+Kept rather than deleted because `tests/test_post_action_verify.py` is the record that
+this was considered. A deletion removes the record and the next person derives it again.
 """
 
 from __future__ import annotations

@@ -183,5 +183,10 @@ def can_verify(frame: Any, action_s: float | None) -> tuple[bool, str]:
 
 
 def after_action(frames: Any, action_s: float | None) -> list[Any]:
-    """The frames that could be evidence for an action, in the order given."""
+    """The frames that could be evidence for an action, in the order given.
+
+    A one-line wrapper over `can_verify`, which is what the engine calls. Nothing calls
+    this: kept as the list form, not wired, because two ways to ask "is this frame
+    evidence" is how the answer starts differing between call sites.
+    """
     return [frame for frame in frames if can_verify(frame, action_s)[0]]
