@@ -305,3 +305,18 @@ def test_the_gate_starts_the_quick_list_not_the_deep_walk(monkeypatch: Any) -> N
     monkeypatch.setattr(session, "_start_app_index", fake_start)
     asyncio.run(session._resolve_open("nosuchapp.exe"))
     assert asked == [True], f"the gate started the wrong walk: {asked}"
+
+
+def test_the_instant_path_starts_the_quick_list_too() -> None:
+    """Every place that starts the index has to start the one a request can wait for."""
+    import pathlib as _pathlib
+
+    source = _pathlib.Path("src/drishti/server/session.py").read_text(encoding="utf-8")
+    starts = [line.strip() for line in source.splitlines() if line.strip().startswith("self._start_app_index(")]
+    assert starts, "the index is started nowhere: this test is looking at the wrong file"
+    for line in starts:
+        if "def " in line:
+            continue
+        assert "quick=True" in line or "quick=quick" in line, (
+            f"a caller starts the index without the quick flag, so a request waits for the deep walk: {line}"
+        )
