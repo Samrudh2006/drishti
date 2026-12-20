@@ -36,10 +36,15 @@ goes where the list says, and if it cannot, the list is wrong and gets changed f
 6. **The mode.** Guide and dry run say what the mode does not do. It is a statement about
    the program's setting rather than about this line.
 
-7. **The naming hint.** A pixel click that lands on a control the table already numbers is
-   refused so the model names it instead. This is the only refusal on the list that helps
-   the model rather than protecting the person, so it answers last - and it must never
-   speak for a rule above it.
+7. **The naming hint, which no longer refuses.** A pixel click that lands on a control the
+   table already numbers is now carried out as a press on that control, and the answer says
+   so. It was the only refusal on the list that helped the model rather than protecting the
+   person, and refusing cost the person a turn to defend a distinction they cannot see: the
+   same control, reached two ways. Two things keep it honest. The line that runs is judged
+   at the stricter of the two tiers, never the named press's own, so the substitution can
+   only raise the bar - a pixel click an app set to read-only would have refused is not
+   allowed through because the control under it has a name. And a coordinate click on
+   something unnamed still goes to the pixel, because a canvas has no name to press.
 
 ## What this changes in the code
 

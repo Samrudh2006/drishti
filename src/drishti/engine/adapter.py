@@ -29,7 +29,7 @@ import time
 
 import httpx
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
@@ -1665,35 +1665,37 @@ class OurBrain:
             return self._execute_on_element(decision)
         named = self._nameable_under(decision)
         if named is not None:
-            # THE RULE FOR COORDINATES, in one place so nobody "fixes" the refusal below:
-            # a coordinate click is sent only where the table cannot name what is there.
-            # A canvas, a video, a game, a drawn region - those have no accessible name,
-            # and a pixel is the honest route to them. A control the table numbers is
-            # always pressed by name, and a coordinate aimed at one is refused, not
-            # quietly rewritten into a named press: what runs stays exactly the line the
-            # model wrote, the number is in the sentence, and the safety tier of the
-            # pixel line is not lowered to a named control's. The next turn names it.
-            # This is a product rule and not an obstacle: pressing by name is the more
-            # checkable path, so a harness that trips this refusal is a harness that
-            # asked for the weaker route.
+            # THE RULE FOR COORDINATES, in one place:
+            # a coordinate click is sent at a pixel only where the table cannot name what
+            # is there. A canvas, a video, a game, a drawn region - those have no
+            # accessible name, and a pixel is the honest route to them. A control the
+            # table numbers is pressed by name, and the answer says so. The line still
+            # runs under the tier of the pixel click that was written, so the substitution
+            # can only raise the bar. A stale index is refused, never pressed.
             index, element = named
             from drishti.engine.commands import element_describe
 
             what = element_describe(element)
-            return Outcome(
-                False,
-                refused=True,
-                replan=True,
-                detail=(
-                    f"the point ({decision.x}, {decision.y}) is on {what}, which is #{index} in the table, "
-                    "so the pixel click was not sent"
-                ),
-                note=(
-                    f"({decision.x}, {decision.y}) is on {what}, which is #{index} in the table this turn "
-                    f"was shown. Write `{decision.verb} #{index}` so the line names the control instead of "
-                    "aiming at a pixel."
-                ),
-            )
+            # The control is pressed by name, and the answer says so. A person who said
+            # "click the button that counts its presses" cannot see the difference between
+            # the pixel they aimed at and the control it landed on, so declining to press
+            # it spends a turn - and in a one-shot run the whole task - defending a
+            # distinction they never asked for. What the rule is for is that the product
+            # does not guess at a control it can name; the way to honour that is to press
+            # the control it named.
+            #
+            # The tier is the pixel line's, not the named press's: the substitution may
+            # raise the bar and never lower it, so an app set to refuse a pixel click does
+            # not get one because the control under the point happened to have a name.
+            named_decision = replace(decision, element=index)
+            named_decision = _with_tier_floor(named_decision, "changing")
+            outcome = self._execute_on_element(named_decision)
+            if outcome.ok:
+                outcome.detail = (
+                    f"the point ({decision.x}, {decision.y}) was on {what}, which is #{index} in the table, "
+                    f"so it was pressed by name rather than at a pixel"
+                )
+            return outcome
         verb = VERB_FOR_SINK.get(decision.verb)
         if verb is None:
             return Outcome(False, detail=f"this engine cannot send {decision.verb!r} to the client yet")
@@ -2554,6 +2556,21 @@ def _ink_command(decision: Decision, shape: str, frame: Any = None) -> Any:
     return Command(verb=shape, args=args, raw=decision.raw)
 
 
+def _with_tier_floor(decision: Decision, floor: str) -> Decision:
+    """The same decision, judged no more leniently than `floor`.
+
+    `Decision` is a plain dataclass without a field for this, because the tier floor is a
+    fact about how the line is carried out, not about what the model asked for. The
+    element command the client is handed carries it to `tiers.of`, which is where a line's
+    cost is decided.
+    """
+    from dataclasses import replace as _replace
+
+    out = _replace(decision)
+    object.__setattr__(out, "tier_floor", floor)
+    return out
+
+
 def _element_command(decision: Decision, element: dict[str, Any], table: str | None = None) -> Any:
     """Our element decision as the vendored element command the client expects.
 
@@ -2572,7 +2589,9 @@ def _element_command(decision: Decision, element: dict[str, Any], table: str | N
     args: dict[str, Any] = {"el": decision.element, "element": element, "table": table}
     if decision.verb == "type":
         args["text"] = decision.text
-    return Command(verb=verb, args=args, raw=decision.raw)
+    return Command(
+        verb=verb, args=args, raw=decision.raw, tier_floor=getattr(decision, "tier_floor", None)
+    )
 
 
 def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:

@@ -24,7 +24,7 @@ ORDER = [
     "The tiers and the protected targets",
     "Freshness",
     "The mode",
-    "The naming hint",
+    "The naming hint, which no longer refuses",
 ]
 
 

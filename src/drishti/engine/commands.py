@@ -192,6 +192,11 @@ class Command:
     source: str | None = None
     origin: Source | None = None  # set by the caller, never accepted from model text
     cleanup_input: bool = False  # trusted move-back before releasing held input
+    # The lowest tier this line may be judged at, when the line that runs is not the line
+    # that was written. A pixel click that is carried out as a press on the named control
+    # under the point is still the pixel click a person's app was set to refuse: the
+    # substitution may raise the bar, never lower it.
+    tier_floor: str | None = None
 
     def summary(self) -> str:
         return self.raw

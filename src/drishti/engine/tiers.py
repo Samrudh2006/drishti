@@ -165,7 +165,39 @@ def commitment_of(
     return committing.commitment(cmd, keys=_combos(cmd, held), targets=targets, under=under, field=field)
 
 
+_ORDER = {"local": 0, "changing": 1, "irreversible": 2}
+
+
+def stricter(one: str, other: str | None) -> str:
+    """The stricter of two tiers: a substitution may raise the bar, never lower it."""
+    if other not in _ORDER:
+        return one
+    return one if _ORDER[one] >= _ORDER[other] else other
+
+
 def of(
+    cmd: Command,
+    *,
+    targets: Sequence[dict[str, Any]] = (),
+    under: str = "",
+    held: Iterable[str] = (),
+    platform: str | None = None,
+    field: str = "",
+) -> tuple[str, str]:
+    """The tier of this line, raised to its floor when the line stands in for another.
+
+    A line that runs in place of a different line cannot be judged more leniently than the
+    line it replaced: a pixel click carried out as a press on the named control under the
+    point is still the pixel click an app set to read-only was meant to refuse.
+    """
+    tier, why = _of(cmd, targets=targets, under=under, held=held, platform=platform, field=field)
+    floor = getattr(cmd, "tier_floor", None)
+    if floor in _ORDER and _ORDER[tier] < _ORDER[floor]:
+        return floor, f"{why}; the line it stands in for was judged {floor}"
+    return tier, why
+
+
+def _of(
     cmd: Command,
     *,
     targets: Sequence[dict[str, Any]] = (),
