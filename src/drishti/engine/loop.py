@@ -756,16 +756,25 @@ class EngineLoop:
         end = time.monotonic() + self.verify_window_s
         best: float | None = None
         while True:
+            # A frame that has not settled is a reason to wait, not a reason to give up:
+            # the searching frame ended unverified after one read because the capture had
+            # nothing settled to hand over, so the window was never actually waited.
+            frame: Any = None
             try:
-                if self._read_after_action() is None:
-                    return best
-                score = self.verify(claim)
+                frame = self._read_after_action()
             except Exception:
-                return best
-            if score is None:
-                return best
-            best = score if best is None else max(best, score)
-            if score >= self.done_threshold or time.monotonic() >= end:
+                frame = None
+            if frame is not None:
+                try:
+                    score = self.verify(claim)
+                except Exception:
+                    return best
+                if score is None:
+                    return best
+                best = score if best is None else max(best, score)
+                if score >= self.done_threshold:
+                    return best
+            if time.monotonic() >= end:
                 return best
             time.sleep(max(0.0, min(0.25, end - time.monotonic())))
 
