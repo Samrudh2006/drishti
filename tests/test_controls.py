@@ -79,7 +79,7 @@ def test_the_file_is_written_atomically(tmp_path):
 
 def test_a_damaged_file_is_not_a_pause_and_not_a_crash(tmp_path):
     path = tmp_path / "controls.json"
-    path.write_text("{not json")
+    path.write_text("{not json", encoding="utf-8")
     assert ControlFile(path).read() == Controls()
 
 
@@ -155,7 +155,14 @@ def phone(monkeypatch, tmp_path):
     def fake_call(self, op, **args):
         seen["ops"].append((op, args))
         if op == "observe":
-            return {"label": "Working", "mode": "background", "seq": 1, "jpeg": "aGk=", "tasks": [], "paused": seen["paused"]}
+            return {
+                "label": "Working",
+                "mode": "background",
+                "seq": 1,
+                "jpeg": "aGk=",
+                "tasks": [],
+                "paused": seen["paused"],
+            }
         if op == "pause":
             seen["paused"] = True
             return {"paused": True}
@@ -183,7 +190,9 @@ def phone(monkeypatch, tmp_path):
 
 def request(port: int, path: str, *, body=None, cookie: str | None = None, headers: dict | None = None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="POST" if data is not None else "GET")
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", data=data, method="POST" if data is not None else "GET"
+    )
     req.add_header("Accept", "application/json")
     if data is not None:
         req.add_header("Content-Type", "application/json")

@@ -193,7 +193,7 @@ def test_the_app_list_is_cached_to_disk_and_read_back(tmp_path, monkeypatch) -> 
 
 
 def test_a_corrupt_cache_is_rescanned_rather_than_crashing(tmp_path, monkeypatch) -> None:
-    (tmp_path / "apps.json").write_text(json.dumps({"entries": "not a list"}))
+    (tmp_path / "apps.json").write_text(json.dumps({"entries": "not a list"}), encoding="utf-8")
     monkeypatch.setattr(opening, "_cache", {"apps": None, "built_at": 0.0})
     monkeypatch.setattr("drishti.launcher.scan", lambda: [AppEntry("Notepad", r"C:\Windows\notepad.exe")])
     assert [entry.name for entry in opening.app_index(data_dir=tmp_path, now=5.0)] == ["Notepad"]

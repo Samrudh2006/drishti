@@ -115,7 +115,7 @@ def _run_child(script: str, tmp_path: Path) -> tuple[int, str]:
         done = subprocess.run(
             [sys.executable, "-c", script], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=sink, timeout=120
         )
-    return done.returncode, log.read_text("utf-8", "replace")
+    return done.returncode, log.read_text("utf-8", "replace", encoding="utf-8")
 
 
 def test_the_line_names_the_code_and_the_address() -> None:

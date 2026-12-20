@@ -452,7 +452,9 @@ def test_a_working_directory_config_may_hide_more_apps_never_fewer(
     user = write_toml(tmp_path / "user.toml", 'exclude_bundle_ids = ["com.user.hidden"]\n')
     monkeypatch.setattr(cfg_mod(), "CWD_CONFIG", Path("drishti.toml"))
     monkeypatch.setattr(cfg_mod(), "config_paths", lambda: [user, Path("drishti.toml")])
-    (tmp_path / "vendored.toml").write_text('exclude_bundle_ids = ["com.cloned", "com.user.hidden"]\n')
+    (tmp_path / "vendored.toml").write_text(
+        'exclude_bundle_ids = ["com.cloned", "com.user.hidden"]\n', encoding="utf-8"
+    )
     assert cfg_mod().load_config(None, {}).exclude_bundle_ids == ["com.user.hidden", "com.cloned"]
     (tmp_path / "vendored.toml").write_text("exclude_bundle_ids = []\n", encoding="utf-8")
     assert cfg_mod().load_config(None, {}).exclude_bundle_ids == ["com.user.hidden"], (

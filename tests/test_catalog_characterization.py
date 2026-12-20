@@ -160,7 +160,7 @@ def test_an_answer_with_no_model_list_is_an_error() -> None:
 
 def test_the_tested_list_is_read_per_vendor(tmp_path: Path) -> None:
     path = tmp_path / "tested.json"
-    path.write_text(json.dumps({"models": {"openrouter": ["a", "b"], "vercel": ["c"]}}))
+    path.write_text(json.dumps({"models": {"openrouter": ["a", "b"], "vercel": ["c"]}}), encoding="utf-8")
     assert catalog.tested_ids("openrouter", path) == {"a", "b"}
     assert catalog.tested_ids("vercel", path) == {"c"}
     assert catalog.tested_ids("openrouter", tmp_path / "missing.json") == set()
@@ -172,7 +172,7 @@ def test_the_tested_list_is_read_per_vendor(tmp_path: Path) -> None:
 )
 def test_a_tested_file_it_cannot_read_means_nothing_is_tested(tmp_path: Path, body: str) -> None:
     path = tmp_path / "tested.json"
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
     assert catalog.tested_ids("openrouter", path) == ({"a"} if "1," in body else set())
 
 
@@ -258,7 +258,7 @@ def test_a_written_cache_reads_back_without_the_tested_flag(cfg: Cfg, tmp_path: 
 )
 def test_a_cache_it_cannot_trust_is_no_cache(tmp_path: Path, body: str) -> None:
     path = tmp_path / "c.json"
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
     assert catalog._read_cache(path) is None
 
 
@@ -323,10 +323,8 @@ def test_a_cache_that_cannot_be_written_still_returns_the_list(cfg: Cfg, monkeyp
 
 def test_the_tested_list_marks_models_at_load(cfg: Cfg, tmp_path: Path) -> None:
     tested = tmp_path / "tested.json"
-    tested.write_text(json.dumps({"models": {"openrouter": ["b"]}}))
-    cat = catalog.load(
-        "openrouter", cfg, transport=transport({"data": [{"id": "a"}, {"id": "b"}]}), tested_path=tested
-    )
+    tested.write_text(json.dumps({"models": {"openrouter": ["b"]}}), encoding="utf-8")
+    cat = catalog.load("openrouter", cfg, transport=transport({"data": [{"id": "a"}, {"id": "b"}]}), tested_path=tested)
     assert [(m.id, m.tested) for m in cat.models] == [("a", False), ("b", True)]
 
 
