@@ -46,7 +46,7 @@ def test_version_info_helper_uses_single_source_of_truth(tmp_path: Path) -> None
     content = Path(out).read_text(encoding="utf-8")
     assert f"StringStruct('FileVersion', '{expected}')" in content
     assert f"StringStruct('ProductVersion', '{expected}')" in content
-    assert f"StringStruct('OriginalFilename', 'drishti.exe')" in content
+    assert "StringStruct('OriginalFilename', 'drishti.exe')" in content
     parts = [int(p) for p in expected.split(".")[:4]]
     while len(parts) < 4:
         parts.append(0)

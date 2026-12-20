@@ -14,7 +14,9 @@ from drishti.engine.adapter import OurBrain
 from drishti.engine.decide import Decision, parse
 from drishti.engine.gate import Frame
 from drishti.engine.loop import EngineLoop, Outcome, repeat_key
-from tests.test_verbs_on_a_real_window import Probe, probe
+# `probe` is a fixture, imported so pytest registers it for this module; the tests take it
+# as a parameter of the same name, which is what makes it look unused and redefined here.
+from tests.test_verbs_on_a_real_window import Probe, probe  # noqa: F401
 
 pytestmark = pytest.mark.linux
 
