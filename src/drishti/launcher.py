@@ -188,6 +188,13 @@ _WINDOWS_ROOTS = (
 )
 
 
+# The trees a person's launchable apps are named in. Small, and complete in about a
+# second, which is what makes them usable while a request is waiting.
+_WINDOWS_START_MENU = (
+    r"%APPDATA%\Microsoft\Windows\Start Menu\Programs",
+    r"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs",
+)
+
 _LAUNCH_SUFFIXES = (".lnk", ".exe", ".url", ".appref-ms")
 
 # Directories that hold no app a person launches by name. `WindowsApps` is the store's
@@ -285,9 +292,7 @@ def _windows_file_entries(
             # os.walk's flag excludes symlinks but not Windows junctions. A
             # junction can send a cold scan back to a tree it already walked.
             base = Path(directory)
-            subdirs[:] = [
-                name for name in subdirs if name.lower() not in _SKIP_DIRS and not _junction(base / name)
-            ]
+            subdirs[:] = [name for name in subdirs if name.lower() not in _SKIP_DIRS and not _junction(base / name)]
             for name in files:
                 suffix = os.path.splitext(name)[1].lower()
                 if suffix in by_suffix:
@@ -385,7 +390,7 @@ def quick_lookup(
             found = ""
         if found:
             return found
-    for root in (roots if roots is not None else _standard_roots()):
+    for root in roots if roots is not None else _standard_roots():
         for candidate in candidates:
             path = os.path.join(root, candidate)
             if check(path):
@@ -393,14 +398,20 @@ def quick_lookup(
     return ""
 
 
-def scan_windows(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:  # pragma: no cover - needs Windows
-    """Everything installed that can be opened: shortcuts, App Paths, install roots."""
+def scan_windows(
+    *, budget_s: float | None = SCAN_BUDGET_S, roots: tuple[str, ...] | None = None
+) -> list[AppEntry]:  # pragma: no cover - needs Windows
+    """Everything installed that can be opened: shortcuts, App Paths, install roots.
+
+    `roots` narrows the walk. The default is every install tree, which is the complete
+    answer and the slow one; the Start Menu alone is the quick answer.
+    """
     global _LAST_SCAN
     if sys.platform != "win32":
         return []
     started = time.monotonic()
     deadline = None if budget_s is None else started + budget_s
-    entries, unfinished = _windows_file_entries(_WINDOWS_ROOTS, deadline=deadline)
+    entries, unfinished = _windows_file_entries(roots or _WINDOWS_ROOTS, deadline=deadline)
     try:
         import winreg
 
@@ -460,6 +471,20 @@ def _dedupe(entries: list[AppEntry]) -> list[AppEntry]:
     return sorted(best.values(), key=lambda entry: entry.name.lower())
 
 
+def scan_quick() -> list[AppEntry]:
+    """The list that finishes in about a second: Start Menu, App Paths, uninstall keys.
+
+    Measured on windows-latest (run 50668681083): the whole root list returned 21 entries
+    in 8 s and 776 in 60 s - about thirteen entries a second - so a deep walk of Program
+    Files is minutes and no budget a person would wait for can finish it. What a person
+    says the name of is in the Start Menu, and that walk finishes in about a second. The
+    deep walk still runs, as the extra that can find a name the shortcuts do not carry.
+    """
+    if sys.platform == "win32":
+        return scan_windows(budget_s=None, roots=_WINDOWS_START_MENU)
+    return scan()
+
+
 def scan(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:
     """The apps on this machine, on whatever machine this is."""
     global _LAST_SCAN
@@ -467,7 +492,11 @@ def scan(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:
         return scan_windows(budget_s=budget_s)
     started = time.monotonic()
     entries: list[AppEntry] = []
-    for folder in ("/usr/share/applications", "/usr/local/share/applications", str(Path.home() / ".local/share/applications")):
+    for folder in (
+        "/usr/share/applications",
+        "/usr/local/share/applications",
+        str(Path.home() / ".local/share/applications"),
+    ):
         base = Path(folder)
         if not base.is_dir():
             continue

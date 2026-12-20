@@ -653,6 +653,7 @@ def app_index(
     refresh: bool = False,
     now: float | None = None,
     budget_s: float | None = None,
+    quick: bool = False,
 ) -> list[AppEntry]:
     """Return the day-cached index; concurrent cold callers share one real scan.
 
@@ -661,11 +662,16 @@ def app_index(
     is waiting on.
     """
     with _INDEX_LOCK:
-        return _app_index(data_dir=data_dir, refresh=refresh, now=now, budget_s=budget_s)
+        return _app_index(data_dir=data_dir, refresh=refresh, now=now, budget_s=budget_s, quick=quick)
 
 
 def _app_index(
-    *, data_dir: str | Path | None, refresh: bool, now: float | None, budget_s: float | None = None
+    *,
+    data_dir: str | Path | None,
+    refresh: bool,
+    now: float | None,
+    budget_s: float | None = None,
+    quick: bool = False,
 ) -> list[AppEntry]:
     stamp = time.time() if now is None else now
     cached = _cache.get("apps")
@@ -700,7 +706,10 @@ def _app_index(
 
     from drishti import launcher
 
-    entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s)
+    if quick:
+        entries = launcher.scan_quick()
+    else:
+        entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s)
     report = launcher.last_scan()
     short = report is not None and report.short
     _cache["apps"], _cache["built_at"] = entries, stamp
