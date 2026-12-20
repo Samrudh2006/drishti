@@ -25,7 +25,8 @@ pytestmark = pytest.mark.linux
     ("click {x} {y} right", 3, 1, 0),
 ])
 def test_one_gesture_survives_the_control_repeat_guard(
-    probe: Probe, form: str, button: int, press_count: int, double_count: int
+    probe: Probe,  # noqa: F811
+    form: str, button: int, press_count: int, double_count: int
 ) -> None:
     x, y = probe.point("area", 0.5, 0.5)
     first = parse(form.format(x=x, y=y))
