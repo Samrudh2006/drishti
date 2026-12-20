@@ -211,6 +211,22 @@ class FakePhones:
         return
 
 
+# Whether the local model exists, for the fixture below. A switch and not a count of
+# readings: `detect()` probes twice per call, and the server takes its readings on a
+# background thread as well as on a press, so "the third probe is ready" made every test's
+# answer depend on how many times the product happened to read before the request arrived.
+# That is what turned `test_a_press_alone_does_not_finish_the_first_run` red on the Windows
+# runner at 720259e1 - the press's own reading was the second `detect()` call there, so the
+# fixture answered "ready" and the page reported a first run as finished. The product was
+# right; the fixture was lying on a schedule.
+READY = {"on": False}
+
+
+@pytest.fixture(autouse=True)
+def _local_model_absent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    READY["on"] = False
+
+
 @pytest.fixture()
 def server(monkeypatch: pytest.MonkeyPatch) -> Any:
     said: list[str] = []
@@ -219,7 +235,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Any:
 
     def probe(spec: str, cfg: Any) -> Found:
         probes.append(spec)
-        if len(probes) > 2:  # the second reading finds a local server
+        if READY["on"]:
             return Found("ready", ("qwen3-vl:8b",))
         return Found("not installed")
 
@@ -290,6 +306,9 @@ def test_check_again_reads_the_machine_a_second_time(server: Any) -> None:
     _, url, _, _ = server
     first = json.loads(get(url + "api/state")[1])["model"]
     assert first["ready"] is False and first["offer"] == ""
+    # The local server appears between the two readings, on purpose: the point of the press
+    # is that it reads again rather than answering from what the page already had.
+    READY["on"] = True
     code, payload = post(url + "api/check")
     assert code == 200
     second = payload["state"]["model"]
