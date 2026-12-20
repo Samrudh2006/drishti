@@ -1884,6 +1884,14 @@ class OurBrain:
         landed = self._landed(decision)
         if landed:
             outcome.detail = f"{outcome.detail}, and it landed on {landed}"
+        elif decision.verb in ("click", "double") and not decision.on_element and self._rows():
+            # A point the table names nothing at. It is a legitimate line - a canvas, a
+            # cell, a row - but "sent click" is the sentence that let a click on empty
+            # screen read as work. The aim is what this can say, so it says the aim.
+            outcome.detail = (
+                f"{outcome.detail} at ({decision.x},{decision.y}), and nothing in the table "
+                "is there to name"
+            )
         return outcome
 
     def _outcome_typed(self, result: Any, decision: Decision, detail: str) -> Outcome:
