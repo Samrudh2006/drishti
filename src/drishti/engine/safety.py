@@ -332,6 +332,7 @@ class SafetyGate:
         not_mac = self.platform != "macos"
         self.confirm_combos = rules.CONFIRM_COMBOS + rules.WINDOWS_CONFIRM_COMBOS if not_mac else rules.CONFIRM_COMBOS
         self.send_combos = rules.WINDOWS_SEND_COMBOS if not_mac else rules.SEND_COMBOS
+        self.close_combos = rules.CLOSE_COMBOS
         self.safe_combos = rules.WINDOWS_SAFE_COMBOS if not_mac else rules.SAFE_COMBOS
         # The field the last line typed into, when it typed into whatever had focus.
         # A Return straight after that is committing text we just put there, not a
@@ -514,6 +515,14 @@ class SafetyGate:
             # which chord does it: the chord is how they asked for a delete, so naming
             # it back to them is noise.
             return Verdict("confirm", "this deletes something that cannot be brought back, so I am asking first")
+        if any(wanted <= keys for wanted in self.close_combos):
+            # The chord is how they asked for it; what happens to their work is what they
+            # need to read. The gate sees the chord and not the window's contents, so the
+            # sentence says "closes" rather than naming a document it cannot see.
+            return Verdict(
+                "confirm",
+                "this closes what you are working in, and anything unsaved in it goes with it, so I am asking first",
+            )
         if any(wanted <= keys for wanted in self.send_combos):
             # Same rule as a delete: what happens to their message matters, the chord
             # they used to ask for it does not.

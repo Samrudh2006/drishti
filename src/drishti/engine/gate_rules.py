@@ -75,6 +75,24 @@ WINDOWS_DENY_TEXT = re.compile(
 )
 
 
+# Chords that close what the person is working in. The keys are not the reason: `ctrl+W`
+# closes a tab in a browser and a window in other apps, and `alt+F4` closes a window, and
+# what makes either dangerous is that unsaved work is inside whatever goes. So the
+# question is about the closing, not about the chord that asked for it.
+# The keys are the normalised names, not the ones a person types: `keys.ALIASES` maps
+# `alt` to `option`, so an entry spelled `alt` never matches a chord that was pressed. That
+# is why the entry is `option` and there is only one of it. A chord that closes nothing is
+# not on the list at all: an ask about a harmless key is a false alarm, and false alarms
+# are how the real one gets clicked through.
+CLOSE_COMBOS = [
+    {"option", "f4"},
+    {"control", "f4"},
+    {"control", "shift", "f4"},
+    {"control", "w"},
+    {"cmd", "w"},
+]
+
+
 WINDOWS_CONFIRM_COMBOS = [{"shift", "forwarddelete"}]
 
 
