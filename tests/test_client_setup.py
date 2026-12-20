@@ -30,6 +30,7 @@ import pytest
 
 from drishti import config as config_module
 from drishti.client import setup
+from drishti.engine import local_llm
 
 
 class Found:
@@ -111,7 +112,10 @@ def test_detecting_ollama_does_not_choose_its_first_text_only_model() -> None:
     # lands in `source` when it is being used and in `offer` when it is not. What this
     # test is about is which model was chosen, not which field carries it.
     found = setup.detect(config_module.Config(), probe=probe)
-    assert (found.source or found.offer) == setup.LOCAL_MODEL
+    # The tier's own recommendation, not setup.LOCAL_MODEL: the model this picks has to be
+    # one that can read a picture, and the fresh-install default is a separate question
+    # that is still open (see model_defaults.DEFAULT_MODEL).
+    assert (found.source or found.offer) == f"ollama:{local_llm.tier_for(None).models[0]}"
 
 
 def test_ollama_answering_without_vision_models_does_not_read_as_absent() -> None:
@@ -564,6 +568,7 @@ def test_an_unread_speech_route_never_claims_voice_is_off_or_ready() -> None:
 
 def test_a_local_check_that_could_not_run_says_so_instead_of_no_model() -> None:
     """A broken probe is a sentence on the page, not a quiet "no model yet"."""
+
     def broken(spec: str, cfg: Any) -> Found:
         raise ImportError("no module named 'engine'")
 
@@ -735,8 +740,7 @@ def test_two_requests_in_flight_at_once_are_both_answered_and_no_thread_outlives
     url = page.start()
     answers: list[tuple[int, str]] = []
     clients = [
-        threading.Thread(target=lambda: answers.append(get(url)), name=f"test-client-{index}")
-        for index in range(2)
+        threading.Thread(target=lambda: answers.append(get(url)), name=f"test-client-{index}") for index in range(2)
     ]
     for client in clients:
         client.start()
