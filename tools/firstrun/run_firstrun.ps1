@@ -371,12 +371,12 @@ if (-not $ReadsWindow) {
 } else {
     $runsDir = Join-Path $EvidenceDir "runs"
     New-Item -ItemType Directory -Force -Path $runsDir | Out-Null
-    $cmdLine = "$DrishtiExe run --provider ollama:qwen3-vl:2b --decider local --text 'type \`"hello from firstrun\`" into the text area' --live --yes-live --max-turns 4 --runs-dir `"$runsDir`""
+    $cmdLine = "$DrishtiExe run --provider ollama:qwen2.5:1.5b --decider local --text 'type \`"hello from firstrun\`" into the text area' --live --yes-live --max-turns 4 --runs-dir `"$runsDir`""
     $c8Lines.Add("Command: $cmdLine")
     $null = Focus-WindowByProcessName -ProcessName "notepad" -LaunchExe "notepad.exe" -WaitSec 2
     $sw8 = [System.Diagnostics.Stopwatch]::StartNew()
     $env:DRISHTI_CONSENT = "yes"
-    $out8 = (& $DrishtiExe run --provider ollama:qwen3-vl:2b --decider local --text 'type \"hello from firstrun\" into the text area' --live --yes-live --max-turns 4 --runs-dir $runsDir 2>&1 | Out-String)
+    $out8 = (& $DrishtiExe run --provider ollama:qwen2.5:1.5b --decider local --text 'type \"hello from firstrun\" into the text area' --live --yes-live --max-turns 4 --runs-dir $runsDir 2>&1 | Out-String)
     $exit8 = $LASTEXITCODE
     $sw8.Stop()
     $secs8 = [math]::Round($sw8.Elapsed.TotalSeconds, 2)
