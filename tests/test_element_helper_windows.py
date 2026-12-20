@@ -13,6 +13,8 @@ could not prove and which test proves the half that does not need a desktop.
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import sys
 import time
@@ -80,6 +82,29 @@ root.mainloop()
 '''
 
 
+def _require_the_uia_client() -> None:
+    """The walk needs the optional `uia` client, and a runner without it has proved nothing.
+
+    The package is asked for with `find_spec`, the same question `readiness._has` asks and
+    the one `tests/test_structure_cli.py` pins: importing it here would answer something
+    else as well, because on a Windows runner the import can raise `RPC_E_CHANGED_MODE`
+    when pytest's thread is already in an apartment, and a client that is installed and
+    broken would then be reported as a client that is missing.
+
+    A failure and not a skip: the walk is applicable on Windows, and `tests/conftest.py`
+    already fails a Windows run for a skipped `windows` test, so a skip here would only
+    replace that sentence with a worse one. CI installs the client with
+    `pip install -e ".[dev,uia]"`, the same install the gating `windows` job uses.
+    """
+    if importlib.util.find_spec("uiautomation") is not None:
+        return
+    pytest.fail(
+        "this machine has no UI Automation client installed, so the walk this file exists to "
+        'prove could not run. Install it with: pip install -e ".[dev,uia]"',
+        pytrace=False,
+    )
+
+
 def _skip_no_desktop(what: str) -> None:
     pytest.skip(
         f"this machine has no Windows desktop, so what could not be proved here is {what}. "
@@ -96,6 +121,7 @@ def probe_window(tmp_path):
 
     if sys.platform != "win32":
         _skip_no_desktop("that a real window's controls come back named through the helper")
+    _require_the_uia_client()
     script = tmp_path / "helper_probe_window.ps1"
     script.write_text(APP, encoding="utf-8")
     process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
@@ -131,6 +157,7 @@ def tk_probe_window(tmp_path):
 
     if sys.platform != "win32":
         _skip_no_desktop("that a window whose toolkit publishes no names comes back as boxes with none")
+    _require_the_uia_client()
     script = tmp_path / "helper_probe_window.py"
     script.write_text(TK_APP, encoding="utf-8")
     process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
@@ -143,7 +170,7 @@ def tk_probe_window(tmp_path):
 
 
 def test_a_toolkit_that_publishes_no_names_is_a_table_of_boxes_and_the_reader_counts_them(
-    tk_probe_window,
+    tk_probe_window, tmp_path
 ) -> None:
     """Tk 8.6 names nothing, and the reader says how many controls it could not name.
 
@@ -153,16 +180,30 @@ def test_a_toolkit_that_publishes_no_names_is_a_table_of_boxes_and_the_reader_co
     inventing a name or letting the caller conclude the control is not on the screen.
     A future Tk that names its widgets (TIP 733 puts MSAA in Tk 9.1) passes this too, and
     the printed table says which toolkit the runner actually had.
-    """
-    from drishti.structure.uia_win import UiaReader
 
-    reader = UiaReader()
-    found = reader.read(reader.window(TITLE))
+    The walk is asked for through the dump and not through `read_elements`, because the
+    window lookup runs in the helper on Windows - `tests/test_uia_runs_in_the_helper.py`
+    pins that refusal - and the dump is the call that carries the reader's own count of
+    nameless controls back across that boundary. `read_elements` returns the table and not
+    the number, so this test would otherwise have had to drop the count or keep the walk in
+    this process, and the in-process walk is the call that faulted the Windows lane.
+    """
+    from drishti.structure.elements import tree_from_json
+    from drishti.structure.reader_process import ProcessReader
+
+    dumped = tmp_path / "tk.json"
+    reader = ProcessReader()
+    try:
+        summary = reader.dump(str(dumped), TITLE)
+    finally:
+        reader.close()
+
+    found = tree_from_json(json.loads(dumped.read_text(encoding="utf-8")))
     names = [element.name for element in found]
-    print(f"\nTk's table: {len(found)} elements, names {names[:12]}, unnamed {reader.unnamed}")
+    print(f"\nTk's table: {len(found)} elements, names {names[:12]}, unnamed {summary['unnamed']}")
     assert found, "the Tk probe window produced no elements at all"
     assert names[0] == TITLE, f"the window itself is not named: {names[:5]}"
-    assert reader.unnamed == sum(1 for element in found if not element.name), (
+    assert summary["unnamed"] == sum(1 for element in found if not element.name), (
         "the reader's count of nameless controls does not match the table it returned"
     )
 
@@ -179,13 +220,9 @@ def test_the_real_walk_comes_back_through_the_helper(probe_window) -> None:
         )
     from drishti.structure.reader import close_shared, read_elements
     from drishti.structure.reader_process import ProcessReader
-    from drishti.structure.uia_win import UiaUnavailable
 
     try:
-        try:
-            found = read_elements(title_contains=TITLE)
-        except UiaUnavailable as missing:
-            pytest.skip(f"no UI Automation here: {missing}")
+        found = read_elements(title_contains=TITLE)
         assert found, "the probe window produced no elements through the helper"
         assert any(element.name == "Save" for element in found), [e.name for e in found]
         assert all(element.rect is not None for element in found if element.role == "button")
@@ -218,7 +255,6 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
             "half is proved on this machine by tests/test_element_helper.py"
         )
     from drishti.structure.reader_process import ProcessReader, ReaderDied
-    from drishti.structure.uia_win import UiaUnavailable
     from drishti.structure.win_helper import FAULT_ENV
 
     import subprocess
@@ -237,10 +273,7 @@ def test_a_fault_in_the_real_helper_is_survived_with_its_exit_code(probe_window)
 
     reader = ProcessReader(on_death=deaths.append, spawn=spawn)
     try:
-        try:
-            found = reader.read(reader.window(TITLE))
-        except UiaUnavailable as missing:
-            pytest.skip(f"no UI Automation here: {missing}")
+        found = reader.read(reader.window(TITLE))
         assert found, "the probe window produced no elements before the fault"
 
         # Only a new subprocess can inherit the fault setting. Deliberately

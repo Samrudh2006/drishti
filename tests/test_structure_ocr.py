@@ -12,6 +12,7 @@ because the parsing and the geometry are pure.
 from __future__ import annotations
 
 import io
+import sys
 from typing import Any
 
 import pytest
@@ -235,14 +236,36 @@ def test_a_blank_frame_is_not_read_twice() -> None:
 # -- a reader that is not there ---------------------------------------------
 
 
-def test_no_binary_is_a_sentence_with_the_command_that_installs_it(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "platform, command",
+    [
+        ("win32", "winget install --id UB-Mannheim.TesseractOCR"),
+        ("linux", "sudo apt install tesseract-ocr"),
+        ("darwin", "brew install tesseract"),
+    ],
+)
+def test_no_binary_is_a_sentence_with_the_command_that_installs_it(
+    monkeypatch: pytest.MonkeyPatch, platform: str, command: str
+) -> None:
+    """The sentence names the command for the desktop it is read on, not for one of the three.
+
+    The platform is set here rather than read off the host, so every runner proves all three
+    sentences: the version of this test that asserted one hard-coded command was red on the
+    Windows runner while the sentence there was right, and an assertion against the host's
+    own command could not have seen that from Linux, which is where it was written.
+
+    The command is written out here rather than taken from `install_command()`, which is the
+    function the sentence is built with: asking the product what to expect cannot tell a
+    product that answers "linux" on every desktop from one that answers correctly.
+    """
     monkeypatch.setattr(ocr, "binary", lambda: None)
+    monkeypatch.setattr(sys, "platform", platform)
 
     with pytest.raises(ocr.OcrUnavailable) as raised:
         ocr.words_in(b"not a picture")
 
     assert "tesseract" in raised.value.sentence
-    assert ocr.install_command() in raised.value.sentence
+    assert command in raised.value.sentence
 
 
 @pytest.mark.parametrize(

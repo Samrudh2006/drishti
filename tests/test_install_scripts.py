@@ -35,9 +35,17 @@ PS1 = ROOT / "scripts" / "install" / "install.ps1"
 # have no `sh` on PATH, and a skip there is honest rather than a pass.
 HAS_SH = shutil.which("sh") is not None
 shell_only = pytest.mark.skipif(not HAS_SH, reason="no sh on this machine")
-linux_tarball_only = pytest.mark.skipif(
+# The shell script is the Linux installer: off Linux it refuses in one sentence before it reads
+# the release, so the download, the digest and the already-installed paths below cannot be
+# reached from a macOS or Windows runner. They are skipped there for that reason, and the
+# refusal itself is asserted on every host by test_it_refuses_a_platform_it_is_not_for.
+linux_installer_only = pytest.mark.skipif(
     sys.platform != "linux",
-    reason="the artifact under test is a Linux tarball and its installer is meaningless on another platform",
+    reason=(
+        "install.sh is the Linux installer, and off Linux it refuses before it reads the release, so "
+        "the download, digest and already-installed paths cannot be reached on this host. The refusal "
+        "itself is asserted here by test_it_refuses_a_platform_it_is_not_for"
+    ),
 )
 
 ASSET = "drishti-0.1.9-linux-x86_64.tar.gz"
@@ -163,7 +171,7 @@ def test_the_shell_script_parses() -> None:
 
 
 @shell_only
-@linux_tarball_only
+@linux_installer_only
 def test_a_tarball_that_does_not_match_the_published_digest_is_refused(tmp_path: Path) -> None:
     """The whole point of the digest is that this run installs nothing and runs nothing."""
     harness = Harness(tmp_path)
@@ -175,7 +183,7 @@ def test_a_tarball_that_does_not_match_the_published_digest_is_refused(tmp_path:
 
 
 @shell_only
-@linux_tarball_only
+@linux_installer_only
 def test_a_tarball_that_matches_reaches_the_installer_it_carries(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     result = harness.run(digest=harness.digest)
@@ -185,7 +193,7 @@ def test_a_tarball_that_matches_reaches_the_installer_it_carries(tmp_path: Path)
 
 
 @shell_only
-@linux_tarball_only
+@linux_installer_only
 def test_a_release_with_no_linux_tarball_is_refused(tmp_path: Path) -> None:
     """Today's real state: the newest release carries the Windows installer only."""
     harness = Harness(tmp_path)
@@ -203,6 +211,8 @@ def test_a_release_with_no_linux_tarball_is_refused(tmp_path: Path) -> None:
     assert harness.downloads() == ["https://api.github.com/repos/Samrudh2006/drishti/releases/latest"]
 
 
+@shell_only
+@linux_installer_only
 def test_a_release_with_no_published_digest_is_refused(tmp_path: Path) -> None:
     """A missing .sha256 is not a reason to skip the check; it is a reason to stop."""
     harness = Harness(tmp_path)
@@ -224,6 +234,7 @@ def test_it_refuses_a_platform_it_is_not_for(tmp_path: Path) -> None:
 
 
 @shell_only
+@linux_installer_only
 def test_it_says_there_is_nothing_to_do_when_the_newest_release_is_installed(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     harness.launcher("drishti 0.1.9")
