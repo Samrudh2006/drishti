@@ -218,6 +218,14 @@ def main(argv: list[str] | None = None) -> int:
         code, _shot = csc.run_exe(args.exe, address, run_folder, target=WINDOW)
         print(f"client exited with {code}", flush=True)
         time.sleep(2.0)
+        # The client's own stdout, which is where the element press says which box it used
+        # and which point it produced. `run_exe` writes it to a file in the run folder, so
+        # a line printed by the client is invisible in the job log unless it is printed
+        # again here - run 50615521265 added the line and showed none of it.
+        said = csc.tail(run_folder / "client.out", 4000)
+        for row in said.splitlines():
+            if row.startswith("element press:") or "element press" in row:
+                print(f"client: {row}", flush=True)
         after = count_in(state)
         print(f"the window counted {after} press(es); it had counted {before} before the run", flush=True)
         if after <= before:

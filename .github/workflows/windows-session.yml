@@ -370,6 +370,7 @@ jobs:
           $env:DRISHTI_HOME = Join-Path $env:RUNNER_TEMP "drishti-home"
           New-Item -ItemType Directory -Force -Path $env:DRISHTI_STATE_DIR | Out-Null
           python -u scripts/ci/icon_entry_check.py --out icon-entry --exe dist/drishti-client.exe --hold 120 2>&1 | Tee-Object -FilePath icon-entry.log
+<<<<<<< Updated upstream
           # 2 is its own answer: the icon appeared and nothing else opened, but this session
           # cannot post to the pill window, so the press could not be driven. That is a fact
           # about a hosted runner's desktop, not about the product, and reporting it as a
@@ -385,6 +386,9 @@ jobs:
           } elseif ($LASTEXITCODE -ne 0) {
             throw "the icon did not appear, or pressing it opened something other than our own window"
           }
+=======
+          if ($LASTEXITCODE -ne 0) { throw "the icon did not appear, or pressing it did not open our own window" }
+>>>>>>> Stashed changes
       - name: keep the pictures and the log
         if: always()
         uses: actions/upload-artifact@v7
