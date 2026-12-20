@@ -50,6 +50,13 @@ class OpenAICompatibleProvider:
     supports_images = True
     supports_audio_in = False
     vendor = "openai-compatible"
+    # The engine sets this for each turn from the table that turn carries: when it is
+    # true, a provider that constrains its decoder (llama.cpp) offers only lines that
+    # name a control. Declared here rather than on the one provider that reads it,
+    # because the engine assigns it through the protocol and an attribute that only
+    # exists on one subclass made the assignment a no-op on every other - the decoder
+    # kept offering the coordinate press and nothing said so.
+    elements_only = False
 
     def __init__(
         self,

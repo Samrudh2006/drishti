@@ -878,8 +878,7 @@ class OurBrain:
         # provider rather than threaded through the budget's stream(): the provider is
         # per-session and this is per-turn, so it is assigned immediately before the
         # call that reads it.
-        if hasattr(self.provider, "elements_only"):
-            self.provider.elements_only = self._elements_only()
+        self.provider.elements_only = self._elements_only()
         return self._output_budget.stream(
             self.provider,
             list(messages),

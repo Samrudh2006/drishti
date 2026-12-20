@@ -163,3 +163,16 @@ def test_a_table_that_can_answer_for_a_press_does_not_offer_coordinates() -> Non
     for sample in ("press #2", 'say "I cannot see Save"', "done"):
         parsed = parse(sample, elements={2, 3, 4})
         assert isinstance(parsed, Decision), f"{sample!r} parsed as {parsed!r}"
+
+
+def test_every_provider_carries_the_flag_the_engine_sets() -> None:
+    """The engine assigns `elements_only` through the protocol, so it must exist there.
+
+    It was declared on the llama.cpp provider only, so the assignment in `_planner_call`
+    was guarded by `hasattr` and silently did nothing: the element-only grammar was
+    built, tested, and never sent. Declared on the base class, the guard goes away and
+    the flag is real for every provider that reads it.
+    """
+    from drishti.engine.provider.openai_compatible import OpenAICompatibleProvider
+
+    assert OpenAICompatibleProvider.elements_only is False
