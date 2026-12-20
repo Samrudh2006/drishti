@@ -1,0 +1,13 @@
+﻿App process: explorer (hwnd=197822)
+Request:     {"op":"read","title":"File Explorer"}
+Exited:      True
+ExitCode:    2
+ElapsedMs:   629
+--- STDOUT (raw) ---
+
+--- STDERR (raw) ---
+usage: drishti [-h] [--version]
+               {run,undo,watch,handoff,doctor,models,replay,journal,recall,bench,serve,tunnel,speech-model,mcp,update,notes,permissions,make,do,free-models,local,status,disclosure,lessons,skills,indicator,elements,first-run,client,record,browser,engine,script,draft,open,media,live,talk,capture-probe} ...
+drishti: error: the following arguments are required: cmd
+
+RESULT: FAIL - no JSON reply on stdout (exit=2, 629ms)

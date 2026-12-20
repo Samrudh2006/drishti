@@ -1,0 +1,13 @@
+﻿App process: notepad (hwnd=67156)
+Request:     {"op":"read","title":"Notepad"}
+Exited:      True
+ExitCode:    2
+ElapsedMs:   573
+--- STDOUT (raw) ---
+
+--- STDERR (raw) ---
+usage: drishti [-h] [--version]
+               {run,undo,watch,handoff,doctor,models,replay,journal,recall,bench,serve,tunnel,speech-model,mcp,update,notes,permissions,make,do,free-models,local,status,disclosure,lessons,skills,indicator,elements,first-run,client,record,browser,engine,script,draft,open,media,live,talk,capture-probe} ...
+drishti: error: the following arguments are required: cmd
+
+RESULT: FAIL - no JSON reply on stdout (exit=2, 573ms)

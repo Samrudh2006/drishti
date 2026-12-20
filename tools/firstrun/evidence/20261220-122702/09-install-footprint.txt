@@ -1,0 +1,16 @@
+﻿=== DIR: C:\Users\HP\AppData\Local\Programs\Drishti ===
+Count: 4
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal\PIL
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal\websockets
+=== DIR: C:\Users\HP\AppData\Local\drishti ===
+Count: 3
+  C:\Users\HP\AppData\Local\drishti\client.lock
+  C:\Users\HP\AppData\Local\drishti\drishti.log
+  C:\Users\HP\AppData\Local\drishti\installed-at
+=== DIR: C:\Users\HP\AppData\Roaming\drishti ===
+Count: 0
+=== REG: HKCU:\Software\Microsoft\Windows\CurrentVersion\Run ===
+  (no Drishti entries)
+=== REG: HKCU Uninstall (Drishti) ===
