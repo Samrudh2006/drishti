@@ -3123,10 +3123,19 @@ class Session:
         """
         if not self.same_machine:
             return None
+        # The index is a filesystem walk and this runs inside the gate's decision. Waiting
+        # for it here spent 8.3 s on a cold Windows runner, and the frame the next line is
+        # checked against aged past its bound while a decision about an `open` was being
+        # made - so `open "Notepad"` succeeded and the `type` after it was refused as stale.
+        # An unbuilt index is the third answer: I could not finish looking, so ask. The
+        # walk is still started, so the next `open` has it.
+        if self._apps is None:
+            self._start_app_index()
+            return None
         try:
             from drishti import opening
 
-            resolved = opening.resolve(target, apps=await self.app_index_built())
+            resolved = opening.resolve(target, apps=self._apps)
         except Exception:
             return None
         if not resolved.ok or resolved.target is None:
