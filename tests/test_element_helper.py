@@ -44,7 +44,7 @@ from drishti.structure.uia_win import UiaTimeout
 #   crash-once  - answers the second read, faults on the first
 #   crash-always - faults on every read
 #   sleep       - never answers a read
-CHILD = '''
+CHILD = """
 import ctypes, json, os, sys, time
 
 mode = sys.argv[1]
@@ -118,7 +118,7 @@ for line in sys.stdin.buffer:
         answer(payload)
         continue
     answer({"ok": False, "v": 1, "kind": "error", "message": "no " + str(op)})
-'''
+"""
 
 
 def child(tmp_path: Path, mode: str) -> list[str]:
@@ -190,6 +190,51 @@ def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -
         # The next step still runs: a fresh helper, and a table.
         again = reader.read(reader.window())
         assert [element.name for element in again] == ["Save"]
+    finally:
+        reader.close()
+
+
+def test_a_helper_that_died_before_its_answer_is_a_death_not_a_silent_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dead helper reported as "did not answer" is the same fault as not found.
+
+    On a loaded 3.13 runner the answer never reached the queue and the timeout branch won
+    the race, so a process that had already exited was reported as a window that stayed
+    silent. This reproduces that race without a loaded machine: the child has exited and
+    the answer queue is empty.
+    """
+    import queue as queue_module
+
+    class Pipe:
+        def write(self, _data: bytes) -> None:
+            return None
+
+        def flush(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    class Exited:
+        stdin = Pipe()
+
+        def poll(self) -> int:
+            return 9
+
+        def wait(self, timeout: float | None = None) -> int:
+            return 9
+
+        def kill(self) -> None:
+            return None
+
+    reader = ProcessReader(argv=child(tmp_path, "crash-once"), timeout_s=0.05)
+    try:
+        monkeypatch.setattr(reader, "_ensure", lambda _op: (Exited(), queue_module.Queue()))
+        with pytest.raises(ReaderDied) as died:
+            reader._ask("read", hwnd=1)
+        assert died.value.exit_code == 9, "the exit code is what says which death this was"
+        assert "stopped answering" in str(died.value)
     finally:
         reader.close()
 
@@ -338,7 +383,9 @@ def test_windows_reads_go_through_the_shared_helper(monkeypatch: pytest.MonkeyPa
             asked.append(("window", title_contains))
             return WindowRef(11, "report.docx - Word")
 
-        def read(self, root: Any = None, *, max_depth: int | None = None, max_elements: int | None = None) -> list[Element]:
+        def read(
+            self, root: Any = None, *, max_depth: int | None = None, max_elements: int | None = None
+        ) -> list[Element]:
             asked.append(("read", getattr(root, "hwnd", 0)))
             return [Element(eid="button:Save", role="button", name="Save")]
 
@@ -412,8 +459,7 @@ def test_only_the_helper_reads_another_programs_window() -> None:
     assert offenders == [], (
         "these imports read another program's window, so the process that has to survive "
         "a UI Automation fault would load UI Automation too; only the helper may. Each "
-        "line is file:line: the import that has to move onto the helper path:\n"
-        + "\n".join(offenders)
+        "line is file:line: the import that has to move onto the helper path:\n" + "\n".join(offenders)
     )
 
 

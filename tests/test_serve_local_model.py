@@ -133,6 +133,31 @@ def test_session_start_uses_the_selected_planner(
     assert len(probes) == (0 if expected == "hosted" else 1)
 
 
+async def wait_until_accepting(port: int, *, attempts: int = 100) -> None:
+    """Dial until the socket accepts, then let the test dial for real.
+
+    `on_listening` fires when the server has its socket, which on a loaded runner can be
+    before it is accepting: three parametrisations of the consent test below died on
+    ConnectionRefusedError to 127.0.0.1:<port> in one macOS job while the other three
+    passed in the same job. Waiting for a connection that succeeds is the difference
+    between a test that races the server and one that waits for it. Widening the client's
+    own timeout would only hide the next real refusal behind a longer wait.
+    """
+    for _ in range(attempts):
+        try:
+            _, writer = await asyncio.open_connection("127.0.0.1", port)
+        except OSError:
+            await asyncio.sleep(0.02)
+            continue
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except OSError:
+            pass
+        return
+    pytest.fail(f"the server never accepted a connection on 127.0.0.1:{port}")
+
+
 @pytest.mark.parametrize("action", ["approve", "decline", "typed-stop", "spoken-stop", "stale-yes", "disconnect"])
 def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, short_control_path: Path, action: str
@@ -188,6 +213,7 @@ def test_a_client_can_answer_the_screen_consent_question_over_the_wire(
             try:
                 async with asyncio.timeout(15):
                     await bound.wait()
+                    await wait_until_accepting(port)
                     created = await client.open()
                     assert created["provider"] == cfg.provider, "the handshake takes place before planner selection"
                     image = BytesIO()
