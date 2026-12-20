@@ -601,6 +601,10 @@ class Session:
         # the next thing he says is the answer.
         self.pending_close: Any = None
         self._apps: list[Any] | None = None
+        # Whether the deep walk of the install trees has finished. The quick list answers
+        # from the Start Menu and App Paths in about a second; until the deep walk ends,
+        # a name the quick list does not hold is "not found yet", not "not installed".
+        self._deep_done = False
         self._app_index_job: asyncio.Task[Any] | None = None
         self._media: Any = None
         self.request_pointer: dict[str, float] | None = None  # {x, y} global points sent with the current request
@@ -3081,11 +3085,11 @@ class Session:
             self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None)
         return self._apps
 
-    def _start_app_index(self) -> asyncio.Task[Any]:
+    def _start_app_index(self, quick: bool = False) -> asyncio.Task[Any]:
         """Start the cache lookup/build once, off-loop, without making the caller wait."""
         lookup = getattr(self, "_app_index_job", None)
         if lookup is None or lookup.done():
-            lookup = asyncio.create_task(self._build_app_index(), name="installed-app-index")
+            lookup = asyncio.create_task(self._build_app_index(quick=quick), name="installed-app-index")
             # A disconnect can cancel the waiter but must not cancel work shared
             # with another request. Read an exception even if no waiter remains.
             lookup.add_done_callback(lambda task: None if task.cancelled() else task.exception())
@@ -3099,7 +3103,7 @@ class Session:
     # answered from a walk that never finished and only a restart cleared it.
     APP_INDEX_BUDGETS: tuple[float, ...] = (8.0, 60.0, 300.0)
 
-    async def _build_app_index(self, budget_s: float | None = None) -> Any:
+    async def _build_app_index(self, budget_s: float | None = None, quick: bool = False) -> Any:
         from drishti import launcher, opening
 
         started = time.monotonic()
@@ -3112,8 +3116,16 @@ class Session:
             data_dir=getattr(self.cfg, "data_dir", None) or None,
             refresh=budget_s is not None,
             budget_s=budget_s,
+            quick=quick,
         )
         self._apps = apps
+        if quick:
+            # The quick list is complete for what it covers and it answers now. The deep
+            # walk starts behind it, off the loop, and replaces the list when it ends.
+            self._deep_done = False
+            self._start_deep_walk()
+            return apps
+        self._deep_done = True
         report = launcher.last_scan()
         if report is not None and report.short:
             # The list is what the walk reached, not what is installed, and the person
@@ -3126,6 +3138,16 @@ class Session:
         else:
             log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
         return apps
+
+    def _start_deep_walk(self) -> None:
+        """Walk the install trees behind the quick list, with the first long budget."""
+
+        async def deep() -> None:
+            await self._build_app_index(budget_s=self.APP_INDEX_BUDGETS[1])
+
+        task = asyncio.create_task(deep(), name="app-index-deep")
+        task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        self._app_index_deep = task
 
     def _retry_app_index(self, tried: float | None) -> None:
         """Walk again with more time, off the loop, after a budget stopped the first walk.
@@ -3183,10 +3205,14 @@ class Session:
         return str(resolved.target)
 
     async def app_index_built(self) -> Any:
-        """Wait only in paths that need to resolve a named installed app."""
+        """Wait only in paths that need to resolve a named installed app.
+
+        The wait is for the quick list, which is the Start Menu and App Paths: about a
+        second, and it holds the names people say. The deep walk follows behind it.
+        """
         if self._apps is not None:
             return self._apps
-        return await asyncio.shield(self._start_app_index())
+        return await asyncio.shield(self._start_app_index(quick=True))
 
     def open_target(self, name: str) -> str:
         """The concrete thing to open for a spoken name (src/drishti/opening.py).
@@ -3209,10 +3235,17 @@ class Session:
             # A name that could not be looked for is not a name that is not there. When the
             # index is short, "no such app" would be a claim about a machine nobody finished
             # reading, so the refusal names the trees the walk never reached.
-            raise InstantError(self._unfinished_app_note() or opened.said)
+            note = self._unfinished_app_note(name)
+            if note:
+                # The sentence the person reads is the sentence this session keeps: a
+                # refusal recorded as the resolver's words while a different one was
+                # shown is two accounts of the same refusal.
+                self.open_said = note
+                raise InstantError(note)
+            raise InstantError(opened.said)
         return opened.target.target
 
-    def _unfinished_app_note(self) -> str:
+    def _unfinished_app_note(self, name: str = "") -> str:
         """The sentence for a name the index could not be asked about, or "" when it could.
 
         Only for a short index: a complete list that does not hold the name means the name
@@ -3220,6 +3253,15 @@ class Session:
         """
         from drishti import launcher
 
+        if not getattr(self, "_deep_done", False):
+            # The quick list answered and the deep walk is still reading. That is not the
+            # same as the app being absent, and it is not the same as the lookup being
+            # broken: say which it is, and that asking again will look further.
+            called = f"anything called {name}" if name else "it"
+            return (
+                f"I could not find {called} among the apps here, and the deeper list is still"
+                " being read. Ask me again in a moment and I will look further."
+            )
         report = launcher.last_scan()
         if report is None or not report.short:
             return ""

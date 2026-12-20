@@ -185,6 +185,7 @@ def test_a_name_it_could_not_look_for_does_not_read_as_a_missing_app(monkeypatch
     session.cfg = SimpleNamespace(data_dir=None)
     session._apps: list[Any] = []
     session.open_said = ""
+    session._deep_done = True
 
     with pytest.raises(InstantError) as refused:
         session.open_target("wibbleflop")
@@ -205,6 +206,7 @@ def test_a_complete_list_still_says_the_name_is_not_there(monkeypatch: Any) -> N
     session.cfg = SimpleNamespace(data_dir=None)
     session._apps: list[Any] = []
     session.open_said = ""
+    session._deep_done = True
 
     with pytest.raises(InstantError) as refused:
         session.open_target("wibbleflop")
@@ -214,44 +216,70 @@ def test_a_complete_list_still_says_the_name_is_not_there(monkeypatch: Any) -> N
     assert "limit of the lookup" not in said, "a complete list was described as an incomplete lookup"
 
 
-def test_a_short_list_is_walked_again_with_more_time(monkeypatch: Any) -> None:
-    """The budget is a promise to the waiting request, not a verdict about the machine.
+def test_the_quick_list_answers_and_the_deep_walk_follows_it(monkeypatch: Any) -> None:
+    """The wait is for the Start Menu list; the install trees are walked behind it.
 
-    A walk that stops short used to be kept for the rest of the session: every later
-    `open` answered from a list that never finished, and only a restart cleared it. The
-    retry gives the same trees longer, nobody waits on it, and a finished walk replaces
-    the short list.
+    Measured on windows-latest (run 50668681083): the whole root list returned 21 entries
+    in 8 s and 776 in 60 s, about thirteen entries a second, so a request cannot wait for
+    it. The quick list is complete for what it covers, and the deep walk replaces it when
+    it ends - which is what makes a name the shortcuts do not carry findable later.
     """
     said: list[str] = []
     monkeypatch.setattr(session_module, "log", said.append)
     monkeypatch.setattr(opening, "_cache", {})
-    budgets: list[float | None] = []
+    walked: list[str] = []
     reads = {"n": 0}
 
     def fake_last_scan() -> Any:
-        # One build reads the report twice: once inside opening.app_index, once in the
-        # session's own line. The first build is short both times; the retry is complete.
         reads["n"] += 1
         if reads["n"] <= 2:
-            return launcher.ScanReport(seconds=8.0, entries=1, unfinished=(r"C:\Program Files",))
-        return launcher.ScanReport(seconds=41.0, entries=9)
+            return launcher.ScanReport(seconds=0.4, entries=1)
+        return launcher.ScanReport(seconds=60.0, entries=9)
 
-    def fake_scan(**kwargs: Any) -> list[Any]:
-        budgets.append(kwargs.get("budget_s"))
+    def fake_quick() -> list[Any]:
+        walked.append("quick")
         return [CHROME]
 
-    monkeypatch.setattr(launcher, "scan", fake_scan)
+    def fake_deep(**kwargs: Any) -> list[Any]:
+        walked.append(f"deep:{kwargs.get('budget_s')}")
+        return [CHROME]
+
+    monkeypatch.setattr(launcher, "scan_quick", fake_quick)
+    monkeypatch.setattr(launcher, "scan", fake_deep)
     monkeypatch.setattr(launcher, "last_scan", fake_last_scan)
     session = Session.__new__(Session)
     session.cfg = SimpleNamespace(data_dir=None)
     session._apps = None
+    session._deep_done = False
 
     async def run() -> None:
         await session.app_index_built()
-        await session._app_index_retry
+        await session._app_index_deep
 
     asyncio.run(run())
 
-    assert budgets == [None, 60.0], f"the retry did not walk again with a longer budget: {budgets}"
+    assert walked[0] == "quick", f"the first answer did not come from the quick list: {walked}"
+    assert walked[1] == "deep:60.0", f"the deep walk did not follow at the first long budget: {walked}"
     assert session._apps == [CHROME]
-    assert any("SHORT" in line for line in said), said
+    assert session._deep_done is True
+
+
+def test_a_name_the_quick_list_misses_says_the_deep_list_is_still_reading(monkeypatch: Any) -> None:
+    """Not "not installed" and not "the lookup is broken": the true state, and what to do."""
+    from drishti.instant import InstantError
+
+    monkeypatch.setattr(launcher, "last_scan", lambda: launcher.ScanReport(seconds=0.4, entries=0))
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps: list[Any] = []
+    session.open_said = ""
+    session._deep_done = False
+
+    with pytest.raises(InstantError) as refused:
+        session.open_target("wibbleflop")
+
+    said = str(refused.value)
+    assert "wibbleflop" in said, f"the refusal does not name the app it could not find: {said}"
+    assert "deeper list is still being read" in said, said
+    assert "Ask me again in a moment" in said, said
+    assert "limit of the lookup" not in said, said
