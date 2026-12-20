@@ -35,39 +35,67 @@ WINDOW = "drishti-click-probe"
 BUTTON = "Press me"
 
 
-def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
-    """The element table the packaged client's reader gives for `title`."""
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
-        [exe, "--drishti-elements"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+def numbered_table(exe: str, timeout: float = 120.0) -> list[tuple[int, str, str]]:
+    """The client's own numbered table: `(number, role, title)` for every row.
+
+    `--click-table` is the client's own reader printing the table it sends, numbers and
+    all. `--drishti-elements` answers the same window without a number, so a plan built
+    from it names whatever the enumeration happens to give - and run 50614158794 posted
+    `press #2` at a text label because the client numbers a window, a label and then a
+    button, where the other read listed the button second. The number in the plan has to
+    be the number the session's table gives, which is this one.
+    """
+    process = subprocess.run(  # noqa: S603 - fixed argv
+        [exe, "--click-table"],
+        capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
+        timeout=timeout,
     )
-    request = json.dumps({"op": "read", "title": title})
-    try:
-        out, err = process.communicate(request + "\n", timeout=timeout)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        raise SystemExit("the element helper did not answer within its deadline") from None
-    line = next((row for row in (out or "").splitlines() if row.strip().startswith("{")), "")
-    if not line:
-        raise SystemExit(f"the element helper answered nothing; stderr: {(err or '')[-600:]}")
-    reply = json.loads(line)
-    if not reply.get("ok"):
-        raise SystemExit(f"the element helper refused the read: {reply.get('message') or reply}")
-    return reply
+    rows: list[tuple[int, str, str]] = []
+    for line in (process.stdout or "").splitlines():
+        if not line.startswith("click-table: #"):
+            continue
+        body = line.split("click-table: #", 1)[1]
+        number, _, rest = body.partition(" ")
+        role = ""
+        if rest.startswith("role="):
+            role = rest[5:].split(" ", 1)[0]
+        title = ""
+        if "title='" in rest:
+            title = rest.split("title='", 1)[1].split("'", 1)[0]
+        try:
+            rows.append((int(number), role, title))
+        except ValueError:
+            continue
+    return rows
 
 
-def control_named(reply: dict, name: str) -> tuple[int, dict]:
-    """The number the reader gave the control called `name`, and the element itself."""
-    for index, element in enumerate(reply.get("elements") or [], 1):
-        shown = str(element.get("name") or "")
-        if shown.strip().lower() == name.strip().lower():
-            return int(element.get("n") or index), dict(element)
-    return 0, {}
+def probe_button_rect(exe: str, name: str, timeout: float = 120.0) -> list[int]:
+    """The button's box as the element helper reports it, for the point measurement."""
+    process = subprocess.run(  # noqa: S603 - fixed argv
+        [exe, "--drishti-elements"],
+        input=json.dumps({"op": "read", "title": WINDOW}) + "\n",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+    for line in (process.stdout or "").splitlines():
+        if not line.strip().startswith("{"):
+            continue
+        try:
+            reply = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        for element in reply.get("elements") or []:
+            if str(element.get("name") or "").strip().lower() == name.lower():
+                rect = element.get("rect")
+                if isinstance(rect, list) and len(rect) == 4:
+                    return [int(v) for v in rect]
+    return []
 
 
 def plan_text(number: int) -> str:
@@ -127,10 +155,10 @@ def main(argv: list[str] | None = None) -> int:
         if rect is None:
             return _fail(["the probe never opened a window, so nothing could be pressed"])
 
-        reply = read_table(args.exe, WINDOW)
-        number, control = control_named(reply, BUTTON)
-        shown = [(e.get("n"), e.get("role"), e.get("name")) for e in reply.get("elements") or []]
-        print(f"the reader gave {len(shown)} elements: {shown}", flush=True)
+        rows = numbered_table(args.exe)
+        print(f"the client's numbered table: {rows}", flush=True)
+        number = next((n for n, role, title in rows if title.strip().lower() == BUTTON.lower()), 0)
+        print(f"the client's table carries {len(rows)} rows", flush=True)
         if not number:
             return _fail([f"the reader's table carries no control called {BUTTON!r}, so a plan cannot name it"])
 
@@ -139,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         # (`WindowsForms10.Window...`) is the form's, not a button's, so the question is
         # whether the point is over the button at all. The class name answers it: a
         # WinForms button starts `WindowsForms10.BUTTON`.
-        rect = control.get("rect") or []
+        rect = probe_button_rect(args.exe, BUTTON)
         if len(rect) == 4:
             cx, cy = int(rect[0]) + int(rect[2]) // 2, int(rect[1]) + int(rect[3]) // 2
             under, klass, pid = csc.window_at_point(cx, cy)
