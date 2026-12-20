@@ -32,6 +32,15 @@ dependencies = [
   "et-xmlfile==2.0.0",
   "Pillow>=10.1",
   "numpy>=1.26",
+  # The microphone and the speaker. A base dependency, not an extra: the client imports
+  # it on its own path (`client/voiceout.py` for the speaker, `voice/mic.py` through
+  # `client/__main__.py` for the microphone) and raises MicUnavailable without it. While
+  # it lived in the `voice` extra, `windows-zip.yml`'s `.[local-stt]` build produced a
+  # client that installed, opened, took clicks and could not hear - and every job stayed
+  # green, because PyInstaller cannot bundle a package that is not installed.
+  # PyInstaller's contributed hook collects the PortAudio DLLs from
+  # `_sounddevice_data/portaudio-binaries` once the package is there.
+  "sounddevice==0.5.6",
   # Telugu script to the Latin a person actually types. The recogniser writes Telugu in
   # Telugu script and the planner reads Tenglish; this is the lossless mapping between them,
   # and it is a pure-Python package with no compiled extension of its own.
@@ -89,8 +98,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Live microphone input. Not needed for --voice-file.
-voice = ["sounddevice==0.5.6"]
+# Kept so the install lines that name it still resolve - `.[local-stt,voice]` in
+# windows-installer.yml, `$WHEEL[voice]` in packaging/linux/install.sh, and the
+# `pip install -e .[voice]` firstrun offers. The microphone itself is a base dependency
+# now, because the client imports it on its own path; an extra decides nothing about
+# whether a build can hear. Empty on purpose: nothing belongs here that a base install
+# does not already have.
+voice = []
 # Windows UI Automation client (src/drishti/structure/uia_win.py). Windows only:
 # it wraps the UIAutomationCore typelib through comtypes. The element layer works
 # without it; only reading a live window needs it.
