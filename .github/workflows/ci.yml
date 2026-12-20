@@ -25,22 +25,21 @@ permissions:
 # in the Actions tab and the reason a push no longer waits behind five older ones.
 concurrency:
   group: ci-${{ github.ref }}
-  # `true` on main as well as on a pull request. It used to queue on main, on the argument
-  # that the run is the only thing that says whether the push was sound - and on 18 December
-  # 21 failures sat unseen for 28 minutes because three pushes in a row superseded the run
-  # that would have reported them.
+  # A branch push cancels its stale run: the old head is dead and nobody will act on its
+  # verdict. Main does not, and this line was `true` for main until 20 December 2026.
   #
-  # The cost of queueing turned out to be larger and far more frequent. On 20 December a new
-  # head waited behind the full suite of the head it replaced, so a landing's verdict arrived
-  # after the next landing was ready, and twice a run never concluded at all. A superseded
-  # run's verdict is for a head that is no longer main and that nobody is going to act on;
-  # the head that is main gets a run that starts now.
+  # What that cost, measured that day: across the 37 heads carrying the check between
+  # 04:19Z and 11:46Z, linux (3.11), linux (3.12), linux (3.13) and macos were cancelled
+  # 18 times each and green none. A cancelled run is not a verdict, so the four checks the
+  # ruleset requires could not speak - and a push to main, which cannot carry its own
+  # check-runs before it exists, then had no honest way to satisfy them. Cancelling on main
+  # is what made the checks silent, and silence is what made a bypass look normal.
   #
-  # What is given up, stated plainly: if a push lands and the next arrives before it reports,
-  # the first push's verdict is never produced, so a red in it is found by the run for the
-  # head after it - or not at all, if nothing else lands. That is the trade, and it is worth
-  # it only because landings are read before the next one goes out.
-  cancel-in-progress: true
+  # What this costs instead, stated plainly: a push to main waits behind the run of the head
+  # it replaced, so a landing's verdict arrives after the next landing is ready. That is the
+  # price of a verdict that exists at all, and the answer to the wait is to land less often
+  # through main, not to stop the run that judges it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   linux:

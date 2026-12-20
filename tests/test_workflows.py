@@ -66,7 +66,13 @@ def test_there_is_a_workflow_for_every_gate() -> None:
 # longer main and that nobody will act on, so `ci` now cancels and starts the head that is
 # main. The trade is stated in `ci.yml`'s own comment: if the next push arrives before the
 # run reports, that push's verdict is never produced.
-QUEUE_ON_MAIN = {"windows-engine.yml", "client-exe.yml", "brain-exe.yml", "windows-session.yml"}
+QUEUE_ON_MAIN = {
+    "ci.yml",
+    "windows-engine.yml",
+    "client-exe.yml",
+    "brain-exe.yml",
+    "windows-session.yml",
+}
 
 
 def test_every_workflow_cancels_the_run_it_replaced() -> None:
