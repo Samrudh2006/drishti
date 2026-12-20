@@ -8,7 +8,15 @@ import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
-_HERE = os.path.dirname(os.path.abspath(SPECPATH if "SPECPATH" in dir() else __file__))
+# PyInstaller 6.22 puts SPECPATH in this namespace as the spec's directory; older
+# releases put nothing there and `__file__` is the spec itself. The dirname below
+# assumed the second, so on the runner that installs pyinstaller unpinned the spec
+# resolved `_HERE` to the repo root and the import under it failed every build from
+# d61356d2 on: "ModuleNotFoundError: No module named 'version_info'".
+_SPEC = SPECPATH if "SPECPATH" in dir() else __file__
+_HERE = os.path.abspath(_SPEC)
+if not os.path.isdir(_HERE):
+    _HERE = os.path.dirname(_HERE)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 from version_info import write_version_file  # noqa: E402
