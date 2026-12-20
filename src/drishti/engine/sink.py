@@ -79,20 +79,6 @@ def reaches_client(session: Any) -> bool | None:
     return session.ws is not None
 
 
-def _witness_of(result: ExecResult, typed: str) -> str:
-    """The witness a result carries, when the field was read and it held the line.
-
-    A read that agreed is the one thing that outranks a screen that did not move: the
-    application answered for its own control. A read that could not happen is not a witness,
-    and neither is a field holding something else - both are the absence of an answer, which
-    is what `unverified` is for.
-    """
-    shown = getattr(result, "shown", None)
-    if typed and isinstance(shown, str) and (shown == typed or typed in shown):
-        return "the field shows the text"
-    return ""
-
-
 class ClientSink(Executor):
     """Posts commands to the client and reports what came back."""
 
@@ -188,6 +174,42 @@ class ClientSink(Executor):
                 planned=planned,
             )
         )
+
+    @staticmethod
+    def _typed_witness(cmd: Any, result: ExecResult) -> str:
+        """What the application said about a typed line, in words, or "".
+
+        The field's value is the one effect a line can be held to without a picture: the
+        client reports it in `observed.text` and says whether it matched in
+        `observed.read_back`. A match is the application's own answer, and it is what the
+        vendored loop's done gate needs - it reads an ExecResult, which had no witness field
+        at all, so the gate there could never see this.
+        """
+        if str(getattr(cmd, "verb", "")) not in TYPING_VERBS:
+            return ""
+        args = getattr(cmd, "args", None)
+        typed = str(args.get("text") or "") if isinstance(args, dict) else ""
+        if not typed:
+            return ""
+        observed = getattr(result, "observed", None)
+        state = observed.get("read_back") if isinstance(observed, dict) else None
+        if state == readback.MATCH:
+            return "the field shows the text"
+        shown = getattr(result, "shown", None)
+        if state is None and isinstance(shown, str) and typed in shown:
+            return "the field shows the text"
+        return ""
+
+    @staticmethod
+    def _with_witness(cmd: Any, result: ExecResult) -> ExecResult:
+        """Carry what the application said about the effect onto the result the loop reads.
+
+        One place, so the wiring cannot be present at one return and missing at the other:
+        the local path and the wire path both end here, and the loop that reads this result
+        is the vendored one, which has no other way to learn the field agreed.
+        """
+        result.witness = ClientSink._typed_witness(cmd, result)
+        return result
 
     @staticmethod
     def _owned_by_pending(session: Any, pending: Any) -> bool:
@@ -408,13 +430,13 @@ class ClientSink(Executor):
                 # verified; read and does not show it, a failure; nothing read, sent
                 # and unverified. This is the probe, not a wider definition of done.
                 local.shown = await _read_typed_back(str(cmd.args.get("text") or ""))
-                local.witness = _witness_of(local, str(cmd.args.get("text") or ""))
                 if local.shown is None:
                     local.observed.update(readback.typing_observation(None))
             if cmd.verb == "scroll" and local.error is None:
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             if local.error is None:
                 self._record(cmd, frame, local)
+                local = self._with_witness(cmd, local)
             return local
 
         if cmd.verb in API_VERBS:
@@ -560,7 +582,6 @@ class ClientSink(Executor):
             held = observed.get("text")
             if isinstance(held, str):
                 result.shown = held
-                result.witness = _witness_of(result, str(cmd.args.get("text") or ""))
         if s.mode == "dry-run":
             # The client answered ok for a line it only planned: an acknowledgement
             # of a plan is not an effect, so the caller may not count it.
@@ -571,4 +592,4 @@ class ClientSink(Executor):
             # element line says which read the control was checked against.
             result.observed = {**result.observed, "control_check": check}
         self._record(cmd, frame, result)
-        return result
+        return self._with_witness(cmd, result)
