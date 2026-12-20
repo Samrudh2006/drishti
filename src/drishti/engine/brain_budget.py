@@ -11,16 +11,18 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
-from .model_defaults import DEFAULT_MODEL
+from .model_defaults import DEFAULT_MODEL, VISION_MODEL
 
 GIB = 1 << 30
 OLLAMA = "http://127.0.0.1:11434"
 SMALL = "qwen2.5:0.5b"
 PLANNER = "qwen2.5:1.5b"
-# The same name the setup page offers, read from `model_defaults` so the two cannot
-# disagree again: they did, and a run pulled an 8B model twice for a task that asked for
-# the 2B.
-VISION = DEFAULT_MODEL
+# The model a vision turn is routed to. It is named here, from `model_defaults`, and it
+# is NOT `DEFAULT_MODEL`: the default is the small text model a fresh install plans with,
+# and a vision turn sent to a model that cannot see is a fault whichever way the default
+# goes. It was `DEFAULT_MODEL` until 20 December 2026, which meant every vision turn in
+# the shipped loop was handed to a text-only model.
+VISION = VISION_MODEL
 
 
 def memory() -> tuple[int, int]:

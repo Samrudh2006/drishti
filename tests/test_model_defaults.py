@@ -17,17 +17,21 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from drishti.client import practice_page, setup, setup_page  # noqa: E402
 from drishti.engine import brain_budget, local_llm, model_defaults  # noqa: E402
+from drishti.engine.provider.base import model_sees  # noqa: E402
 
 
 def test_the_page_and_the_brain_name_the_same_default_model() -> None:
-    assert setup.LOCAL_MODEL == f"ollama:{brain_budget.VISION}"
-    assert setup.LOCAL_PULL == f"ollama pull {brain_budget.VISION}"
+    assert setup.LOCAL_MODEL == model_defaults.DEFAULT_SPEC
+    assert setup.LOCAL_PULL == f"ollama pull {model_defaults.DEFAULT_MODEL}"
+    # A vision turn is not a default turn: the model it is routed to has to be one that
+    # can see, whatever a fresh install plans with.
+    assert model_sees(brain_budget.VISION), brain_budget.VISION
 
 
 def test_every_module_reads_the_two_names_from_the_one_place() -> None:
-    assert brain_budget.VISION == model_defaults.DEFAULT_MODEL
+    assert brain_budget.VISION == model_defaults.VISION_MODEL
     assert setup.LOCAL_MODEL == model_defaults.DEFAULT_SPEC
-    assert local_llm.TIERS[3].models[0] == model_defaults.DEFAULT_MODEL
+    assert local_llm.TIERS[3].models[0] == model_defaults.VISION_MODEL
     assert local_llm.TIERS[1].models[0] == model_defaults.UPGRADE_MODEL
     assert local_llm.TIERS[2].models[0] == model_defaults.UPGRADE_MODEL
 
