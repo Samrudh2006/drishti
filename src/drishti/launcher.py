@@ -17,11 +17,14 @@ import difflib
 import os
 import re
 import stat
+import shutil
 import sys
 import time
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 MATCH_FLOOR = 0.55
 AMBIGUITY = 0.06
@@ -273,6 +276,96 @@ def _windows_file_entries(
         for paths in by_suffix.values():
             entries.extend(AppEntry(name=path.stem, target=str(path), source="start-menu") for path in paths)
     return entries, tuple(unfinished)
+
+
+def _app_paths_value(name: str) -> str:
+    """One name's App Paths value, from both hives, or "" off Windows."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import winreg
+    except Exception:
+        return ""
+    key_path = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, key_path) as key:
+                return str(winreg.QueryValue(key, None) or "")
+        except OSError:
+            continue
+    return ""
+
+
+def _standard_roots() -> tuple[str, ...]:
+    """Where Windows itself installs a program, from this process's environment."""
+    roots: list[str] = []
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "SystemRoot", "WINDIR"):
+        value = os.environ.get(var)
+        if value:
+            roots.append(value)
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        roots.append(os.path.join(local, "Programs"))
+    system_root = os.environ.get("SystemRoot") or r"C:\Windows"
+    roots.append(os.path.join(system_root, "System32"))
+    return tuple(dict.fromkeys(roots))
+
+
+def quick_lookup(
+    name: str,
+    *,
+    app_paths: Any = None,
+    which: Any = None,
+    roots: Sequence[str] | None = None,
+    exists: Any = None,
+) -> str:
+    """The executable a well-known name starts, answered without building the app index.
+
+    `open "Notepad"` means launch Notepad. The index that answers that question is a
+    filesystem walk that costs seconds on a cold Windows machine, and a safety decision
+    cannot wait for it: the line was asked about instead, and in a client with no
+    confirmation window that ask is a dead end - nothing happens and the person is told
+    why they cannot proceed. This answers the same question from the three places
+    Windows keeps the answer, in this order, and never walks a tree:
+
+    1. the App Paths registry key (HKLM, then HKCU), which is what the Start menu's
+       "Run" box uses for exactly this;
+    2. PATH, through `shutil.which`;
+    3. the standard install roots - Program Files, Program Files (x86),
+       %LOCALAPPDATA%\\Programs, and the Windows and System32 folders.
+
+    A name carrying a path separator or a quote is a path, not a name, and a path is
+    the caller's business: this answers only what it can vouch for.
+    """
+    said = (name or "").strip().strip('"')
+    if not said or "/" in said or "\\" in said or any(c in said for c in "\"'`"):
+        return ""
+    check = exists or os.path.exists
+    reader = app_paths or _app_paths_value
+    candidates = [said]
+    if not said.lower().endswith(".exe"):
+        candidates.append(said + ".exe")
+    for candidate in candidates:
+        try:
+            found = str(reader(candidate) or "")
+        except Exception:
+            found = ""
+        if found and check(found):
+            return found
+    finder = which or shutil.which
+    for candidate in candidates:
+        try:
+            found = str(finder(candidate) or "")
+        except Exception:
+            found = ""
+        if found:
+            return found
+    for root in (roots if roots is not None else _standard_roots()):
+        for candidate in candidates:
+            path = os.path.join(root, candidate)
+            if check(path):
+                return path
+    return ""
 
 
 def scan_windows(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:  # pragma: no cover - needs Windows

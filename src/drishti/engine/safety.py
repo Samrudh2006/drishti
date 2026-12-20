@@ -556,6 +556,19 @@ class SafetyGate:
             except Exception:
                 resolved = None
         if not resolved:
+            # A well-known name is what a person means by `open "Notepad"`: Windows
+            # itself can say what it starts, from the App Paths key, PATH or the
+            # standard install roots, and that answer costs no walk (`opening.quick_name`).
+            # Resolving it here is the difference between opening the app and asking a
+            # question that a client with no confirmation window cannot put on screen:
+            # that ask was a dead end - nothing happened and the person was told why
+            # they could not proceed. A name that resolves to nothing still asks, and
+            # there the gate is right: a name nobody can check is a name that could run.
+            from drishti import opening
+
+            known = opening.quick_name(target)
+            if known:
+                return None
             return Verdict(
                 "confirm",
                 f"nothing here can say what {quote(target)} opens, and a name that cannot be checked is a name "

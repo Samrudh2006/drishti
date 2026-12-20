@@ -428,6 +428,19 @@ def _bare(text: str) -> str:
     return re.sub(r"\s+", " ", whole).strip()
 
 
+def quick_name(phrase: str) -> str:
+    """The executable a well-known name starts, or "", answered without the app index.
+
+    `open "Notepad"` means launch Notepad, and the index that usually answers that is a
+    walk that costs seconds cold. This asks the places Windows itself keeps the answer
+    (App Paths, PATH, the standard install roots) so a name can be resolved inside a
+    safety decision instead of being asked about - see `launcher.quick_lookup`.
+    """
+    from drishti.launcher import quick_lookup
+
+    return quick_lookup(_bare(phrase or "").strip())
+
+
 def _name_of(text: str) -> str:
     """The name inside a sentence, ready to compare: no punctuation, one space."""
     return _norm(_bare(text))
