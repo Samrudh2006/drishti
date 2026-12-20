@@ -99,8 +99,16 @@ class OllamaProvider:
         self.timing = StreamTiming()
         done = False
         try:
+            # The timeout is the config's, not the pooled client's default: this is
+            # the adapter a local install runs, and a 2B vision model on 8 GB takes
+            # 45 s for a one-token warmup - the 60 s default killed the run at 60.8 s
+            # while model_call_timeout_s said 300. `_http.set_read_timeout` is set
+            # where the provider is built; here it is only read.
             async with _http.client(self.root).stream(
-                "POST", f"{self.root}/api/chat", json=self.body(messages, images, max_tokens)
+                "POST",
+                f"{self.root}/api/chat",
+                json=self.body(messages, images, max_tokens),
+                timeout=_http.timeout_now(),
             ) as response:
                 self.timing.mark_headers()
                 if response.status_code >= 400:

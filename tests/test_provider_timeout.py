@@ -124,3 +124,46 @@ def test_building_a_provider_hands_the_config_timeout_to_the_http_layer() -> Non
     config.model_call_timeout_s = 300.0
     get_provider("fake:test", config)
     assert _http.READ_TIMEOUT_S == 300.0, "the config's timeout never reached the HTTP layer"
+
+
+def test_the_ollama_adapter_reads_with_the_configured_timeout() -> None:
+    """The adapter a local install actually runs had the same hole as the shared one.
+
+    It streamed through the pooled client with no timeout of its own, so it took the
+    hardcoded 60 s read: exactly the run that died at 60.824 s on the laptop, with
+    `ollama:qwen3-vl:2b` and `model_call_timeout_s = 300`.
+    """
+    from drishti.config import Config
+    from drishti.engine.provider import get_provider
+    from drishti.engine.provider.base import Message
+
+    server = Slow(0.3)
+    try:
+        _http.set_read_timeout(5.0)
+        config = Config()
+        config.model_call_timeout_s = 5.0
+        provider = get_provider("ollama:test-model", config)
+        provider.root = server.url  # type: ignore[attr-defined]
+
+        async def first_line() -> str:
+            stream = provider.stream([Message(role="user", content="hi")])
+            async for chunk in stream:
+                return chunk
+            return ""
+
+        # A 5 s read waits for the 0.3 s answer. The server's body is not the ollama
+        # shape, so the adapter refuses it - the point is WHICH sentence comes back:
+        # with 5 s it is the adapter's own complaint, with 0.05 s it is the timeout.
+        _http.set_read_timeout(5.0)
+        with pytest.raises(_http.ProviderError) as patient:
+            asyncio.run(first_line())
+        assert "did not answer" not in str(patient.value), patient.value
+
+        _http.set_read_timeout(0.05)
+        with pytest.raises(_http.ProviderError) as hurried:
+            asyncio.run(first_line())
+        # This adapter's own sentence for a read that never came back.
+        assert "did not answer" in str(hurried.value), hurried.value
+    finally:
+        server.close()
+        asyncio.run(_http.aclose_all())
