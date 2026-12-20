@@ -383,6 +383,12 @@ class Brain:
         # second is what the person is told when nothing could be read back.
         self._last_witness = ""
         self._last_detail = ""
+        # The last line that changed the screen, kept for the whole run. `_last_mutating_cmd`
+        # is cleared by `_settle` after it has judged one action, which is right for the
+        # per-turn feedback and wrong for the done gate: by the done turn it was None, so
+        # `acted` was False, the screen check never ran, and a done written after an action
+        # that changed nothing was accepted as done. This is the fact that survives that.
+        self._last_acted_cmd: Command | None = None
         self._model_failed = False  # the last turn ended because the model call failed
         self.last_point = None  # PointResult of the last `point` line
         self._inspected = False  # guide: this turn asked to inspect, so another turn follows
@@ -1082,6 +1088,7 @@ class Brain:
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
                 self._seq_at_mutation = seq0
+                self._last_acted_cmd = cmd
                 self._last_witness = str(getattr(res, "witness", "") or "")
             else:
                 # A line that failed proved nothing, whatever the last one proved.
@@ -1677,8 +1684,9 @@ class Brain:
                 self._last_dispatch_t, self.cfg.app_response_timeout_s, client_t=client_t
             )
             moved = self._moved_since_mutation(client_t)
-            if changed is None and not moved and self._last_mutating_cmd is not None:
-                cmd = self._last_mutating_cmd
+            acted = self._last_mutating_cmd or self._last_acted_cmd
+            if changed is None and not moved and acted is not None:
+                cmd = acted
                 if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
                     no_change = True
                     self.feedback.append(
@@ -1984,7 +1992,7 @@ class Brain:
                 break
             if self._done_summary is not None:
                 summary = self._done_summary
-                acted = self._last_mutating_cmd is not None
+                acted = self._last_mutating_cmd is not None or self._last_acted_cmd is not None
                 witness = self._last_witness
                 no_change = (self.cfg.verify_done or acted) and await self._settle()
                 satisfied, why = self._effect_satisfied(no_change, witness)

@@ -141,9 +141,16 @@ TURNS = [["click 10 20"], ['done "pressed it"']]
 
 
 def answer_of_ours(stopped: str) -> str:
+    """The question a person asks of this case: did a done land, or did it not?
+
+    Both loops have several words for "not done" - ours ends "no change in the turn
+    budget" when a refused done outlasts the turns, the vendored loop says "unverified".
+    The fence compares the decision, so those are the same answer here; a word that is
+    neither done nor a refused done is passed through and will fail the comparison.
+    """
     if stopped == "done":
         return "done"
-    if stopped.startswith("done"):
+    if stopped.startswith("done") or stopped == "no change in the turn budget":
         return "unverified"
     return stopped
 
@@ -205,19 +212,11 @@ CASES = [
 # A case where the two loops are KNOWN to differ, with the date and the reason. The pair
 # of answers is asserted exactly, so this cannot rot into "whatever they do is fine": if
 # either loop changes, this fails and somebody has to look.
-DECLARED_DIFFERENCES = {
-    "a done after an action, screen did not move": (
-        "2026-12-20",
-        "THE VENDORED LOOP CAN SKIP ITS SCREEN CHECK ENTIRELY. `_settle` clears "
-        "_last_mutating_cmd at the end of the turn, so by the done turn `acted` is False; "
-        "with verify_done off as well, `(verify_done or acted)` is False and the refusal "
-        "never runs, and the done is accepted on a screen that did not move. Ours checks "
-        "the screen whenever the session is live, whatever the verifier setting. This is a "
-        "defect in the vendored loop, not a decision; the fix is one line there and it is "
-        "not made tonight.",
-        ("no change in the turn budget", "done"),
-    ),
-}
+# A case where the two loops are KNOWN to differ, with the date and the reason. Empty
+# today: the one entry it held - a done accepted on a screen that did not move, in the
+# vendored loop - was a defect and is fixed. An entry can only be added by writing down
+# why, and it must be removed when the two converge.
+DECLARED_DIFFERENCES: dict[str, tuple[str, str, tuple[str, str]]] = {}
 
 
 @pytest.mark.parametrize("name,moved,probability", CASES, ids=[case[0] for case in CASES])
