@@ -45,6 +45,16 @@ class ExecResult:
     # screen at all: a command's exit code, its output, a file's contents. A build log
     # scrolls past and a file is not open; the ack is where their answer lives.
     observed: dict[str, Any] = field(default_factory=dict)
+    # What the application itself said about the line, when it said anything: the field
+    # holds the text, the control changed. A screen that did not move is the ordinary
+    # reason a done turn is refused, and this is the one answer that overrules it - a read
+    # that came back and agreed, never the client's acknowledgement of the line.
+    #
+    # It is a field on the result rather than a sentence in the log because the vendored
+    # loop (`drishti run`) reads it with `getattr(res, "witness", "")`. Until 20 December
+    # that attribute did not exist, so the vendored loop's witness branch could not run at
+    # all and a confirmed action there could never end the task.
+    witness: str = ""
 
 
 class Executor:

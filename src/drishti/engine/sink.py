@@ -79,6 +79,20 @@ def reaches_client(session: Any) -> bool | None:
     return session.ws is not None
 
 
+def _witness_of(result: ExecResult, typed: str) -> str:
+    """The witness a result carries, when the field was read and it held the line.
+
+    A read that agreed is the one thing that outranks a screen that did not move: the
+    application answered for its own control. A read that could not happen is not a witness,
+    and neither is a field holding something else - both are the absence of an answer, which
+    is what `unverified` is for.
+    """
+    shown = getattr(result, "shown", None)
+    if typed and isinstance(shown, str) and (shown == typed or typed in shown):
+        return "the field shows the text"
+    return ""
+
+
 class ClientSink(Executor):
     """Posts commands to the client and reports what came back."""
 
@@ -394,6 +408,7 @@ class ClientSink(Executor):
                 # verified; read and does not show it, a failure; nothing read, sent
                 # and unverified. This is the probe, not a wider definition of done.
                 local.shown = await _read_typed_back(str(cmd.args.get("text") or ""))
+                local.witness = _witness_of(local, str(cmd.args.get("text") or ""))
                 if local.shown is None:
                     local.observed.update(readback.typing_observation(None))
             if cmd.verb == "scroll" and local.error is None:
@@ -545,6 +560,7 @@ class ClientSink(Executor):
             held = observed.get("text")
             if isinstance(held, str):
                 result.shown = held
+                result.witness = _witness_of(result, str(cmd.args.get("text") or ""))
         if s.mode == "dry-run":
             # The client answered ok for a line it only planned: an acknowledgement
             # of a plan is not an effect, so the caller may not count it.

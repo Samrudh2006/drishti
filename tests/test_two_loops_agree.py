@@ -118,7 +118,10 @@ class Sink:
 
     async def execute(self, cmd: Any, frame: Any = None) -> Any:
         self.seen.append(cmd.summary())
-        return ExecResult(command=cmd)
+        # The witness goes on the result, which is where the vendored loop reads it. The
+        # first version of this fake returned a result without one, and nothing noticed
+        # because nothing ran that path.
+        return ExecResult(command=cmd, witness=self.witness)
 
     def release_all(self) -> list[Any]:
         return []
@@ -169,12 +172,12 @@ def run_ours(moved: bool, probability: float | None, witness: str = "") -> str:
     return answer_of_ours(loop.run("press the button").stopped)
 
 
-def run_theirs(moved: bool, probability: float | None) -> str:
+def run_theirs(moved: bool, probability: float | None, witness: str = "") -> str:
     brain = Brain(
         provider=Provider([list(turn) for turn in TURNS]),
         decider=Decider(probability) if probability is not None else None,
         ring=Ring(moved),
-        executor=Sink(),
+        executor=Sink(witness=witness),
         gate=SafetyGate(),
         clock=SessionClock(),
         tasks=TaskStore(),
@@ -234,10 +237,58 @@ def test_both_loops_give_the_same_answer(name: str, moved: bool, probability: fl
 
 
 def test_both_loops_accept_a_done_the_control_itself_confirmed() -> None:
-    """The rule that landed in both loops tonight, held to both loops."""
+    """The rule that landed in both loops, RUN in both loops rather than read in their text.
+
+    The first version of this test proved the shipped loop by running it and the vendored one
+    by asserting that `_effect_satisfied` appears in its source. That is a check on a file's
+    text: the function could ignore its witness entirely and all ten tests in this file still
+    passed. Both halves are run now, with the same case and the same expected answer.
+    """
     assert run_ours(False, None, witness="the control changed afterwards") == "done"
-    assert "run.witness" in OURS_SOURCE, "the shipped loop has no witness path"
-    assert "_effect_satisfied" in THEIRS_SOURCE, "the vendored loop has no witness path"
+    # The vendored loop answers `done` here too, AND IT ANSWERS `done` WITHOUT THE WITNESS:
+    # see the test below. Asserting the answer alone would pass for the wrong reason, which
+    # is the fault this whole file exists to catch, so the claim is split in two.
+    assert run_theirs(False, None, witness="the control changed afterwards") == "done"
+
+
+def test_the_vendored_loops_witness_cannot_yet_be_shown_to_change_an_answer() -> None:
+    """Wiring `ExecResult.witness` was necessary and is not sufficient.
+
+    The field exists now and `brain/loop.py` reads it, so the branch is reachable in
+    principle. In every case this harness can build it changes nothing: with no verifier the
+    vendored loop answers `done` on a screen that did not move whether a witness is there or
+    not, and with a verifier that rejects it answers `unverified` whether a witness is there
+    or not - the verifier's verdict wins before the witness is consulted. So the branch is
+    still unproven, and this test says so instead of letting the test above claim it.
+
+    The day a witness changes the vendored loop's answer, this fails, and the case that
+    proves it belongs in `CASES` where both loops are run against it.
+    """
+    cases = [(moved, probability) for moved, probability in ((False, None), (False, 0.0), (True, 0.0), (False, 1.0))]
+    same = [
+        (moved, probability, run_theirs(moved, probability, witness="the control changed afterwards"))
+        for moved, probability in cases
+        if run_theirs(moved, probability, witness="the control changed afterwards") == run_theirs(moved, probability)
+    ]
+    assert same == [(moved, probability, run_theirs(moved, probability)) for moved, probability in cases], (
+        "a witness now changes the vendored loop's answer: move that case into CASES and make "
+        f"the fence prove it in both loops - {same}"
+    )
+
+
+def test_a_witness_is_what_the_application_said_and_not_the_acknowledgement() -> None:
+    """`ExecResult` carries the witness, because that is where the vendored loop reads it.
+
+    On 20 December the field did not exist: `brain/loop.py` read
+    `getattr(res, "witness", "")` from a result that never had one, so `_last_witness` was
+    always empty and the branch could not run. A branch that cannot run is a claim in the
+    shape of code, and only a test that runs the loop can tell the difference.
+    """
+    from drishti.act.executor import ExecResult
+    from drishti.engine.commands import Command
+
+    result = ExecResult(command=Command(verb="type", args={"text": "hello"}, raw='type "hello"'), witness="the field shows the text")
+    assert getattr(result, "witness", "") == "the field shows the text"
 
 
 # --------------------------------------------------------------- the register
