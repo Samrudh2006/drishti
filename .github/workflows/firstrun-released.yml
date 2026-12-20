@@ -1,0 +1,139 @@
+name: firstrun-released
+
+# Runs the first-run harness against a *published* release asset, on a real Windows runner,
+# and reports what it observed. The point is to measure the file people download rather than
+# the one this repository could build: `windows-installer` proves a build it just made, and
+# nothing has ever run the harness against the asset on the releases page.
+#
+# READ-ONLY BY CONSTRUCTION. `permissions` is contents: read, nothing here calls an API that
+# writes, and the only outputs are this run's artifacts. It cannot move a tag, edit a release
+# or replace an asset, and it must not be given a token that could.
+#
+# It refuses to run a file it cannot vouch for: the asset's own digest is read from the
+# release metadata GitHub records at upload, and a mismatch ends the job before anything is
+# installed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to read, e.g. v0.2.0"
+        required: true
+        default: "v0.2.0"
+      asset:
+        description: "Asset file name on that release"
+        required: true
+        default: "Drishti-0.2.0-setup.exe"
+
+permissions:
+  contents: read
+
+jobs:
+  firstrun-released:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: download the asset and the digest the release recorded for it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ASSET: ${{ inputs.asset }}
+        run: |
+          New-Item -ItemType Directory -Force -Path Downloads | Out-Null
+          "TAG=$($env:TAG)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ASSET=$($env:ASSET)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          gh release download $env:TAG --pattern $env:ASSET --dir Downloads
+          $digest = gh api "repos/${{ github.repository }}/releases/tags/$($env:TAG)" --jq ".assets[] | select(.name==`"$($env:ASSET)`") | .digest"
+          if (-not $digest) {
+            throw "release $($env:TAG) records no digest for $($env:ASSET); refusing to run a file nothing vouches for"
+          }
+          Write-Host "the release records: $digest"
+          "EXPECTED_DIGEST=$digest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: refuse the file unless it matches that digest
+        shell: pwsh
+        run: |
+          $path = Join-Path "Downloads" $env:ASSET
+          if (-not (Test-Path $path)) { throw "the asset did not download to $path" }
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $path).Hash.ToLower()
+          $expected = $env:EXPECTED_DIGEST -replace '^sha256:', ''
+          $size = (Get-Item $path).Length
+          Write-Host "asset:    $($env:ASSET)"
+          Write-Host "size:     $size bytes"
+          Write-Host "expected: $expected"
+          Write-Host "actual:   $actual"
+          if ($actual -ne $expected.ToLower()) {
+            throw "SHA-256 does not match the digest the release published; refusing to install or run this file"
+          }
+          "ASSET_SHA256=$actual" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "the file matches the published digest"
+
+      - name: the version resource of the file people download
+        shell: pwsh
+        run: |
+          $path = Join-Path "Downloads" $env:ASSET
+          $info = (Get-Item $path).VersionInfo
+          $lines = @(
+            "asset:           $($env:ASSET)"
+            "release:         $($env:TAG)"
+            "size bytes:      $((Get-Item $path).Length)"
+            "sha256:          $($env:ASSET_SHA256)"
+            "FileVersion:     $($info.FileVersion)"
+            "ProductVersion:  $($info.ProductVersion)"
+            "FileVersionRaw:  $($info.FileVersionRaw)"
+            "ProductName:     $($info.ProductName)"
+            "CompanyName:     $($info.CompanyName)"
+          )
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Out-File -FilePath firstrun-released.txt -Encoding utf8
+
+      # The harness installs the file, runs ten checks and uninstalls it. Its exit code is 1
+      # when the product does not read a window at all; a failing individual check is data
+      # rather than a broken instrument, so this step records the code instead of throwing
+      # and the next step reports what each check said.
+      - name: run the first-run harness against the downloaded installer
+        id: harness
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/firstrun/run_firstrun.ps1" 2>&1 | Tee-Object -FilePath harness.log
+          $code = $LASTEXITCODE
+          Write-Host "harness exit code: $code"
+          "HARNESS_EXIT=$code" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          exit 0
+
+      - name: what the checks said
+        if: always()
+        shell: pwsh
+        run: |
+          $evidence = Get-ChildItem -Path tools/firstrun/evidence -Directory -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $evidence) {
+            throw "the harness wrote no evidence directory, so it did not run: this is an instrument failure, not a product result"
+          }
+          Write-Host "evidence: $($evidence.FullName)"
+          Get-ChildItem -Path $evidence.FullName -Filter *.txt | ForEach-Object {
+            Write-Host "--- $($_.Name)"
+            Get-Content $_.FullName | Write-Host
+          }
+          if (Test-Path harness.log) {
+            Write-Host "--- harness summary"
+            Get-Content harness.log | Select-Object -Last 25 | Write-Host
+          }
+          "harness exit code recorded: $env:HARNESS_EXIT"
+          $evidence.FullName | Out-File -FilePath firstrun-released.txt -Append -Encoding utf8
+
+      - name: keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 30
+          name: firstrun-released-${{ inputs.tag }}
+          path: |
+            firstrun-released.txt
+            harness.log
+            tools/firstrun/evidence/**
+          if-no-files-found: warn
