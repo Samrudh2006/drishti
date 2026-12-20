@@ -239,3 +239,25 @@ def test_real_hold_replaces_its_timer_and_hides_on_the_dispatchers_loop():
         assert log[-2:] == ["third", "hide"]
 
     asyncio.run(run())
+
+
+def test_a_border_that_cannot_be_clicked_through_is_not_opened(monkeypatch):
+    """A border nobody can punch out eats the clicks the task is made of.
+
+    Measured on Linux in a real driving session: the pointer reached the Save button
+    at (375,367), the press landed on the border's own window (named "tk" in the X
+    tree), and the application never received it - so every element press and every
+    coordinate click reported "sent" while nothing on screen was touched. Windows
+    punches the window out in client/overlay.py; nothing does that here, so the
+    border is not offered at all.
+    """
+    assert driving.border_can_be_click_through("win32") is True
+    assert driving.border_can_be_click_through("linux") is False
+    assert driving.border_can_be_click_through("darwin") is False
+
+    monkeypatch.setattr(driving.DriveBorder, "available", lambda self: True)
+    monkeypatch.setattr(driving.sys, "platform", "linux")
+    # The guard runs before tkinter is imported, so this needs no display: on a
+    # platform that cannot punch the window out the border is refused outright.
+    assert driving.DriveBorder().open() is False, "a border that would swallow the clicks was opened"
+    assert driving.open_border() is None

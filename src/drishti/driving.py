@@ -175,6 +175,14 @@ class DriveBorder:
     def open(self) -> bool:  # pragma: no cover - needs a display
         if not self.available():
             return False
+        if not border_can_be_click_through(sys.platform):
+            # A border nobody can punch out sits over every screen and takes the
+            # clicks meant for the app under it, which is the whole task. Measured on
+            # Linux: the pointer reached the Save button at (375,367), the press
+            # landed on this window (named "tk" in the X tree), and the application
+            # never received it - every element press and every coordinate click in a
+            # driving session went nowhere while the acknowledgements said "sent".
+            return False
         import tkinter as tk
 
         root = tk.Tk()
@@ -246,6 +254,21 @@ class DriveBorder:
                 root.destroy()
             except Exception:
                 pass
+
+
+def border_can_be_click_through(platform: str) -> bool:
+    """Whether a border drawn on this platform can be made click-through.
+
+    One window over every screen is the only way to draw a border around every
+    screen, and a window that takes input is a window that eats the clicks the task
+    is made of. Windows has the call that punches it out (`client/overlay.py` sets
+    the layered, transparent-input style); nothing here does that on Linux or macOS,
+    so those platforms get no border rather than a border that swallows the work.
+
+    This is a decision about a platform, not about a window: it is asked before the
+    window exists, so the answer cannot depend on how the window came out.
+    """
+    return platform == "win32"
 
 
 def open_border() -> DriveBorder | None:
