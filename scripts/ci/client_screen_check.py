@@ -21,14 +21,18 @@ Three things are checked, and none of them is a unit test:
 3. A click the plan writes in FRAME coordinates lands on the control the frame showed.
    The first run cannot prove that on its own - the typed line and the click are
    separate lines - so a second run clicks a button that keeps its own count, and the
-   count is what is believed.
+   count is what is believed. That button lives in a WinForms exe compiled by this
+   check, so the window it is clicked in has an image name of its own: hosted by
+   `powershell.exe` it was a terminal window, and the product refuses terminals by
+   design. A third run is the control - the same probe, a target the guard refuses -
+   which passes only when the check reports a refusal as a refusal.
 4. The element reader returns a NON-EMPTY table. That number is the only thing
    that can prove the model is offered names at all: a table that reads empty
    means the prompt has no elements in it, whatever the code says.
 
     python scripts/ci/client_screen_check.py --exe dist/drishti-client.exe
 
-Exit code 0 only when all three pass; each prints PASS or FAIL with what it saw.
+Exit code 0 only when all of them pass; each prints PASS or FAIL with what it saw.
 """
 
 from __future__ import annotations
@@ -234,55 +238,172 @@ def run_exe(
 # make: that the click itself landed. The typed line and the click are two lines, so a
 # run that posted the text and dropped the click reads the same as one that did both -
 # unless the thing clicked records what happened to it, and the check reads that.
-CLICK_APP = r'''
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
+#
+# C#, compiled here, and the language is the point rather than a taste. Until 20 December
+# this fixture was a PowerShell script, which meant the window it opened belonged to
+# `powershell.exe` - and `powershell.exe` is in the product's `_TERMINALS`, so the guard
+# refused every click aimed at the probe by design:
+#
+#     engine: sink returned for 'click 288 213': ok=False detail='Drishti does not act in
+#     terminal or shell windows'
+#
+# The product was right and the check was wrong, and it could never have passed. A
+# compiled WinForms exe gives the session an image name no other window on the runner
+# shares - `python.exe` would match the brain as well as the probe, and the session is
+# limited by image name - and a real button control with the standard window procedure.
+CLICK_APP_CS = r'''
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
 
-$state = $args[0]
-$script:count = 0
+static class Program
+{
+    static string state;
+    static int count;
+    static Button button;
 
-$form = New-Object System.Windows.Forms.Form
-$form.Text = "drishti-click-probe"
-$form.Width = 340
-$form.Height = 180
-$form.StartPosition = "Manual"
-$form.Left = 120
-$form.Top = 120
-$form.TopMost = $true
+    [STAThread]
+    static void Main(string[] args)
+    {
+        state = args[0];
+        Application.EnableVisualStyles();
 
-$button = New-Object System.Windows.Forms.Button
-$button.Text = "Press me"
-$button.Width = 240
-$button.Height = 64
-$button.Left = 40
-$button.Top = 30
-$button.Add_Click({
-    $script:count += 1
-    $button.Text = "pressed $script:count"
-    Set-Content -Path "$state.count" -Value $script:count
-})
-$button.Add_MouseDown({
-    Add-Content -Path "$state.events" -Value ("down " + (Get-Date -Format "HH:mm:ss.fff"))
-})
-$button.Add_MouseUp({
-    Add-Content -Path "$state.events" -Value ("up " + (Get-Date -Format "HH:mm:ss.fff"))
-})
-$form.Controls.Add($button)
+        Form form = new Form();
+        form.Text = "drishti-click-probe";
+        form.Width = 340;
+        form.Height = 180;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Left = 120;
+        form.Top = 120;
+        form.TopMost = true;
 
-$timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 100
-$timer.Add_Tick({
-    $corner = $button.PointToScreen([System.Drawing.Point]::new(0, 0))
-    Set-Content -Path "$state.rect" -Value "$($corner.X) $($corner.Y) $($button.Width) $($button.Height)"
-    # The button's own handle: the check compares it with the window that is actually at
-    # the point, so "the press never reached it" becomes "the point is not on the button"
-    # or "the point is on the button and it did not act" - two different faults.
-    Set-Content -Path "$state.handle" -Value $button.Handle
-})
-$timer.Start()
+        button = new Button();
+        button.Text = "Press me";
+        button.Width = 240;
+        button.Height = 64;
+        button.Left = 40;
+        button.Top = 30;
+        // The witness. The count is written by the button's own Click callback, inside
+        // the window's own message loop: nothing the check does can produce it, so a
+        // count of one is the window saying it was pressed and not us saying we pressed.
+        button.Click += delegate
+        {
+            count++;
+            button.Text = "pressed " + count;
+            try { File.WriteAllText(state + ".count", count.ToString()); }
+            catch (IOException) { }
+        };
+        button.MouseDown += delegate
+        {
+            try { File.AppendAllText(state + ".events", "down " + DateTime.Now.ToString("HH:mm:ss.fff") + "\r\n"); }
+            catch (IOException) { }
+        };
+        button.MouseUp += delegate
+        {
+            try { File.AppendAllText(state + ".events", "up " + DateTime.Now.ToString("HH:mm:ss.fff") + "\r\n"); }
+            catch (IOException) { }
+        };
+        form.Controls.Add(button);
 
-[System.Windows.Forms.Application]::Run($form)
+        Timer timer = new Timer();
+        timer.Interval = 100;
+        timer.Tick += delegate
+        {
+            try
+            {
+                Point corner = button.PointToScreen(new Point(0, 0));
+                File.WriteAllText(state + ".rect",
+                    corner.X + " " + corner.Y + " " + button.Width + " " + button.Height);
+                // The button's own handle: the check compares it with the window that is
+                // actually at the point, so "the press never reached it" becomes "the point
+                // is not on the button" or "the point is on the button and it did not act".
+                File.WriteAllText(state + ".handle", button.Handle.ToInt64().ToString());
+            }
+            catch (IOException) { }
+        };
+        timer.Start();
+
+        Application.Run(form);
+    }
+}
 '''
+
+# The image name the session is told to act in. Its own name, and the guard's own
+# function is asked about it before a run is spent: a name the guard refuses would put
+# this check back where it was on 20 December.
+PROBE_IMAGE = "drishti-click-probe.exe"
+# A target the guard refuses by design, for the control below. The terminal list is the
+# one refusal a check can summon on demand without going near a credential.
+REFUSED_TARGET = "powershell.exe"
+# The product's own sentence for a refused click, out of the client log: the sink answers
+# the line and the loop ends on that detail. Both lines carry it, so one match is enough.
+REFUSAL = re.compile(r"detail='(Drishti does not act[^']*)'")
+
+
+def product_refusal(log_text: str) -> str | None:
+    """The sentence the product used to refuse a click, when it refused one."""
+    match = REFUSAL.search(log_text)
+    return match.group(1) if match else None
+
+
+def click_verdict(pressed: int, refusal: str | None) -> tuple[str, str]:
+    """What a click run's two facts mean, in one place so they cannot be confused.
+
+    Three verdicts, because they are three different faults:
+
+    * ``landed`` - the button's own callback recorded a press.
+    * ``refused`` - the product declined by design and said so. For a probe hosted in a
+      window the guard protects that is the correct product behaviour and a failed probe;
+      it is never a click that landed nowhere.
+    * ``dropped`` - the product said nothing, and the control recorded nothing. This is
+      the fault the check exists to find.
+
+    Kept as a function rather than three branches in the middle of the run so the
+    distinction can be proved on a machine with no Windows at all: a check that reports a
+    refusal and a dropped click with the same words cannot tell a working guard from a
+    broken sink, and that is exactly how a night went.
+    """
+    if pressed >= 1:
+        return "landed", f"the clicked button counted its own press ({pressed} press(es) recorded by the window)"
+    if refusal:
+        return "refused", (
+            f"the product refused to act in that window ({refusal}), and the probe recorded {pressed} presses"
+        )
+    return "dropped", (
+        f"the clicked button counted {pressed} presses and the product never said it refused"
+    )
+
+
+def _csc() -> Path:
+    """The C# compiler that ships with the .NET Framework on a Windows runner."""
+    windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+    tried: list[Path] = []
+    for rel in ("Microsoft.NET/Framework64/v4.0.30319", "Microsoft.NET/Framework/v4.0.30319"):
+        candidate = windir / rel / "csc.exe"
+        tried.append(candidate)
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError("no csc.exe at " + ", ".join(str(p) for p in tried))
+
+
+def build_click_probe(folder: Path) -> Path:
+    """Compile the click probe into an exe with an image name of its own."""
+    source = folder / "click-probe.cs"
+    source.write_text(CLICK_APP_CS, encoding="utf-8")
+    out = folder / PROBE_IMAGE
+    csc = _csc()
+    argv = [
+        str(csc), "/nologo", "/target:winexe", f"/out:{out}",
+        f"/r:{csc.parent / 'System.Windows.Forms.dll'}",
+        f"/r:{csc.parent / 'System.Drawing.dll'}",
+        f"/r:{csc.parent / 'System.dll'}",
+        str(source),
+    ]
+    done = subprocess.run(argv, capture_output=True, text=True, timeout=180)  # noqa: S603 - fixed argv, no shell
+    if done.returncode != 0 or not out.exists():
+        raise RuntimeError(f"csc exited {done.returncode}: {(done.stdout + done.stderr).strip()[:800]}")
+    return out
 
 
 def window_at_point(x: int, y: int) -> tuple[int, str, int]:
@@ -317,6 +438,13 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
     point. Afterwards the counter is read from the file - the app's own record, not
     the client's answer about itself.
 
+    Two runs, and the second is about this check rather than the product. The probe is
+    hosted in an image the guard allows; the control points the same probe at
+    `powershell.exe`, which the guard refuses by name, and requires the check to report
+    that as a refusal rather than as a click that landed nowhere. A check that has never
+    been seen to fail is a claim, and a check that cannot tell its own two failures apart
+    is a claim as well.
+
     What this does not prove: that a client which dropped the click says so in its
     answer. The count says the click did not land; it cannot say which sentence of the
     answer was wrong. It does prove the end-to-end claim the product makes - a click
@@ -324,9 +452,30 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
     still wherever the person left it.
     """
     problems: list[str] = []
-    probe = folder / "click-probe.ps1"
-    probe.write_text(CLICK_APP, encoding="utf-8")
-    state = folder / "click-probe"
+    from drishti.engine.protected import app_refusal
+
+    allowed = app_refusal(PROBE_IMAGE)
+    print(
+        ("PASS" if not allowed else "FAIL")
+        + f": the guard allows the probe's own image name ({PROBE_IMAGE!r})"
+        + ("" if not allowed else f" - it refuses it: {allowed}"),
+        flush=True,
+    )
+    if allowed:
+        return [f"the guard refuses the click probe's own image name: {allowed}"]
+    try:
+        probe_exe = build_click_probe(folder)
+    except (OSError, RuntimeError) as exc:
+        print(f"FAIL: the click probe could not be built ({exc})", flush=True)
+        return [f"the click probe could not be built: {exc}"]
+    print(f"click probe built: {probe_exe}", flush=True)
+    problems.extend(_click_run(folder, exe, port, screen, frame, probe_exe))
+    problems.extend(_refusal_control(folder, exe, port + 2, screen, frame, probe_exe))
+    return problems
+
+
+def _start_probe(probe_exe: Path, state: Path) -> subprocess.Popen[bytes]:
+    """Start the fixture on a fresh state prefix, with no stale answers under it."""
     for stale in (
         state.with_suffix(".rect"),
         state.with_suffix(".count"),
@@ -334,24 +483,45 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
         state.with_suffix(".handle"),
     ):
         stale.unlink(missing_ok=True)
-    # Windows PowerShell and WinForms, not Tk: a WinForms button is a real child window
-    # with the standard window procedure, which is the kind of control this mode is for,
-    # and powershell.exe is an image name no other window on the runner shares - python.exe
-    # would match the brain as well as the probe, and the session is limited by image name.
-    app = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
-        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
-         "-File", str(probe), str(state)]
-    )
+    return subprocess.Popen([str(probe_exe), str(state)], cwd=str(probe_exe.parent))  # noqa: S603 - fixed argv
+
+
+def _probe_rect(state: Path, timeout: float = 20.0) -> tuple[int, int, int, int] | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        path = state.with_suffix(".rect")
+        if path.exists():
+            values = path.read_text(encoding="utf-8").split()
+            if len(values) == 4:
+                try:
+                    return (int(values[0]), int(values[1]), int(values[2]), int(values[3]))
+                except ValueError:
+                    continue
+    return None
+
+
+def _probe_count(state: Path) -> int:
+    """The count the button wrote itself. Absent means nothing pressed it."""
+    path = state.with_suffix(".count")
+    if not path.exists():
+        return 0
+    try:
+        return int(path.read_text(encoding="utf-8").strip() or "0")
+    except ValueError:
+        return 0
+
+
+def _click_run(
+    folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int], probe_exe: Path
+) -> list[str]:
+    """The real assertion: a click planned in frame coordinates lands on the button."""
+    problems: list[str] = []
+    state = folder / "click-probe"
+    app = _start_probe(probe_exe, state)
     brain = None
     try:
-        deadline = time.monotonic() + 20.0
-        rect: tuple[int, int, int, int] | None = None
-        while time.monotonic() < deadline and rect is None:
-            time.sleep(0.2)
-            if state.with_suffix(".rect").exists():
-                values = state.with_suffix(".rect").read_text(encoding="utf-8").split()
-                if len(values) == 4:
-                    rect = (int(values[0]), int(values[1]), int(values[2]), int(values[3]))
+        rect = _probe_rect(state)
         if rect is None:
             print("FAIL: the click probe never wrote its button's rectangle", flush=True)
             return ["the click probe never opened a window, so the click was not checked"]
@@ -406,26 +576,21 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
                 exe,
                 address,
                 run_folder,
-                target="powershell",
+                target=PROBE_IMAGE,
                 utterance="click the button that counts its presses",
             )
             print(f"click run: client exited with {code}", flush=True)
             deadline = time.monotonic() + 5.0
-            pressed = 0
+            pressed = _probe_count(state)
             while time.monotonic() < deadline and pressed < 1:
-                if state.with_suffix(".count").exists():
-                    try:
-                        pressed = int(state.with_suffix(".count").read_text(encoding="utf-8").strip() or "0")
-                    except ValueError:
-                        pressed = 0
-                if pressed < 1:
-                    time.sleep(0.1)
-            ok = pressed >= 1
-            print(
-                ("PASS" if ok else "FAIL")
-                + f": the clicked button counted its own press ({pressed} press(es) recorded by the window)",
-                flush=True,
-            )
+                time.sleep(0.1)
+                pressed = _probe_count(state)
+            log_path = run_folder / "client.log"
+            log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+            refusal = product_refusal(log_text)
+            verdict, sentence = click_verdict(pressed, refusal)
+            ok = verdict == "landed"
+            print(("PASS" if ok else "FAIL") + f": {sentence}", flush=True)
             # What the button itself saw. Three answers, three different faults: nothing
             # means the messages never reached this window (a wrong window or a point
             # outside it, or a toolkit that ignores posted input); a down with no up means
@@ -438,7 +603,12 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
                 if line.strip()
             ]
             print(f"the button's own mouse events: {seen or 'none'}", flush=True)
-            if not ok:
+            if verdict == "refused":
+                problems.append(
+                    f"the product refused the probe's own window ({refusal}), so the probe is hosted "
+                    "somewhere the guard protects and the click was never tested"
+                )
+            elif not ok:
                 if not seen:
                     problems.append(
                         "the button received neither a mouse down nor an up, so the posted messages never reached it"
@@ -460,6 +630,90 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
             )
             if not still:
                 problems.append(f"the pointer moved from {before} to {cursor()} while clicking the probe")
+        finally:
+            brain.terminate()
+            try:
+                brain.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                brain.kill()
+            handle.close()
+    finally:
+        app.terminate()
+        try:
+            app.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            app.kill()
+    return problems
+
+
+def _refusal_control(
+    folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int], probe_exe: Path
+) -> list[str]:
+    """Point the same probe at a window the guard refuses, and read the answer.
+
+    The condition this check has to meet, in its own words: it must be able to fail, and
+    a refusal must not look like a dropped click. `powershell.exe` is in the product's
+    terminal list, so the session refuses it by name; the control passes only when the
+    check reports that refusal as a refusal, with the control's own count still at zero.
+    A landed click here would mean the guard let input into a terminal, and a silent zero
+    would mean this check cannot tell a working guard from a broken sink.
+    """
+    problems: list[str] = []
+    state = folder / "refuse-probe"
+    app = _start_probe(probe_exe, state)
+    brain = None
+    try:
+        rect = _probe_rect(state)
+        if rect is None:
+            print("FAIL: the refusal control's probe never wrote its button's rectangle", flush=True)
+            return ["the refusal control's probe never opened a window"]
+        left, top, width, height = rect
+        cx, cy = left + width // 2, top + height // 2
+        fx = round(cx * frame[0] / screen[0])
+        fy = round(cy * frame[1] / screen[1])
+        plan = folder / "plan-refuse.txt"
+        plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
+        run_folder = folder / "refuse-run"
+        run_folder.mkdir(exist_ok=True)
+        brain, handle = wes.start_brain(port, folder / "brain-refuse.log", plan, provider=wes.PROVIDER)
+        try:
+            host = wes.wait_for_port(port, brain)
+            if host is None:
+                print("FAIL: the refusal control's brain never answered", flush=True)
+                return ["the brain for the refusal control never answered"]
+            address = f"ws://{host}:{port}/v1/session"
+            code, _shot = run_exe(
+                exe,
+                address,
+                run_folder,
+                target=REFUSED_TARGET,
+                utterance="click the button that counts its presses",
+            )
+            pressed = _probe_count(state)
+            log_path = run_folder / "client.log"
+            log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+            refusal = product_refusal(log_text)
+            verdict, sentence = click_verdict(pressed, refusal)
+            ok = verdict == "refused"
+            print(f"refusal control: client exited with {code}", flush=True)
+            print(
+                ("PASS" if ok else "FAIL")
+                + f": the check tells a refusal from a dropped click ({verdict}) - {sentence}",
+                flush=True,
+            )
+            if verdict == "landed":
+                problems.append(
+                    f"the guard let a click into {REFUSED_TARGET}, so a protected window took input and "
+                    "the refusal control proves nothing"
+                )
+            elif not ok:
+                problems.append(
+                    f"the product neither acted nor refused for {REFUSED_TARGET}, so a refusal and a "
+                    "dropped click look the same in this check"
+                )
+            if not ok:
+                print("--- client log (refusal control) ---", flush=True)
+                print(tail(log_path, 3000), flush=True)
         finally:
             brain.terminate()
             try:
