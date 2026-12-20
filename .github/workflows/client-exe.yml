@@ -86,11 +86,52 @@ jobs:
       - name: the exe carries the accessibility reader
         shell: pwsh
         run: |
-          $internal = "dist/drishti-client/_internal"
+          # THREE OUTCOMES, because there are three: the package is there, the package is
+          # missing, or this check looked somewhere the build does not put it. Only the
+          # middle one is a product fault, and a check that cannot tell them apart sends the
+          # next person hunting the product for a tooling fault. The onefile/onedir split is
+          # where that bit on 20 December: a check added for the onedir layout listed
+          # `_internal` and reported "the packaged client has no uiautomation" on a onefile
+          # build that carried it.
+          #
+          # Every line below is at one indentation on purpose: the here-string terminator has
+          # to reach the script at column 0, and this block is dedented as a whole.
+          $onedir = "dist/drishti-client/_internal"
+          $onefile = "dist/drishti-client.exe"
+          if (Test-Path $onedir) {
           foreach ($pkg in @("uiautomation", "comtypes")) {
-            $found = Get-ChildItem -Path $internal -Recurse -Filter "$pkg*" -ErrorAction SilentlyContinue
-            if (-not $found) { throw "the packaged client has no $pkg - the element reader cannot import" }
-            Write-Host "carries $pkg"
+          $found = Get-ChildItem -Path $onedir -Recurse -Filter "$pkg*" -ErrorAction SilentlyContinue
+          if (-not $found) { throw "the packaged client has no $pkg - the element reader cannot import" }
+          Write-Host "carries $pkg (onedir: $($found.Count) file(s))"
+          }
+          } elseif (Test-Path $onefile) {
+          # PyInstaller's own readers, because a grep of a onefile exe finds nothing: the
+          # archive is compressed, and the modules are in the PYZ inside it, so the CArchive
+          # table alone does not name them either. The member is found by typecode 'z' and
+          # opened embedded, which is the call that knows its offset - the brain-exe job
+          # already paid for both of those lessons.
+          $check = @'
+          import sys
+          from PyInstaller.archive.readers import CArchiveReader
+          outer = CArchiveReader(sys.argv[1])
+          members = [name for name, entry in outer.toc.items() if entry[4] == "z"]
+          if not members:
+              sys.exit("the exe carries no PYZ entry, so this check could not read the module table")
+          names = set(outer.open_embedded_archive(members[0]).toc)
+          if not names:
+              sys.exit("the archive read as empty, so this check proved nothing")
+          print(f"modules in the PYZ: {len(names)}")
+          missing = [pkg for pkg in ("uiautomation", "comtypes")
+                     if not any(n == pkg or n.startswith(pkg + ".") for n in names)]
+          if missing:
+              sys.exit("the packaged client has no " + ", ".join(missing) + " - the element reader cannot import")
+          print("carries uiautomation and comtypes (onefile)")
+          '@
+          Set-Content -Path carry-check.py -Value $check -Encoding utf8
+          python carry-check.py $onefile
+          if ($LASTEXITCODE -ne 0) { throw "the onefile archive check failed - the line above names what is missing" }
+          } else {
+          throw "I could not find the packaged client at either layout (dist/drishti-client/_internal or dist/drishti-client.exe), so this check did not run"
           }
       - name: the exe reads a real window through its element helper
         shell: pwsh
