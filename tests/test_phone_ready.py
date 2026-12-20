@@ -109,9 +109,9 @@ def test_a_brain_that_is_alive_but_bound_nothing_says_so(bound_socket):
 def test_the_exit_code_file_is_read_when_a_supervisor_wrote_one(tmp_path):
     path = tmp_path / "brain.exit"
     assert ready.read_exit_code(path) is None, "nothing written yet"
-    path.write_text("3\n")
+    path.write_text("3\n", encoding="utf-8")
     assert ready.read_exit_code(path) == 3
-    path.write_text("not a number")
+    path.write_text("not a number", encoding="utf-8")
     assert ready.read_exit_code(path) is None
 
 
@@ -120,7 +120,16 @@ def test_the_supervisor_records_the_exit_code_and_passes_it_on(tmp_path):
     code_file = tmp_path / "brain.exit"
     log = tmp_path / "brain.log"
     code = record_exit.main(
-        ["--code-file", str(code_file), "--log", str(log), "--", sys.executable, "-c", "import sys; print('bound 8765'); sys.exit(3)"]
+        [
+            "--code-file",
+            str(code_file),
+            "--log",
+            str(log),
+            "--",
+            sys.executable,
+            "-c",
+            "import sys; print('bound 8765'); sys.exit(3)",
+        ]
     )
     assert code == 3
     assert code_file.read_text(encoding="utf-8").strip() == "3"

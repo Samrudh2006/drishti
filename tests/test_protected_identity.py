@@ -22,6 +22,7 @@ from drishti import codetool, deliver
 from drishti.engine.commands import Command
 from drishti.engine.protected import command_refusal, private_file
 
+
 def windows(test: Any) -> Any:
     """Marked `windows` so the Windows job's `-m windows` picks it up, skipped elsewhere.
 
@@ -38,8 +39,8 @@ def private_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A configuration directory with a config file and a data file in it."""
     home = tmp_path / "cfg"
     (home / "keys").mkdir(parents=True)
-    (home / "drishti.toml").write_text("risk_threshold = 0.6\n")
-    (home / "keys" / "provider.txt").write_text("sk-live-not-a-real-key\n")
+    (home / "drishti.toml").write_text("risk_threshold = 0.6\n", encoding="utf-8")
+    (home / "keys" / "provider.txt").write_text("sk-live-not-a-real-key\n", encoding="utf-8")
     monkeypatch.setenv("DRISHTI_HOME", str(home))
     return home
 
@@ -95,8 +96,9 @@ def test_a_file_that_does_not_exist_under_a_linked_directory_is_refused(private_
     assert private_file(link / "keys" / "written-later.txt") is True
 
 
-def test_a_relative_path_that_climbs_through_a_link_is_refused(private_home: Path, tmp_path: Path,
-                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_relative_path_that_climbs_through_a_link_is_refused(
+    private_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     link = tmp_path / "pictures"
     try:
         link.symlink_to(private_home, target_is_directory=True)
@@ -124,7 +126,7 @@ def test_the_private_root_itself_and_its_config_are_private(private_home: Path) 
 
 def test_an_ordinary_file_beside_the_private_root_is_still_allowed(private_home: Path, tmp_path: Path) -> None:
     ordinary = tmp_path / "report.txt"
-    ordinary.write_text("hello")
+    ordinary.write_text("hello", encoding="utf-8")
     assert private_file(ordinary) is False
     assert private_file(tmp_path / "not-created.txt") is False
     # A name that only starts with the private one is a different name.
@@ -135,8 +137,12 @@ def test_a_file_url_naming_the_config_is_refused(private_home: Path) -> None:
     url = (private_home / "drishti.toml").as_uri()
     command = Command("open", {"target": url}, f'open "{url}"')
     assert "configuration" in command_refusal(command, "explorer", [])
-    assert command_refusal(Command("open", {"target": "https://example.com/"}, "open https://example.com/"),
-                           "explorer", []) == ""
+    assert (
+        command_refusal(
+            Command("open", {"target": "https://example.com/"}, "open https://example.com/"), "explorer", []
+        )
+        == ""
+    )
 
 
 def test_the_windows_backslash_spelling_is_checked_too(private_home: Path) -> None:

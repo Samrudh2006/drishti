@@ -17,8 +17,9 @@ from tests.test_engine_vendored_parity import Ring
 from tests.test_sink_ours import FakeSession
 
 
-def request(line: str, *, app: str = "notepad", focus: dict[str, Any] | None = None,
-            row: dict[str, Any] | None = None) -> tuple[Any, Any]:
+def request(
+    line: str, *, app: str = "notepad", focus: dict[str, Any] | None = None, row: dict[str, Any] | None = None
+) -> tuple[Any, Any]:
     session: Any = FakeSession(mode="drive")
     session.ring = Ring()
     session.cfg = SimpleNamespace(risk_threshold=1, risk_timeout_s=1, risk_check="mutating", risk_fast_path=True)
@@ -31,21 +32,37 @@ def request(line: str, *, app: str = "notepad", focus: dict[str, Any] | None = N
     session.displays = {1: {}}
     session.elements = ElementStore()
     if row is not None:
-        session.elements.receive({
-            "table": "controls", "frame_seq": 1, "frame": [320, 200],
-            "elements": [{"n": 3, "x": 2, "y": 2, "w": 20, "h": 20, **row}],
-        })
+        session.elements.receive(
+            {
+                "table": "controls",
+                "frame_seq": 1,
+                "frame": [320, 200],
+                "elements": [{"n": 3, "x": 2, "y": 2, "w": 20, "h": 20, **row}],
+            }
+        )
     brain = SessionOurBrain(
-        provider=None, decider=None, ring=session.ring, executor=ClientSink(session),
-        gate=ClientGate(session, None), clock=session.clock, elements=session.elements,
+        provider=None,
+        decider=None,
+        ring=session.ring,
+        executor=ClientSink(session),
+        gate=ClientGate(session, None),
+        clock=session.clock,
+        elements=session.elements,
         config=SimpleNamespace(done_needs_change=False),
     )
     asyncio.run(brain.raw([line]))
     return session, brain
 
 
-@pytest.mark.parametrize("app, reason", [("WindowsTerminal.exe", "terminal"), ("consent.exe", "admin"),
-                                        ("DrishtiSetup.exe", "installer"), ("unins000.exe", "uninstaller")])
+@pytest.mark.parametrize(
+    "app, reason",
+    [
+        ("WindowsTerminal.exe", "terminal"),
+        ("consent.exe", "admin"),
+        ("DrishtiSetup.exe", "installer"),
+        ("unins000.exe", "uninstaller"),
+    ],
+)
 def test_protected_process_gets_neither_a_pill_nor_a_desktop_command(app: str, reason: str) -> None:
     session, brain = request('type "example"', app=app)
     assert not session.requests
@@ -74,7 +91,7 @@ def test_protected_config_alias_cannot_reach_the_file_writer(tmp_path) -> None:
     private = tmp_path / ".drishti"
     private.mkdir()
     config = private / "settings.txt"
-    config.write_text("original")
+    config.write_text("original", encoding="utf-8")
     name = tmp_path / "ordinary.txt"
     try:
         name.symlink_to(config)

@@ -53,7 +53,7 @@ MANIFEST = ROOT / "evals" / "stt" / "manifest.json"
 def clip() -> tuple[Path, str]:
     """The first pinned Telugu clip and the words it says, or a skip that names both ways."""
     folder = Path(os.environ.get("DRISHTI_TE_CLIPS", ROOT / "fleurs" / "audio"))
-    items = json.loads(MANIFEST.read_text())["languages"]["te_in"]["items"]
+    items = json.loads(MANIFEST.read_text(encoding="utf-8"))["languages"]["te_in"]["items"]
     for item in items:
         path = folder / Path(item["file"]).name
         if path.is_file():
