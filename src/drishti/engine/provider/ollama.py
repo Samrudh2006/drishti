@@ -98,6 +98,7 @@ class OllamaProvider:
             raise _refused(self.model, CONFIG, "no base URL for ollama")
         self.timing = StreamTiming()
         done = False
+        yielded = False
         try:
             # The timeout is the config's, not the pooled client's default: this is
             # the adapter a local install runs, and a 2B vision model on 8 GB takes
@@ -133,6 +134,7 @@ class OllamaProvider:
                         raise _refused(self.model, SERVER, f"ollama error: {redact(str(error))[:200]}")
                     text = (item.get("message") or {}).get("content")
                     if text:
+                        yielded = True
                         self.timing.mark_token()
                         yield text
                     if item.get("done"):
@@ -140,6 +142,13 @@ class OllamaProvider:
                         self.timing.input_tokens = _count(item.get("prompt_eval_count"))
                         self.timing.output_tokens = _count(item.get("eval_count"))
                         self.timing.mark_done()
+                        if not yielded:
+                            from ..commands import EmptyModelContent, require_non_empty_content
+
+                            try:
+                                require_non_empty_content("", provider=self.name)
+                            except EmptyModelContent as exc:
+                                raise _refused(self.model, NO_REPLY, str(exc)) from exc
                         return
         except httpx.RequestError as exc:
             # Nothing answered, so nothing is listening: asking again asks the same
