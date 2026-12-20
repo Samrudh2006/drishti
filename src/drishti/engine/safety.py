@@ -845,11 +845,16 @@ class SafetyGate:
             floor_code, floor = self.floor(cmd, under, targets)
             if (
                 not floor
-                and presses_focus(cmd)
+                # A typed word lands wherever the caret is, the same way a Return presses
+                # whatever has focus: with nothing published about the focus, the gate
+                # cannot tell a search box from a chat box from a password field, and the
+                # run only finds out afterwards. So text asks here too, not only when it
+                # carries a space or a line break that would press a button.
+                and (presses_focus(cmd) or cmd.verb in TEXT_VERBS)
                 and not command_element(cmd)
                 and not targets
                 and not under
-                and not (typed_before and cmd.verb == "press")
+                and not (typed_before and (cmd.verb == "press" or cmd.verb in TEXT_VERBS))
             ):
                 if self.planned_focus():
                     # A dry run: the click before this line was planned and never
