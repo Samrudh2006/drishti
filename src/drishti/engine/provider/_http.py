@@ -39,6 +39,45 @@ from .errors import status_failure, transport_failure
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 
+# The read timeout is the one number that must come from the config, because it is the
+# number that decides whether a slow local model gets to answer at all. Measured on a
+# real laptop (7.81 GB RAM, Intel UHD, 100% CPU, qwen3-vl:2b): a one-token text warmup
+# took 45.26 s, and the first planning call never finished - the run died at 60.824 s
+# with "localhost stopped answering", twice, with model_call_timeout_s set to 300 and
+# then to the default. The 60 s was this constant, and nothing connected it to the
+# config: the adapter enforced the configured deadline on its own side while the HTTP
+# read timeout killed the connection underneath it.
+READ_TIMEOUT_S = 60.0
+
+
+def set_read_timeout(seconds: float | None) -> None:
+    """How long one read may wait, from the config that owns that decision.
+
+    Called once where a provider is built, so every adapter that speaks HTTP - the
+    hosted ones and both local servers - answers to the same number. A value that is
+    missing or not positive leaves the default in place rather than removing the
+    timeout: a request with no read timeout hangs a task instead of failing it.
+    """
+    global READ_TIMEOUT_S
+    if seconds is None:
+        return
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return
+    if value > 0:
+        READ_TIMEOUT_S = value
+
+
+def timeout_now() -> httpx.Timeout:
+    """The timeout for a request made now: the configured read, the usual rest."""
+    return httpx.Timeout(
+        connect=DEFAULT_TIMEOUT.connect,
+        read=READ_TIMEOUT_S,
+        write=DEFAULT_TIMEOUT.write,
+        pool=DEFAULT_TIMEOUT.pool,
+    )
+
 # A busy or briefly broken server is not a failed task. The set is the taxonomy's,
 # so every adapter answers "can a retry help?" the same way; any other 4xx means the
 # request itself is wrong, and asking again would only spend the person's time.
@@ -224,7 +263,7 @@ async def stream_response(
         wait: float | None = None
         delivered = False
         try:
-            async with c.stream("POST", url, headers=headers, json=payload) as resp:
+            async with c.stream("POST", url, headers=headers, json=payload, timeout=timeout_now()) as resp:
                 if timing:
                     timing.mark_headers()
                 if resp.status_code >= 400:
@@ -353,7 +392,7 @@ async def post_json(
     for attempt in range(MAX_ATTEMPTS):
         charge_http_attempt()
         try:
-            resp = await c.post(url, headers=headers, json=payload, timeout=timeout or DEFAULT_TIMEOUT)
+            resp = await c.post(url, headers=headers, json=payload, timeout=timeout or timeout_now())
         except httpx.HTTPError as exc:
             failure = transport_failure(exc, host=host, provider=provider, model=model)
             if not failure.retryable or attempt + 1 >= MAX_ATTEMPTS:

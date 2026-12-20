@@ -101,6 +101,12 @@ def get_provider(spec: str, config: Config | None = None) -> Provider:
     """
     config = config or Config()
     from drishti import offline
+    from drishti.engine.provider import _http
+
+    # One door for every adapter, so this is the one place the configured read timeout
+    # reaches the HTTP layer. Without it a slow local model is killed by a constant in
+    # `_http.py` while the config's own deadline is enforced above it and never fires.
+    _http.set_read_timeout(getattr(config, "model_call_timeout_s", None))
 
     if offline.on(config) and not offline.is_local(spec, config):
         raise ValueError(offline.refused(spec))
