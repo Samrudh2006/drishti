@@ -590,6 +590,9 @@ def guard_loop(script, *, frames, fail=None, **kwargs):  # type: ignore[no-untyp
             return Outcome(True, verified=True)
         return Outcome(False, detail=detail, safety=safety)
 
+    # The re-check window is real time, so the suite sets it small unless a test is about
+    # the window itself: six seconds of sleeping per refused claim is not a test.
+    kwargs.setdefault("verify_window_s", 0.05)
     engine = EngineLoop(capture=Frames(frames), decide=decide, execute=execute, **kwargs)
     return engine, executed
 
@@ -850,10 +853,8 @@ def test_the_same_press_twice_with_a_change_in_between_runs_twice() -> None:
 
 
 def test_a_different_line_on_the_same_control_is_allowed() -> None:
-    """"press Save" then "click 640 360" is a different attempt, not a repeat."""
-    engine, executed = loop(
-        [[decision("press #2")], [decision("click 640 360")], [decision('done "pressed Save"')]]
-    )
+    """ "press Save" then "click 640 360" is a different attempt, not a repeat."""
+    engine, executed = loop([[decision("press #2")], [decision("click 640 360")], [decision('done "pressed Save"')]])
     engine.run("press Save")
     assert executed == ["press #2", "click 640 360"], executed
 
@@ -897,3 +898,45 @@ def test_a_page_that_has_not_arrived_yet_is_waited_for_not_re_planned() -> None:
     run = engine.run("open chrome https://example.com")
     assert run.finished, (run.stopped, run.detail)
     assert executed == ['open "chrome https://example.com"'], executed
+
+
+def test_a_page_that_loads_inside_the_window_is_a_done_and_the_line_went_once() -> None:
+    """The searching frame's shape, with the page arriving during the window."""
+    verdicts = iter([0.1, 0.1, 0.9])
+    engine, executed = guard_loop(
+        [
+            [decision('open "chrome https://example.com"')],
+            [decision('done "opened the page in Chrome"')],
+            [decision('open "chrome https://example.com"')],
+        ],
+        frames=[changed()] * 20,
+        verify=lambda summary: next(verdicts, 0.9),
+        changed=lambda: True,
+        verify_window_s=0.05,
+    )
+    run = engine.run("open chrome https://example.com")
+    assert run.finished, (run.stopped, run.detail)
+    opens = [line for line in executed if line.startswith("open")]
+    assert len(opens) == 1, f"the open line was sent {len(opens)} times: {executed}"
+
+
+def test_a_page_that_never_loads_ends_unverified_and_the_line_is_not_sent_again() -> None:
+    """ "I pressed it but I cannot see the result yet" is accepted. Pressing it twice is not."""
+    engine, executed = guard_loop(
+        [
+            [decision('open "chrome https://example.com"')],
+            [decision('done "opened the page in Chrome"')],
+            [decision('open "chrome https://example.com"')],
+            [decision('done "opened the page in Chrome"')],
+        ],
+        frames=[changed()] * 20,
+        verify=lambda summary: 0.1,
+        changed=lambda: True,
+        verify_window_s=0.05,
+    )
+    run = engine.run("open chrome https://example.com")
+    assert not run.finished
+    assert run.stopped == "done with an unverified screen", (run.stopped, run.detail)
+    assert "does not show it yet" in run.detail, run.detail
+    opens = [line for line in executed if line.startswith("open")]
+    assert len(opens) == 1, f"the open line was sent {len(opens)} times: {executed}"

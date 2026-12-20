@@ -27,7 +27,15 @@ from .decide import Decision, Refusal
 from .gate import ChangeCheck, Frame, needs_decision
 from .repair import Repairs
 from .settle import FLOOR_MS, INTERVAL_MS, SETTLE_CAP_MS, Settled, settle, settled_after
+
 from . import naming
+
+# How long a claim is re-checked after the work was sent, before the run ends unverified.
+# A page that has just been asked for has not arrived yet, and one extra read is not
+# enough: measured on a real desktop the open line reached the sink twice because the
+# second verdict was taken before the page had loaded. Six seconds is a few reads at the
+# client's one-a-second capture and still inside what a person will wait for a screen.
+VERIFY_WINDOW_S = 6.0
 
 MAX_STEPS = 40
 MAX_REFUSALS = 3
@@ -590,6 +598,7 @@ class EngineLoop:
         frontmost: Callable[[], str | None] | None = None,
         log: Callable[[str], None] | None = None,
         max_unverified_dones: int = 2,
+        verify_window_s: float = VERIFY_WINDOW_S,
         changed: Callable[[], bool | None] | None = None,
         verify: Callable[[str], float | None] | None = None,
         done_threshold: float = 0.5,
@@ -640,6 +649,7 @@ class EngineLoop:
         # A model that says done twice without doing the work is not going to do it
         # on the third try, and a loop that keeps asking is a hang with extra steps.
         self.max_unverified_dones = max(1, max_unverified_dones)
+        self.verify_window_s = max(0.0, float(verify_window_s))
         # How many turns in a row may write the same actions before the run is stuck.
         # Two: the first repeat runs and the model is told, and the third identical
         # turn is skipped. It is a turn count, not a line count, because a repeat is
@@ -733,6 +743,31 @@ class EngineLoop:
             self.last_settle = settled
         value: Frame = settled.value
         return value
+
+    def _verify_over_window(self, claim: str) -> float | None:
+        """Ask the verifier again, over a bounded window, for a claim already acted on.
+
+        Each read is a fresh frame, and the best score seen is returned: a page that loads
+        on the third read is a done, and one that never loads is the run ending unverified
+        rather than the same line being sent a second time.
+        """
+        if self.verify is None or self.capture is None:
+            return None
+        end = time.monotonic() + self.verify_window_s
+        best: float | None = None
+        while True:
+            try:
+                if self._read_after_action() is None:
+                    return best
+                score = self.verify(claim)
+            except Exception:
+                return best
+            if score is None:
+                return best
+            best = score if best is None else max(best, score)
+            if score >= self.done_threshold or time.monotonic() >= end:
+                return best
+            time.sleep(max(0.0, min(0.25, end - time.monotonic())))
 
     def _wait_then_verify(self, claim: str) -> float | None:
         """Look again after the screen has settled, then judge the same claim once more.
@@ -1167,12 +1202,21 @@ class EngineLoop:
                                 run.stopped = "done with no verdict"
                                 run.detail = "I could not check whether the screen shows it, so I did not mark it done"
                                 return run
-                            if verdict < self.done_threshold and run.unverified_dones == 0:
-                                # One wait, not a re-plan: a page that is still loading
-                                # is not work that did not happen.
-                                again = self._wait_then_verify(decision.text)
-                                if again is not None:
+                            if verdict < self.done_threshold and any(step.sent for step in run.steps):
+                                # Work was sent and the screen has not caught up. Asking the
+                                # planner to do it again is how one open line reached the sink
+                                # twice in the searching frame: a planner told to redo it does
+                                # it again, and on a person's machine that is a second real
+                                # click. So the claim is re-checked over a bounded window, and
+                                # a claim that still is not visible ends the run unverified
+                                # with a sentence a person accepts.
+                                again = self._verify_over_window(decision.text)
+                                if again is not None and again >= self.done_threshold:
                                     verdict = again
+                                else:
+                                    run.stopped = "done with an unverified screen"
+                                    run.detail = "the screen does not show it yet, so I did not mark it done"
+                                    return run
                             if verdict < self.done_threshold:
                                 run.unverified_dones += 1
                                 if run.unverified_dones >= self.max_unverified_dones:
@@ -1240,9 +1284,7 @@ class EngineLoop:
                     # a failed or refused line clears the last one, because the last
                     # thing that proved nothing must not answer for the done turn.
                     run.witness = (
-                        str(outcome.witness or "")
-                        if outcome.ok and not outcome.refused and not outcome.safety
-                        else ""
+                        str(outcome.witness or "") if outcome.ok and not outcome.refused and not outcome.safety else ""
                     )
                     turn_lines += 1
                     if outcome.refused or outcome.safety:
@@ -1277,8 +1319,11 @@ class EngineLoop:
                         action = {**(outcome.undo or {}), "verb": decision.verb}
                         if decision.verb in TYPING_VERBS:
                             action.update(
-                                {key: outcome.observed[key] for key in ("read_back", "before_retry_read_back")
-                                 if key in outcome.observed}
+                                {
+                                    key: outcome.observed[key]
+                                    for key in ("read_back", "before_retry_read_back")
+                                    if key in outcome.observed
+                                }
                             )
                         self.journal(
                             dict(
