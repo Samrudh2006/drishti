@@ -197,6 +197,7 @@ class Client:
         target_app: str = "",
         on_confirm: Callable[[dict[str, Any]], Any] | None = None,
         on_consent: Callable[[dict[str, Any]], Any] | None = None,
+        auto_consent: bool = False,
         selection: Any = None,
         desktop_confirmations: bool = False,
         report_windows_focus: bool = False,
@@ -266,6 +267,9 @@ class Client:
         # client has no surface for it, and the brain is told so rather than answered
         # for: a client that cannot show the list cannot agree to it.
         self.on_consent = on_consent
+        # A mode that carries nothing out answers the screen question itself, and sends
+        # the reply: on_consent answers "could the question be shown", not "yes".
+        self.auto_consent = auto_consent
         self.pending_consent: dict[str, Any] | None = None
         # What the prompt said about the input behind its answer, carried to the brain
         # with the reply. None when the answer came from a surface that cannot attest it.
@@ -1481,6 +1485,16 @@ class Client:
             asked = dict(data)
             key = asked.get("consent_id")
             if not isinstance(key, str) or not key:
+                return
+            if self.auto_consent:
+                # Nothing is carried out in a dry run, so there is nothing to consent to.
+                # The reply is sent here rather than left to a panel: `on_consent` answers
+                # "could the question be shown", not "yes", and a client that returned
+                # True without sending this reply left the brain waiting for an answer
+                # nobody could give - measured on 20 December 2026 as a task that was
+                # accepted and never appeared.
+                print("[drishti] dry run: the screen is read and nothing is carried out", flush=True)
+                await self.send("consent.reply", {"consent_id": key, "approved": True})
                 return
             if self.on_consent is None:
                 # Headless, or a surface that cannot show the list: the person was never

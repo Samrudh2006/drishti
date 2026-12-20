@@ -322,22 +322,6 @@ def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dic
     return {"answered": False, "error": "the session answered with something that is not an answer"}
 
 
-def _consent_answer(args: argparse.Namespace, setup_page: Any, open_panel: Callable[[], bool]) -> bool:
-    """Whether this session may read the screen.
-
-    A dry run carries nothing out, so there is nothing to consent to - and asking anyway
-    is what left a person in dry run with one sentence about a missing panel and no
-    answer at all. Measured on 20 December 2026: `--utterance "click Save"` in dry run
-    printed "the brain asked to look at the screen and this run has no panel to ask in"
-    and nothing else. Dry run exists so a person can see what WOULD happen; the consent
-    it needs is the sentence printed here.
-    """
-    if getattr(args, "mode", "") in {"dry-run", "guide"}:
-        print("[drishti] dry run: the screen is read and nothing is carried out", flush=True)
-        return True
-    return _show_consent(setup_page, open_panel)
-
-
 def _show_consent(setup_page: Any, open_panel: Callable[[], bool]) -> bool:
     """Open the panel on the screen question. Nothing is answered here.
 
@@ -1438,7 +1422,8 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         report_windows_focus=True,
         frames=args.frames or None,
         target_app=args.target_app,
-        on_consent=lambda asked: _consent_answer(args, setup_page, open_setup),
+        on_consent=lambda asked: _show_consent(setup_page, open_setup),  # False: no surface, so say so
+        auto_consent=args.mode in {"dry-run", "guide"},
     )
     setup_box["client"] = client
     # The panel's mode tab and the session are now one path: the press asks the session,
