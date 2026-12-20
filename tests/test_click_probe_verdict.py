@@ -66,7 +66,25 @@ def test_a_dropped_click_is_not_reported_as_a_refusal() -> None:
 def test_a_landed_click_is_its_own_verdict_whatever_the_log_says() -> None:
     """The count wins: the window's own record beats any sentence about it."""
     assert check.click_verdict(1, None)[0] == "landed"
-    assert check.click_verdict(2, "Drishti does not act in terminal or shell windows")[0] == "landed"
+    assert check.click_verdict(1, "Drishti does not act in terminal or shell windows")[0] == "landed"
+
+
+def test_two_presses_for_two_click_lines_is_a_replay_not_a_pass() -> None:
+    """What step 12 did on 20 December: one planned click, two presses, and it passed.
+
+    The scripted planner replays its plan from the first line for every task, and the done
+    gate refused a `done` for an unchanged screen, so the click ran twice. Counting "at
+    least one press" called that a good run.
+    """
+    verdict, said = check.click_verdict(2, None, 2)
+    assert verdict == "replayed", said
+    assert "2" in said and "more than once" in said
+
+
+def test_two_presses_for_one_click_line_is_a_double_press() -> None:
+    verdict, said = check.click_verdict(2, None, 1)
+    assert verdict == "doubled", said
+    assert "one click line" in said
 
 
 def test_the_probe_is_hosted_in_a_window_the_guard_allows() -> None:

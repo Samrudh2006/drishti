@@ -408,25 +408,39 @@ def product_refusal(log_text: str) -> str | None:
     return match.group(1) if match else None
 
 
-def click_verdict(pressed: int, refusal: str | None) -> tuple[str, str]:
+def click_verdict(pressed: int, refusal: str | None, sent: int = 1) -> tuple[str, str]:
     """What a click run's two facts mean, in one place so they cannot be confused.
 
     Three verdicts, because they are three different faults:
 
-    * ``landed`` - the button's own callback recorded a press.
+    * ``landed`` - one click line, one press, recorded by the button's own callback.
     * ``refused`` - the product declined by design and said so. For a probe hosted in a
       window the guard protects that is the correct product behaviour and a failed probe;
       it is never a click that landed nowhere.
     * ``dropped`` - the product said nothing, and the control recorded nothing. This is
       the fault the check exists to find.
+    * ``replayed`` - the press landed, and the plan ran the click more than once. On 20
+      December one click line pressed the button twice because the scripted planner replays
+      its plan from the first line for every task, and the done gate refused a `done` for a
+      screen that had not changed. A pass that counts two presses as success would call a
+      double action in somebody's app a good run.
+    * ``doubled`` - one click line, more than one press: the client pressed twice for one
+      line, which no replay can explain.
 
     Kept as a function rather than three branches in the middle of the run so the
     distinction can be proved on a machine with no Windows at all: a check that reports a
     refusal and a dropped click with the same words cannot tell a working guard from a
     broken sink, and that is exactly how a night went.
     """
-    if pressed >= 1:
-        return "landed", f"the clicked button counted its own press ({pressed} press(es) recorded by the window)"
+    if pressed > 1 and sent > 1:
+        return "replayed", (
+            f"the click landed {pressed} times for {sent} click lines: the plan ran it more than once, "
+            "so the press works and the loop is repeating it"
+        )
+    if pressed > 1:
+        return "doubled", f"one click line pressed the button {pressed} times"
+    if pressed == 1:
+        return "landed", "the clicked button counted its own press (1 press recorded by the window)"
     if refusal:
         return "refused", (
             f"the product refused to act in that window ({refusal}), and the probe recorded {pressed} presses"
@@ -649,7 +663,13 @@ def _click_run(
             log_path = run_folder / "client.log"
             log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
             refusal = product_refusal(log_text)
-            verdict, sentence = click_verdict(pressed, refusal)
+            # How many click lines the brain handed to the sink. One planned click is one
+            # line; more than one is the scripted planner replaying its plan, which pressed
+            # the button twice on 20 December and would otherwise read as a pass.
+            brain_path = folder / "brain-click.log"
+            brain_text = brain_path.read_text(encoding="utf-8", errors="replace") if brain_path.exists() else ""
+            sent = len(re.findall(r"line handed to the sink: verb=click", brain_text))
+            verdict, sentence = click_verdict(pressed, refusal, sent)
             ok = verdict == "landed"
             print(("PASS" if ok else "FAIL") + f": {sentence}", flush=True)
             # What the button itself saw. Three answers, three different faults: nothing
@@ -664,7 +684,14 @@ def _click_run(
                 if line.strip()
             ]
             print(f"the button's own mouse events: {seen or 'none'}", flush=True)
-            if verdict == "refused":
+            if verdict == "replayed":
+                problems.append(
+                    f"the click landed {pressed} times for {sent} click lines: one planned click ran "
+                    "the press more than once"
+                )
+            elif verdict == "doubled":
+                problems.append(f"one click line pressed the button {pressed} times")
+            elif verdict == "refused":
                 problems.append(
                     f"the product refused the probe's own window ({refusal}), so the probe is hosted "
                     "somewhere the guard protects and the click was never tested"
