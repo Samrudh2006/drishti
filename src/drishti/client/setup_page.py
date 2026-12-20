@@ -434,10 +434,17 @@ function renderTask(t) {
   box.innerHTML = "";
   if (!t) return;
   const hasTask = (t.tasks || []).length > 0;
-  if (t.status === "unread" || t.status === "starting" || t.status === "unreachable" || (!hasTask && !(t.errors || []).length)) {
+  // The session's own record of why it stopped. A session whose connection is gone is not
+  // starting: it cannot start a request, and it cannot carry one out.
+  const dropped = t.closed
+    ? "Drishti lost the connection to this session, so this request did not finish. " + restartSentence()
+    : "";
+  if (t.status === "not_connected" || t.status === "unread" || t.status === "starting" || t.status === "unreachable" || (!hasTask && !(t.errors || []).length)) {
     const status = document.createElement("p");
     status.className = "muted";
-    status.textContent = t.status === "unreachable"
+    status.textContent = t.status === "not_connected"
+      ? dropped
+      : t.status === "unreachable"
       ? unreachable
       : t.status === "unread"
         ? "Drishti couldn't read the task result. Check the app you asked it to use."
@@ -445,6 +452,12 @@ function renderTask(t) {
     box.appendChild(status);
   }
   const error = (t.errors || []).at(-1);
+  if (dropped && t.status !== "not_connected") {
+    const lost = document.createElement("p");
+    lost.className = "bad";
+    lost.textContent = dropped;
+    box.appendChild(lost);
+  }
   if (error) {
     const message = document.createElement("p");
     message.className = "bad";

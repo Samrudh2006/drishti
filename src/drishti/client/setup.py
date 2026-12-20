@@ -1067,6 +1067,10 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             or {
                 "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
                 "starting": "The task session is still starting.",
+                "not_connected": (
+                    "Drishti lost the connection to this session, so no request finished. "
+                    + reconnect()["restart"]
+                ),
             }.get(str(task.get("status", "")), "No request has finished yet."),
         ),
     ]
@@ -1091,7 +1095,20 @@ def task_state(report: Any) -> dict[str, Any]:
         )
     said = [str(line) for line in (getattr(report, "said", []) or [])]
     errors = [str(error.get("message") or "") for error in report.errors if isinstance(error, dict)]
-    return {"status": "available", "tasks": tasks[-8:], "said": said[-4:], "errors": [e for e in errors if e][-2:]}
+    # Why the live session stopped, when it stopped for a reason other than finishing.
+    # A session whose connection is gone cannot start a request and cannot carry one out,
+    # and the page told the person "The task session is still starting" - a spinner for a
+    # process that had already ended. "done" is the one close that is not a loss: the run
+    # ended after its last request finished, which is what finishing looks like.
+    closed = str(getattr(report, "closed", "") or "")
+    lost = closed if closed and not closed.startswith("done") else ""
+    return {
+        "status": "available" if tasks or not lost else "not_connected",
+        "tasks": tasks[-8:],
+        "said": said[-4:],
+        "errors": [e for e in errors if e][-2:],
+        "closed": lost,
+    }
 
 
 def marker() -> Path:
