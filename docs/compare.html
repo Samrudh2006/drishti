@@ -118,8 +118,12 @@
   table.wide col.c-ax5 { width: 15%; }
   table.wide col.c-ax6 { width: 9%; }
   table.wide--fixed { table-layout: fixed; }
-  /* A file path in a fixed-width column must break rather than run under the next column. */
-  table.wide td, table.wide th { overflow-wrap: anywhere; }
+  /* A file path in a fixed-width column must break rather than run under the next column.
+     A row header does not: `anywhere` let an auto-laid-out table squeeze the axis column
+     until "First run." printed as "Firs t run." beside the longer installed reading, so
+     a header word stays whole and the column widens instead. */
+  table.wide td { overflow-wrap: anywhere; }
+  table.wide th { overflow-wrap: break-word; }
   table.wide tbody th span { display: block; font-weight: 400; font-size: 13px; line-height: 1.42; color: var(--fg-faint); margin-top: 4px; }
   table.wide .sub { display: block; font-weight: 400; font-size: 12.5px; line-height: 1.4; color: var(--fg-faint); margin-top: 3px; white-space: normal; }
   table.wide th, table.wide td { text-align: left; vertical-align: top; padding: 13px 15px; border-bottom: 1px solid var(--line); }

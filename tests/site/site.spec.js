@@ -257,20 +257,39 @@ for (const file of files) {
       expect(errors).toEqual([]);
     });
 
-    test('matches the committed full-page screenshot', async ({ page }) => {
-      await visit(page, file);
-      await expect(page.locator('[data-reveal]:not(.is-in)')).toHaveCount(0);
-      await settle(page);
-      // A baseline may only be captured from a page whose images arrived. The
-      // desktop index baseline was once taken before four cards and a logo had
-      // loaded, which made a broken page the standard and left the check
-      // comparing two blank pages while it reported green.
-      const missing = await page.evaluate(() => Array.from(document.images)
-        .filter(img => !img.complete || img.naturalWidth === 0)
-        .map(img => img.currentSrc || img.src));
-      expect(missing, `${missing.length} image(s) never decoded: ${missing.join(', ')}`).toEqual([]);
-      await expect(page).toHaveScreenshot(file.replace(/\.html$/, '.png'), {
-        timeout: 35_000, fullPage: true, animations: 'disabled', caret: 'hide', threshold: 0.15,
+    // compare.html is about 39,000px tall on desktop. A full-page capture at
+    // deviceScaleFactor 1 needs roughly 224 MB of bitmap on top of everything else, and
+    // this runner's 1,992 MiB could not finish it: the browser was killed three times.
+    // Desktop therefore captures compare.html at half scale - the same page compared
+    // against the same page, at a quarter of the pixels - and every other page keeps
+    // full scale. Mobile is a 430px viewport and never needed it.
+    const fullPageScreenshot = projectName => {
+      test('matches the committed full-page screenshot', async ({ page }, info) => {
+        test.skip(info.project.name !== projectName, `${projectName} capture`);
+        await visit(page, file);
+        await expect(page.locator('[data-reveal]:not(.is-in)')).toHaveCount(0);
+        await settle(page);
+        // A baseline may only be captured from a page whose images arrived. The
+        // desktop index baseline was once taken before four cards and a logo had
+        // loaded, which made a broken page the standard and left the check
+        // comparing two blank pages while it reported green.
+        const missing = await page.evaluate(() => Array.from(document.images)
+          .filter(img => !img.complete || img.naturalWidth === 0)
+          .map(img => img.currentSrc || img.src));
+        expect(missing, `${missing.length} image(s) never decoded: ${missing.join(', ')}`).toEqual([]);
+        await expect(page).toHaveScreenshot(file.replace(/\.html$/, '.png'), {
+          timeout: 35_000, fullPage: true, animations: 'disabled', caret: 'hide', threshold: 0.15,
+        });
+      });
+    };
+
+    test.describe('full-page screenshot', () => {
+      test.describe('desktop', () => {
+        test.use({ deviceScaleFactor: file === 'compare.html' ? 0.5 : 1 });
+        fullPageScreenshot('desktop');
+      });
+      test.describe('mobile', () => {
+        fullPageScreenshot('mobile');
       });
     });
   });
