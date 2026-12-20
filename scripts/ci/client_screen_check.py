@@ -262,6 +262,8 @@ static class Program
     static string state;
     static int count;
     static Button button;
+    static Form form;
+    static Label banner;
 
     [STAThread]
     static void Main(string[] args)
@@ -269,7 +271,7 @@ static class Program
         state = args[0];
         Application.EnableVisualStyles();
 
-        Form form = new Form();
+        form = new Form();
         form.Text = "drishti-click-probe";
         form.Width = 340;
         form.Height = 180;
@@ -291,6 +293,18 @@ static class Program
         {
             count++;
             button.Text = "pressed " + count;
+            // THE WITNESS MUST BE A CHANGE THE CHANGE CHECK CAN SEE. The loop refuses a
+            // `done` when nothing moved by at least its own `replan_min_area`, 0.4% of the
+            // frame - 4096 px of a 1280x800 one. A button's label swapping "Press me" for
+            // "pressed 1" moves the glyph pixels of one small control, which is under that,
+            // so a CORRECT single press read as "the screen has not changed", the done was
+            // refused, and the scripted planner replayed its plan from line 1 and pressed
+            // again. Measured on 20 December: 3 presses for 3 click lines, and the verdict
+            // `replayed` blamed the loop for a fixture whose press was invisible to it.
+            // The whole window flipping colour is 61200 px, 6% of the frame, so the press
+            // is visible to the same measurement the product uses.
+            form.BackColor = (count % 2 == 1) ? Color.Lime : Color.White;
+            banner.Text = "PRESSED " + count;
             try { File.WriteAllText(state + ".count", count.ToString()); }
             catch (IOException) { }
         };
@@ -305,6 +319,18 @@ static class Program
             catch (IOException) { }
         };
         form.Controls.Add(button);
+
+        // A large label as well as the colour: a person looking at the screenshot in a
+        // failed run can see the press, and the change is not one a font metric can hide.
+        banner = new Label();
+        banner.Text = "not pressed";
+        banner.Font = new Font(FontFamily.GenericSansSerif, 18, FontStyle.Bold);
+        banner.AutoSize = false;
+        banner.Width = 300;
+        banner.Height = 40;
+        banner.Left = 20;
+        banner.Top = 98;
+        form.Controls.Add(banner);
 
         Timer timer = new Timer();
         timer.Interval = 100;
