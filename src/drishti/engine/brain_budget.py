@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
-from .model_defaults import DEFAULT_MODEL, VISION_MODEL
+from .model_defaults import VISION_MODEL
 
 GIB = 1 << 30
 OLLAMA = "http://127.0.0.1:11434"
