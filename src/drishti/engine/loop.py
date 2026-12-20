@@ -305,6 +305,39 @@ def action_key(decision: Any, pointer: tuple[int, int] | None) -> str:
     return raw if land is None else f"{raw} @{land[0]},{land[1]}"
 
 
+def repeat_key(decision: Any, pointer: tuple[int, int] | None, control: str | None) -> str:
+    """What makes this the same action as an earlier line, keyed on the thing acted on.
+
+    A guard keyed on the spelling of a line sees a coordinate click and the named press
+    it becomes as two actions. Measured on 20 December 2026, in the packaged exe against
+    a real Notepad: `click 640 360` went out, the adapter resolved it to the button the
+    table numbers and pressed `el_press #1`, the answer said it landed, and the model -
+    told it landed - wrote `el_press #1` next. The guard held `click 640 360 @640,360`
+    and was shown `el_press #1`, so it saw a new action and let it through. Three click
+    lines, three presses, and step 12 failed on `the click landed 3 times for 3 click
+    lines`. The count going 2 -> 3 was the earlier fixes working: a fresh read that
+    confirms the press makes the model keep going, where a stale table ended the run
+    sooner. A better witness made the repeat worse because the guard could not see it.
+
+    So the key is the control when the line acts on one, and the line and its landing
+    point otherwise. `control` is resolved by the same lookup the adapter presses with,
+    passed in rather than reimplemented here: one function decides which control a
+    coordinate click becomes, and the guard keys on that decision, so the two cannot
+    disagree. The guard also has to REMEMBER the click it keyed: the list it checks was
+    filled from pressing verbs alone, and `click` is a pointing verb, so the click that
+    became a press left nothing behind to compare against.
+
+    Identity, not time. A press that failed on a different control is a different key, so
+    a retry the person needs still goes out - the guard already only remembers presses
+    that were sent. A window around the landing point would refuse those instead.
+    """
+    if control:
+        return f"control {control}"
+    if getattr(decision, "on_element", False):
+        return getattr(decision, "raw", "")
+    return action_key(decision, pointer)
+
+
 _QUOTED = re.compile(r'"[^"]*"')
 
 
@@ -550,6 +583,7 @@ class EngineLoop:
         capture: Capture,
         decide: Decide,
         execute: Execute,
+        control_of: Callable[[Any], str | None] | None = None,
         min_area: float = 0.004,
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
@@ -575,6 +609,10 @@ class EngineLoop:
         # not been approved (see the failure path in `run`).
         self.plan_driven = plan_driven
         self.execute = execute
+        # Which control a line will act on, as its identity, or None when the line acts
+        # on a point rather than a control. Supplied by the adapter so the repeat guard
+        # keys on the same resolution the press uses (see `repeat_key`).
+        self.control_of = control_of
         # Whether the screen has changed since the last action, as the caller can
         # see it: True, False, or None when it cannot tell (no newer frame arrived).
         # None is not a pass and not a change - a done on an unreadable screen ends
@@ -940,7 +978,8 @@ class EngineLoop:
                         # Every action this turn, keyed on the line and on where it will
                         # land, so a stroke that starts somewhere else is not the same
                         # action as the one before it.
-                        turn_actions.append(action_key(decision, pointer))
+                        control = self.control_of(decision) if self.control_of is not None else None
+                        turn_actions.append(repeat_key(decision, pointer, control))
                         if closed and tuple(turn_actions) == prev_actions[: len(turn_actions)]:
                             run.repeats += 1
                             run.stopped = "stuck"
@@ -1131,16 +1170,20 @@ class EngineLoop:
                         run.named_lines += 1
                     elif aimed == naming.BY_PIXEL:
                         run.pixel_lines += 1
-                    # An element line's identity is the line itself. Its landing point is
-                    # the control's box, re-read for every press, and a box that comes
-                    # back a pixel different made the same `press #2` look like a new
-                    # action - which is how six identical presses in one turn were all
-                    # allowed through.
-                    key = (
-                        getattr(decision, "raw", "")
-                        if getattr(decision, "on_element", False)
-                        else action_key(decision, pointer)
-                    )
+                    # The identity of what this line acts on: the control, when it acts
+                    # on one, and the line with its landing point when it does not. An
+                    # element line's landing point is the control's box, re-read for
+                    # every press, and a box that came back a pixel different made the
+                    # same `press #2` look like a new action - which is how six identical
+                    # presses in one turn were all allowed through. `repeat_key` says why
+                    # the control is the key rather than the spelling of the line.
+                    control = self.control_of(decision) if self.control_of is not None else None
+                    key = repeat_key(decision, pointer, control)
+                    # What the guard remembers: a press, or a line that was carried out
+                    # as a press on a named control. A coordinate click is a pointing
+                    # verb, so it used to leave nothing behind, and the press it became
+                    # in the same turn had no earlier key to match.
+                    acts_on_a_control = bool(control) or decision.verb in PRESSING_VERBS
                     if decision.verb in PRESSING_VERBS and key in pressed_this_turn:
                         # A line this task already ran, with no change since: running it
                         # again is how one press becomes six. Refused here, with its own
@@ -1162,7 +1205,7 @@ class EngineLoop:
                         )
                         continue
                     outcome = self.execute(decision)
-                    if decision.verb in PRESSING_VERBS and outcome.sent:
+                    if acts_on_a_control and outcome.sent:
                         pressed_this_turn.append(key)
                     # Only a line that went out and was read back can witness anything:
                     # a failed or refused line clears the last one, because the last

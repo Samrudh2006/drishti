@@ -1257,6 +1257,31 @@ class OurBrain:
             return None
         return index, element
 
+    def _control_key(self, decision: Decision) -> str | None:
+        """The identity of the control this line will act on, or None for a bare point.
+
+        The repeat guard in the loop needs the same answer the press needs, so it asks
+        here rather than reimplementing the lookup: `_nameable_under` decides whether a
+        coordinate click is carried out as `el_press #N`, and this says which N. When the
+        two were separate - the guard keyed on the written line, the press on the control
+        it resolved to - one physical press had two keys and the guard could not see a
+        repeat. Step 12 measured it: `the click landed 3 times for 3 click lines`.
+
+        An element line needs no lookup: it already names its control, and the number is
+        the table's, which is what the client resolves. A coordinate click on something
+        unnamed - a canvas, a video, a document - returns None and the guard falls back to
+        the landing point, which is right: two clicks a few pixels apart in a canvas are
+        two different places to draw, and a tolerance around the point would refuse the
+        second one. The fallback is exact on purpose.
+        """
+        if bool(getattr(decision, "on_element", False)):
+            index = int(getattr(decision, "element", 0) or 0)
+            return f"#{index}" if index else None
+        named = self._nameable_under(decision)
+        if named is None:
+            return None
+        return f"#{named[0]}"
+
     def _table_id(self) -> str | None:
         """The client's own id for the table this turn was shown.
 
@@ -2219,6 +2244,10 @@ class OurBrain:
             decide=self._decide if plan is None else self._planned(plan),
             plan_driven=plan is not None,
             execute=self._execute,
+            # The guard keys on the control the press will act on, resolved by the same
+            # lookup that decides the press (`_nameable_under`), so one physical press
+            # cannot have two keys.
+            control_of=self._control_key,
             min_area=self._min_area(),
             max_steps=int(getattr(self.config, "max_turns", 6) or 6),
             changed=self._changed_since(frame) if live else None,
