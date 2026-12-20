@@ -222,10 +222,16 @@ def main(argv: list[str] | None = None) -> int:
         # and which point it produced. `run_exe` writes it to a file in the run folder, so
         # a line printed by the client is invisible in the job log unless it is printed
         # again here - run 50615521265 added the line and showed none of it.
-        said = csc.tail(run_folder / "client.out", 4000)
-        for row in said.splitlines():
-            if row.startswith("element press:") or "element press" in row:
-                print(f"client: {row}", flush=True)
+        # The WHOLE file, not its tail: run 50616121963 printed a tail and the line was
+        # not in it, and the question this answers is whether the line exists at all.
+        client_out = run_folder / "client.out"
+        whole = client_out.read_text(encoding="utf-8", errors="replace") if client_out.exists() else ""
+        print(f"client.out is {len(whole)} characters; every line that names an element press:", flush=True)
+        rows = [row for row in whole.splitlines() if "element press" in row]
+        for row in rows:
+            print(f"client: {row}", flush=True)
+        if not rows:
+            print("client: NO element-press line at all", flush=True)
         after = count_in(state)
         print(f"the window counted {after} press(es); it had counted {before} before the run", flush=True)
         if after <= before:
