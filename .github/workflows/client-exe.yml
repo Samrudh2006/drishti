@@ -279,6 +279,14 @@ jobs:
           # line(s) were carried in all", exit 10, run 50608973784). (300,300) is inside
           # the Notepad edit control the job already reads - the window sits at
           # [78,78,768,519] and its edit control at [86,129,752,437] on the runner.
+          # Background mode needs a window to act in, and the plan no longer opens one: the
+          # gate refuses `open "Notepad"` here. So the window is opened by the workflow and
+          # closed at the end. Run 50609361567 is what the absence looked like -
+          # "sink returned for 'click 300 300': ok=False detail='no_target_app: Notepad has
+          # no window open, so Background mode has nothing to act in'" - with the line itself
+          # passing safety, so the check never got to test the round trip it is named for.
+          $notepad = Start-Process notepad.exe -PassThru
+          Start-Sleep -Seconds 3
           @('click 300 300', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
@@ -332,6 +340,7 @@ jobs:
           Write-Host "--- brain-check.err (the brain's own trace, in full) ---"
           if (Test-Path brain-check.err) { Get-Content brain-check.err -Raw | Write-Host } else { Write-Host "(no brain-check.err was written)" }
           try { $brain.Kill() } catch { }
+          try { if (-not $notepad.HasExited) { $notepad.Kill() } } catch { }
           if (-not $finished) { throw "the instruction check never finished" }
           if ($code -ne 0) { throw "the instruction did not come back, exit $code" }
       - name: a scripted check with no mode still names the flag it needs
