@@ -26,7 +26,11 @@ call ".venv\Scripts\activate.bat"
 
 echo Installing Drishti ...
 python -m pip install --upgrade pip --quiet
-python -m pip install -e . --quiet
+rem The Windows element reader is the `uia` extra (uiautomation). A plain `-e .`
+rem installs a client that captures the screen and cannot name a single control, and
+rem the sentence a person then meets is "install the 'uia' extra" - from a script
+rem whose whole job was to install what the documented path needs.
+python -m pip install -e ".[uia]" --quiet
 if errorlevel 1 goto fail
 echo Installing the multilingual speech model support ...
 python -m pip install faster-whisper --quiet
@@ -35,13 +39,11 @@ echo.
 echo Windows client: ours, from the newest release, hash-checked
 rem The client is unpacked with the brain it starts beside it, so it stays in its own
 rem folder: a client moved away from `drishti\drishti.exe` has no brain to talk to.
-set "CLIENT=%~dp0drishti-windows-x64\drishti-client.exe"
-if exist "%CLIENT%" (
-  echo Already here: %CLIENT%
-  goto engine_done
-)
-if exist "%~dp0drishti-client.exe" (
-  echo Already here: %~dp0drishti-client.exe
+rem Where the client goes is defined once, in scripts\client-location.bat, so this
+rem script and run.bat cannot drift apart again.
+call "%~dp0scripts\client-location.bat"
+if exist "%DRISHTI_CLIENT_EXE%" (
+  echo Already here: %DRISHTI_CLIENT_EXE%
   goto engine_done
 )
 rem The release is named by "latest" rather than by a tag: a tag written into this file
