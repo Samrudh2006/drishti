@@ -182,8 +182,14 @@ def test_a_refused_connection_is_a_failure_naming_the_adapter(
     assert (failure.provider, failure.model) == ("ollama", "qwen3-vl:8b")
     assert (failure.retryable, failure.made) == (False, False)
     # The reason is the exception's own sentence; the advice and the name travel
-    # with the classification, which is what an ending shows.
-    assert "never reached the model" in failure.sentence()
+    # with the classification, which is what an ending shows. What the sentence carries
+    # now is the row's words, so the property asserted is that it names what could not be
+    # reached and carries the row's way back - not one spelling of "never reached the
+    # model", which is the synonym this test used to measure.
+    from drishti import failures
+
+    assert "could not reach api.example.com" in failure.sentence(), failure.sentence()
+    assert failures.row("model_unreachable").fix in failure.sentence(), failure.sentence()
     assert failure.sentence().startswith("Model call failed (ollama:qwen3-vl:8b): ")
     assert waits == [], "a wrong address is not asked again"
 

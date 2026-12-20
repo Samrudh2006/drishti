@@ -216,7 +216,9 @@ def test_every_vendor_classifies_every_transport_failure(
     check(err, vendor, model, retryable=retryable, made=made)
     assert "httpx" not in str(err) and type(exc).__name__ not in str(err)
     if not made:
-        assert "never reached the model" in str(err) or "never reached the model" in err.failure.sentence()
+        # The row's words rather than one spelling of them: a failure that never left the
+        # machine says what could not be reached, and the address it names is the wire's.
+        assert "could not reach" in err.failure.sentence(), err.failure.sentence()
 
 
 # The three that run on this machine take no key, so a missing one is not their

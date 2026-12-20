@@ -60,7 +60,11 @@ def test_a_bad_key_on_the_cloud_rung_names_the_rung_and_says_not_to_retry(monkey
     assert err.failure is not None
     assert err.failure.name() == "groq:llama-3.3-70b"
     assert err.failure.retryable is False
-    assert "will not help until the key is fixed" in err.failure.sentence()
+    # The row's words: a refused key's sentence carries the `key_refused` fix, which says
+    # what to do instead of restating that a retry cannot help.
+    from drishti import failures
+
+    assert failures.row("key_refused").fix in err.failure.sentence(), err.failure.sentence()
     assert "HTTPStatusError" not in str(err)
 
 
@@ -81,7 +85,7 @@ def test_an_ollama_that_is_not_running_never_reached_the_model(monkeypatch: pyte
     assert err.failure is not None
     assert err.failure.name() == "ollama:qwen3-vl:8b"
     assert (err.failure.retryable, err.failure.made) == (False, False)
-    assert "never reached the model" in err.failure.sentence()
+    assert "could not reach" in err.failure.sentence(), err.failure.sentence()
 
 
 def test_a_stream_that_ends_early_names_the_rung(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -80,7 +80,11 @@ def test_a_refused_computer_use_request_names_itself_and_says_not_to_retry(
     assert err.failure is not None
     assert err.failure.name() == f"gemini-computer-use:{MODEL}"
     assert err.failure.retryable is False
-    assert "will not help" in err.failure.advice()
+    # The row's way back, not one spelling of "will not help": the advice a person reads
+    # is the `key_refused` row's fix, so the table stays the only place those words live.
+    from drishti import failures
+
+    assert err.failure.advice() == failures.row("key_refused").fix, err.failure.advice()
 
 
 def test_a_status_nobody_classified_does_not_claim_a_retry_will_help(
