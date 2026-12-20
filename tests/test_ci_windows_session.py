@@ -273,7 +273,7 @@ def test_the_recording_is_cropped_to_the_window(tmp_path: Path) -> None:
 
 
 def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> None:
-    """"type hello into Notepad" is one instruction, and it belongs on the screen.
+    """ "type hello into Notepad" is one instruction, and it belongs on the screen.
 
     It was the phrase that went to the artifact lane because it sounded like a
     document, and it is the one the hero frame has to show: the text in the box the
@@ -288,7 +288,9 @@ def test_the_typing_into_scenario_runs_the_phrase_that_used_to_misroute() -> Non
     # carried another scenario's lines and a hero frame could show the wrong task.
     # The assertion below is the reverse of what it was, and it moves in the same
     # commit as the matrix line so the two can never disagree.
-    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(encoding="utf-8")
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/windows-engine.yml").read_text(
+        encoding="utf-8"
+    )
     assert "typing-into" in workflow, "the scenario must run once its leak is fixed"
 
 
@@ -296,7 +298,9 @@ def _session_module():
     import importlib.util
 
     root = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("windows_engine_session_check", root / "scripts/ci/windows_engine_session.py")
+    spec = importlib.util.spec_from_file_location(
+        "windows_engine_session_check", root / "scripts/ci/windows_engine_session.py"
+    )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -309,8 +313,26 @@ def test_a_frame_that_carried_out_another_tasks_line_fails_and_names_it() -> Non
     own = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "hello"']})
     assert own == [], own
     foreign = module.check_frame("typing-into", {"commands": ['open "Notepad"', 'type "the draft"']})
-    assert len(foreign) == 1 and "type \"the draft\"" in foreign[0], foreign
+    assert len(foreign) == 1 and 'type "the draft"' in foreign[0], foreign
     assert "typing-into" in foreign[0], "the failure has to name the frame"
+
+
+def test_a_line_the_brain_resolved_is_still_the_frames_own_line() -> None:
+    """`open "Notepad"` reaches the client as `open "notepad.exe"`, and that is not a leak.
+
+    The brain resolves a name to a program before the client carries the line out, so a
+    check that compares the two as written calls the frame's own line foreign. That is
+    how `typing` and `drafting` went red on frames with nothing wrong in them. The
+    resolution is allowed; another task's line is still foreign.
+    """
+    module = _session_module()
+    resolved = module.check_frame("typing", {"commands": ['open "notepad.exe"', 'type "hello"']})
+    assert resolved == [], resolved
+    other = module.check_frame("typing", {"commands": ['open "calc.exe"']})
+    assert len(other) == 1 and "calc.exe" in other[0], other
+    # A different verb on the same target is a different line.
+    wrong_verb = module.check_frame("typing", {"commands": ['close "notepad.exe"']})
+    assert len(wrong_verb) == 1, wrong_verb
 
 
 def test_a_tick_from_another_task_fails_and_names_the_frame_and_the_tick() -> None:
@@ -338,7 +360,9 @@ def test_a_refused_line_or_a_reported_error_fails_the_frame_and_says_why() -> No
         {"commands": ['type "hello"'], "steps": [{"line": 'type "hello"', "ok": False, "error": "stale_target"}]},
     )
     assert len(refused) == 1 and "stale_target" in refused[0] and "typing-into" in refused[0], refused
-    errored = module.check_frame("typing-into", {"commands": [], "errors": [{"code": "instant", "message": "did not run"}]})
+    errored = module.check_frame(
+        "typing-into", {"commands": [], "errors": [{"code": "instant", "message": "did not run"}]}
+    )
     assert len(errored) == 1 and "did not run" in errored[0], errored
     clean = module.check_frame(
         "typing-into",
@@ -376,7 +400,9 @@ def test_the_frame_answers_the_plan_it_is_shown_and_records_that_it_did() -> Non
 
     seen: dict[str, object] = {}
     harness = FakeHarness()
-    asyncio.run(module.pump_and_answer(harness, seen, 2.0, lambda res: bool(res.tasks) and res.tasks[-1]["state"] == "done"))
+    asyncio.run(
+        module.pump_and_answer(harness, seen, 2.0, lambda res: bool(res.tasks) and res.tasks[-1]["state"] == "done")
+    )
     assert harness.approved == 1, "the frame never answered the plan"
     assert seen["plans_answered"] == 1
 
@@ -391,8 +417,19 @@ def test_waiting_for_a_go_is_named_in_those_words() -> None:
 
 def test_the_failure_frame_passes_only_on_the_refusal_it_exists_to_show() -> None:
     module = load()
-    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine, and no Edge was found"}]
-    errors = [{"code": "instant", "message": "open nosuchapp.exe did not run: WindowsRefused: nosuchapp.exe is not on this machine"}]
+    steps = [
+        {
+            "line": 'open "nosuchapp.exe"',
+            "ok": False,
+            "error": "WindowsRefused: nosuchapp.exe is not on this machine, and no Edge was found",
+        }
+    ]
+    errors = [
+        {
+            "code": "instant",
+            "message": "open nosuchapp.exe did not run: WindowsRefused: nosuchapp.exe is not on this machine",
+        }
+    ]
     assert module.check_frame("failure", {"commands": ['open "nosuchapp.exe"'], "steps": steps, "errors": errors}) == []
 
 
@@ -413,7 +450,9 @@ def test_the_failure_frame_is_red_on_a_different_refusal() -> None:
 
 def test_a_refusal_in_another_frame_is_still_red() -> None:
     module = load()
-    steps = [{"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine"}]
+    steps = [
+        {"line": 'open "nosuchapp.exe"', "ok": False, "error": "WindowsRefused: nosuchapp.exe is not on this machine"}
+    ]
     problems = module.check_frame("typing-into", {"steps": steps})
     assert any("had a line refused" in p for p in problems)
 

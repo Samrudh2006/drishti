@@ -249,6 +249,29 @@ def _plain(line: str) -> str:
     return " ".join(line.replace('"', "").replace("'", "").split()).lower()
 
 
+def _same_line(plan_line: str, executed: str) -> bool:
+    """Whether an executed line is this plan line, allowing for the brain's resolution.
+
+    The brain resolves a name to a program before the client carries it out: a plan that
+    says `open "Notepad"` reaches the client as `open "notepad.exe"`. Comparing the two
+    as written called the frame's own line foreign, which is how `typing` and `drafting`
+    went red on a frame with nothing wrong in it. The comparison is the verb and the
+    target with an executable suffix allowed, and nothing else: a line from another
+    task still fails here, which is the leak this check exists to catch.
+    """
+    plan = _plain(plan_line).split()
+    line = _plain(executed).split()
+    if not plan or not line or plan[0] != line[0]:
+        return False
+    return _bare_target(plan) == _bare_target(line)
+
+
+def _bare_target(words: list[str]) -> str:
+    """The target a line names, without an executable suffix a resolution added."""
+    target = " ".join(words[1:]).strip()
+    return re.sub(r"\.(exe|lnk|bat|cmd|appref-ms)$", "", target)
+
+
 def page_title_ok(title: str, wanted: str) -> bool:
     """Whether the window's own title carries the page's title.
 
@@ -273,20 +296,18 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
     A foreign line is named with the frame it appeared in, because "some frame has
     the wrong ticks" is not a report anyone can act on.
     """
-    own = set(plan_lines(scenario))
+    own = plan_lines(scenario)
     problems: list[str] = []
     for command in seen.get("commands") or []:
         line = str(command).strip()
-        if line and line not in own:
+        if line and not any(_same_line(plan_line, line) for plan_line in own):
             problems.append(f"FAIL: frame {scenario!r} carried out a line that is not its own: {line!r}")
     wanted = SCENARIOS.get(scenario, {}).get("refusal")
     if wanted:
         # This scenario is a refusal on purpose. It passes only if the wanted
         # refusal happened, exactly: the line, the client's sentence, the code.
         refused = [s for s in (seen.get("steps") or []) if isinstance(s, dict) and s.get("ok") is False]
-        if not any(
-            s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused
-        ):
+        if not any(s.get("line") == wanted["line"] and wanted["error"] in str(s.get("error", "")) for s in refused):
             problems.append(
                 f"FAIL: frame {scenario!r} did not get the refusal it exists to show: "
                 f"{wanted['line']!r} - {wanted['error']!r}; steps were {seen.get('steps')}"
@@ -297,7 +318,13 @@ def check_frame(scenario: str, seen: dict[str, Any]) -> list[str]:
                 f"FAIL: frame {scenario!r} did not report the refusal with code {wanted['code']!r}: {errors}"
             )
     for step in seen.get("steps") or []:
-        if wanted and isinstance(step, dict) and step.get("line") == wanted["line"] and step.get("ok") is False and wanted["error"] in str(step.get("error", "")):
+        if (
+            wanted
+            and isinstance(step, dict)
+            and step.get("line") == wanted["line"]
+            and step.get("ok") is False
+            and wanted["error"] in str(step.get("error", ""))
+        ):
             continue  # the wanted refusal, already checked above
         if isinstance(step, dict) and step.get("ok") is False:
             # A line the client refused is the reason a window is empty. Name the
@@ -616,9 +643,7 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
                 opener(f"chrome {local_page.as_uri()}")
                 deadline = time.time() + 8.0
                 refresh_local = getattr(actor, "refresh_window", None)
-                while time.time() < deadline and not page_title_ok(
-                    getattr(actor, "title", ""), "Local Page Proved"
-                ):
+                while time.time() < deadline and not page_title_ok(getattr(actor, "title", ""), "Local Page Proved"):
                     time.sleep(0.5)
                     if refresh_local is not None:
                         refresh_local()
