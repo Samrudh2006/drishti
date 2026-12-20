@@ -734,6 +734,29 @@ class EngineLoop:
         value: Frame = settled.value
         return value
 
+    def _wait_then_verify(self, claim: str) -> float | None:
+        """Look again after the screen has settled, then judge the same claim once more.
+
+        The verifier judges the screen as it is when it is called, and a page that has
+        only just been asked for has not arrived yet. Refusing the done on that reading
+        sends the work back to the planner - and a planner told to do the work again does
+        it again, which is how one plan line reached the sink twice in the searching
+        frame, a wrong click twice on the person's machine. So the loop waits and asks
+        once more before it counts a refusal. None means it could not ask again.
+        """
+        if self.verify is None or self.capture is None:
+            return None
+        try:
+            settled = self._read_after_action()
+        except Exception:
+            return None
+        if settled is None:
+            return None
+        try:
+            return self.verify(claim)
+        except Exception:
+            return None
+
     def _wait_for_change(self, base: Frame | None, current: Frame) -> Frame | None:
         """Look again until the screen has stopped moving, or the bound runs out.
 
@@ -1144,6 +1167,12 @@ class EngineLoop:
                                 run.stopped = "done with no verdict"
                                 run.detail = "I could not check whether the screen shows it, so I did not mark it done"
                                 return run
+                            if verdict < self.done_threshold and run.unverified_dones == 0:
+                                # One wait, not a re-plan: a page that is still loading
+                                # is not work that did not happen.
+                                again = self._wait_then_verify(decision.text)
+                                if again is not None:
+                                    verdict = again
                             if verdict < self.done_threshold:
                                 run.unverified_dones += 1
                                 if run.unverified_dones >= self.max_unverified_dones:

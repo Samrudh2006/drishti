@@ -872,3 +872,28 @@ def test_a_press_by_name_is_the_same_press_even_if_its_box_moves() -> None:
     )
     engine.run("press Save")
     assert executed == ["press #2"], executed
+
+
+def test_a_page_that_has_not_arrived_yet_is_waited_for_not_re_planned() -> None:
+    """The searching frame's fault: a verifier that judges before the page has loaded.
+
+    The planner in that frame is scripted, so "do the work again" is the same open line
+    again - the line reached the sink twice. The script here is the same shape: a second
+    turn that repeats the open, and a verifier that says 0.1 and then 0.9. With the wait
+    the run finishes after one open; without it the open happens twice.
+    """
+    verdicts = iter([0.1, 0.9])
+    engine, executed = guard_loop(
+        [
+            [decision('open "chrome https://example.com"')],
+            [decision('done "opened the page in Chrome"')],
+            [decision('open "chrome https://example.com"')],
+            [decision('done "opened the page in Chrome"')],
+        ],
+        frames=[changed()] * 20,
+        verify=lambda summary: next(verdicts, 0.9),
+        changed=lambda: True,
+    )
+    run = engine.run("open chrome https://example.com")
+    assert run.finished, (run.stopped, run.detail)
+    assert executed == ['open "chrome https://example.com"'], executed
