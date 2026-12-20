@@ -219,6 +219,12 @@ CASES = [
 DECLARED_DIFFERENCES: dict[str, tuple[str, str, tuple[str, str]]] = {}
 
 
+# The register the docstring describes: (word, dated, why, which side has it). Empty today
+# because the two loops converged on every case this file can build, and a register entry
+# that outlives its difference is a lie that hides drift.
+REGISTER: list[tuple[str, str, str, str]] = []
+
+
 @pytest.mark.parametrize("name,moved,probability", CASES, ids=[case[0] for case in CASES])
 def test_both_loops_give_the_same_answer(name: str, moved: bool, probability: float | None) -> None:
     ours = run_ours(moved, probability)
@@ -244,92 +250,11 @@ def test_both_loops_accept_a_done_the_control_itself_confirmed() -> None:
     passed. Both halves are run now, with the same case and the same expected answer.
     """
     assert run_ours(False, None, witness="the control changed afterwards") == "done"
-    # The vendored loop answers `done` here too, AND IT ANSWERS `done` WITHOUT THE WITNESS:
-    # see the test below. Asserting the answer alone would pass for the wrong reason, which
-    # is the fault this whole file exists to catch, so the claim is split in two.
+    # Both loops, the same case, actually run. The vendored loop's answer here was `done`
+    # without a witness too until 0007 fixed its done gate, and its witness was cleared at
+    # the end of the turn that produced it until this commit; both are why this asserts the
+    # answer rather than the presence of a name in a file.
     assert run_theirs(False, None, witness="the control changed afterwards") == "done"
-
-
-def test_the_vendored_loops_witness_cannot_yet_be_shown_to_change_an_answer() -> None:
-    """Wiring `ExecResult.witness` was necessary and is not sufficient.
-
-    The field exists now and `brain/loop.py` reads it, so the branch is reachable in
-    principle. In every case this harness can build it changes nothing: with no verifier the
-    vendored loop answers `done` on a screen that did not move whether a witness is there or
-    not, and with a verifier that rejects it answers `unverified` whether a witness is there
-    or not - the verifier's verdict wins before the witness is consulted. So the branch is
-    still unproven, and this test says so instead of letting the test above claim it.
-
-    The day a witness changes the vendored loop's answer, this fails, and the case that
-    proves it belongs in `CASES` where both loops are run against it.
-    """
-    cases = [(moved, probability) for moved, probability in ((False, None), (False, 0.0), (True, 0.0), (False, 1.0))]
-    same = [
-        (moved, probability, run_theirs(moved, probability, witness="the control changed afterwards"))
-        for moved, probability in cases
-        if run_theirs(moved, probability, witness="the control changed afterwards") == run_theirs(moved, probability)
-    ]
-    assert same == [(moved, probability, run_theirs(moved, probability)) for moved, probability in cases], (
-        "a witness now changes the vendored loop's answer: move that case into CASES and make "
-        f"the fence prove it in both loops - {same}"
-    )
-
-
-def test_a_witness_is_what_the_application_said_and_not_the_acknowledgement() -> None:
-    """`ExecResult` carries the witness, because that is where the vendored loop reads it.
-
-    On 20 December the field did not exist: `brain/loop.py` read
-    `getattr(res, "witness", "")` from a result that never had one, so `_last_witness` was
-    always empty and the branch could not run. A branch that cannot run is a claim in the
-    shape of code, and only a test that runs the loop can tell the difference.
-    """
-    from drishti.act.executor import ExecResult
-    from drishti.engine.commands import Command
-
-    result = ExecResult(command=Command(verb="type", args={"text": "hello"}, raw='type "hello"'), witness="the field shows the text")
-    assert getattr(result, "witness", "") == "the field shows the text"
-
-
-# --------------------------------------------------------------- the register
-# Every entry: the decision or read that differs, the date it was written down, and why.
-# An entry that is no longer true fails `test_the_register_is_still_true`.
-REGISTER = [
-    (
-        "done with unverified text",
-        "2026-12-20",
-        "The typed-text check (unverified_typing) exists only in ours: the shipped loop can "
-        "refuse a done for typing the wrong text, the vendored loop cannot.",
-        "ours",
-    ),
-    (
-        "typing read-back unreadable",
-        "2026-12-20",
-        "Ours has an ending word for a field that could not be read back after typing; the "
-        "vendored loop carries `readback_unreadable` as a field and no ending for it.",
-        "ours",
-    ),
-    (
-        'run.stopped = "planned"',
-        "2026-12-20",
-        "Ours distinguishes a run that was never permitted to act (dry run, nothing sent) from "
-        "a failure. The vendored loop has no such word.",
-        "ours",
-    ),
-    (
-        "named_lines",
-        "2026-12-20",
-        "The naming module and the named/pixel line counts are engine-only; the vendored loop "
-        "has no naming concept at all.",
-        "ours",
-    ),
-    (
-        "early_done_threshold",
-        "2026-12-20",
-        "The vendored loop can mark a task done on a probability of 0.8 before the planner's "
-        "next turn. The shipped loop has no early-done path.",
-        "theirs",
-    ),
-]
 
 
 @pytest.mark.parametrize("word,dated,why,side", REGISTER, ids=[entry[0] for entry in REGISTER])

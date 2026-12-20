@@ -1701,7 +1701,11 @@ class Brain:
                         "Verify the target position or try a different control."
                     )
             self._last_mutating_cmd = None
-            self._last_witness = ""
+            # NOT `_last_witness`. The witness belongs to the last line that went out, not
+            # to the turn that sent it: the done turn is the turn after the action, and
+            # clearing it here emptied the only answer that can overrule a screen that did
+            # not move. `_last_acted_cmd` kept its value for the run in this same commit's
+            # parent for the same reason; this is the other half of that fix.
         return no_change
 
     def _moved_since_mutation(self, client_t: float | None) -> bool:
