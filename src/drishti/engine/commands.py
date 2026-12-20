@@ -1417,6 +1417,20 @@ class LineParser:
         return [parsed]
 
 
+class EmptyModelContent(RuntimeError):
+    """The model returned empty content (e.g. burned tokens in thinking)."""
+
+
+def require_non_empty_content(text: str, *, provider: str = "") -> str:
+    """Fail loudly on empty or whitespace-only model output instead of emitting a no-op plan."""
+    if not (text or "").strip():
+        who = f" ({provider})" if provider else ""
+        raise EmptyModelContent(
+            f"model returned empty content{who}; refusing to execute an empty plan"
+        )
+    return text
+
+
 def parse_all(
     text: str, *, width: int | None = None, height: int | None = None, space: str = PIXELS, elements: Any = None
 ) -> list[Parsed]:

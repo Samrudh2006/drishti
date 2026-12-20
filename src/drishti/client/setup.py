@@ -70,6 +70,33 @@ KEY_VENDORS: tuple[tuple[str, str, str], ...] = (
 LOCAL_MODEL = model_defaults.DEFAULT_SPEC
 LOCAL_PULL = f"ollama pull {model_defaults.DEFAULT_MODEL}"
 
+_THINKING_PREFIXES = ("qwen3-vl", "qwen3:", "deepseek-r1")
+
+
+def is_thinking_model(spec: str) -> bool:
+    """True for known reasoning/thinking model tags that can burn output tokens in thinking."""
+    name = spec.split(":", 1)[-1] if spec.startswith("ollama:") else spec
+    lowered = name.strip().lower()
+    return any(lowered.startswith(prefix) for prefix in _THINKING_PREFIXES)
+
+
+def pick_local_model_for_hardware(*, ram_gb: float, vram_gb: float = 0.0) -> tuple[str, str]:
+    """Choose a local model for the measured RAM/VRAM without picking a thinking model on CPU."""
+    if vram_gb < 2.0 or ram_gb <= 8.5:
+        return (
+            LOCAL_MODEL,
+            f"non-thinking model for {ram_gb:.1f} GB RAM, no dedicated GPU",
+        )
+    if vram_gb >= 6.0 and ram_gb >= 16.0:
+        return (
+            model_defaults.UPGRADE_SPEC,
+            f"GPU-capable ({vram_gb:.1f} GB VRAM, {ram_gb:.1f} GB RAM)",
+        )
+    return (
+        LOCAL_MODEL,
+        f"non-thinking default for {ram_gb:.1f} GB RAM, {vram_gb:.1f} GB VRAM",
+    )
+
 
 def local_model(cfg: config_module.Config) -> tuple[str, str]:
     """Offer the first-run default unless the person picked a model or tier."""

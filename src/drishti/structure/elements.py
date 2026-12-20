@@ -255,6 +255,26 @@ class Snapshot:
             text += f"\n\u2026 {omitted} more element{'s' if omitted != 1 else ''} not shown"
         return text
 
+    def render_compact(self, *, max_lines: int = MAX_LINES) -> str:
+        """Actionable, named, non-empty-rect elements with exact centres: `#1 "Name" [x,y]`."""
+        lines: list[str] = []
+        shown = 0
+        for _index, element in self._numbered:
+            if shown >= max_lines:
+                break
+            name = element.label()
+            if not name:
+                continue
+            if element.rect is None or element.rect.is_empty():
+                continue
+            if not element.supported():
+                continue
+            shown += 1
+            cx, cy = element.rect.center
+            safe_name = name.replace('"', "'")
+            lines.append(f'#{shown} "{safe_name}" [{cx},{cy}]')
+        return "\n".join(lines)
+
 
 def _render_line(index: int, element: Element) -> str:
     indent = "  " * max(0, element.depth)
@@ -309,6 +329,23 @@ def actions_in(text: str) -> list[Action]:
         if stripped.endswith(")") and "(" in stripped and " " not in stripped.split("(", 1)[0]:
             found.append(parse_action(stripped))
     return found
+
+
+def refuse_missing_control(target: str, elements: Sequence[Element]) -> str | None:
+    """Return a one-line refusal if `target` is absent from the actionable element tree."""
+    cleaned = " ".join((target or "").split())
+    if not cleaned:
+        return "refused: no control name was given"
+    needle = cleaned.casefold()
+    for element in elements:
+        if element.rect is not None and element.rect.is_empty():
+            continue
+        if not element.supported():
+            continue
+        label = element.label()
+        if label and needle in label.casefold():
+            return None
+    return f'refused: no control named "{cleaned}" in the current element tree'
 
 
 def summarise(elements: Iterable[Element]) -> dict[str, int]:

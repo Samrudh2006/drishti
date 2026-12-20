@@ -51,7 +51,7 @@ def state_dir(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 def test_the_offered_model_is_the_one_this_machine_can_run() -> None:
     """No GPU: the 4B CPU tier, not the 8B vision model the page used to name."""
     spec, why = setup.local_model(config_module.Config())
-    assert spec == setup.LOCAL_MODEL == "ollama:qwen3-vl:2b"
+    assert spec == setup.LOCAL_MODEL == "ollama:qwen2.5:1.5b"
     assert ":" in spec and why, why
 
 

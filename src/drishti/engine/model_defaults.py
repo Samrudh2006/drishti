@@ -15,9 +15,14 @@ than a download that happens to them.
 
 from __future__ import annotations
 
-# The model a fresh install gets, and the one the brain looks for by name.
-DEFAULT_MODEL = "qwen3-vl:2b"
+# The model a fresh install gets, and the one the brain looks for by name for
+# text and element turns (non-thinking, measured on 7.81 GB CPU-only laptop).
+DEFAULT_MODEL = "qwen2.5:1.5b"
 DEFAULT_SPEC = f"ollama:{DEFAULT_MODEL}"
+
+# Vision model preserved for on-demand vision fallback when UIA is empty or fails.
+VISION_MODEL = "qwen3-vl:2b"
+VISION_SPEC = f"ollama:{VISION_MODEL}"
 
 # What the page offers as an upgrade. Never downloaded by itself.
 UPGRADE_MODEL = "qwen3-vl:8b"
@@ -26,5 +31,6 @@ UPGRADE_SPEC = f"ollama:{UPGRADE_MODEL}"
 # Bytes on the wire, summed from each tag's own manifest layers, not estimated. The page
 # says what the download costs because a number a person can weigh is the difference
 # between an offer and a surprise.
-DEFAULT_BYTES = 1_889_519_136
+DEFAULT_BYTES = 986_061_892
+VISION_BYTES = 1_889_519_136
 UPGRADE_BYTES = 6_190_971_493
