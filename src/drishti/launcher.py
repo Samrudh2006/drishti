@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 MATCH_FLOOR = 0.55
 AMBIGUITY = 0.06
@@ -260,13 +260,19 @@ def _junction(path: Path) -> bool:
 
 
 def _windows_file_entries(
-    roots: tuple[str, ...], *, deadline: float | None = None
+    roots: tuple[str, ...], *, deadline: float | None = None, should_stop: Callable[[], bool] | None = None
 ) -> tuple[list[AppEntry], tuple[str, ...]]:
     """Walk each configured tree once, omitting aliases and already covered subtrees.
 
     Returns the entries and the trees the walk did not finish, so a caller can say the
     list is short rather than hand a partial list over as the machine's own. `deadline`
     is a `time.monotonic()` reading: a walk that reaches it stops where it is.
+
+    `should_stop` is asked once per directory, so a walk nobody is waiting for any more
+    ends at the next directory instead of running out its budget. A thread cannot be
+    interrupted inside a syscall, and that is the honest limit: this is directory
+    granularity, which on a laptop is the difference between a cancelled walk holding a
+    core for a minute and one that lets go at the next folder.
     """
     candidates: dict[Path, None] = {}
     for root in roots:
@@ -286,6 +292,9 @@ def _windows_file_entries(
         by_suffix: dict[str, list[Path]] = {suffix: [] for suffix in _LAUNCH_SUFFIXES}
         stopped_here = False
         for directory, subdirs, files in os.walk(folder, followlinks=False):
+            if should_stop is not None and should_stop():
+                stopped_here = True
+                break
             if deadline is not None and time.monotonic() >= deadline:
                 stopped_here = True
                 break
@@ -399,7 +408,10 @@ def quick_lookup(
 
 
 def scan_windows(
-    *, budget_s: float | None = SCAN_BUDGET_S, roots: tuple[str, ...] | None = None
+    *,
+    budget_s: float | None = SCAN_BUDGET_S,
+    roots: tuple[str, ...] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> list[AppEntry]:  # pragma: no cover - needs Windows
     """Everything installed that can be opened: shortcuts, App Paths, install roots.
 
@@ -411,7 +423,7 @@ def scan_windows(
         return []
     started = time.monotonic()
     deadline = None if budget_s is None else started + budget_s
-    entries, unfinished = _windows_file_entries(roots or _WINDOWS_ROOTS, deadline=deadline)
+    entries, unfinished = _windows_file_entries(roots or _WINDOWS_ROOTS, deadline=deadline, should_stop=should_stop)
     try:
         import winreg
 
@@ -485,11 +497,11 @@ def scan_quick() -> list[AppEntry]:
     return scan()
 
 
-def scan(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:
+def scan(*, budget_s: float | None = SCAN_BUDGET_S, should_stop: Callable[[], bool] | None = None) -> list[AppEntry]:
     """The apps on this machine, on whatever machine this is."""
     global _LAST_SCAN
     if sys.platform == "win32":
-        return scan_windows(budget_s=budget_s)
+        return scan_windows(budget_s=budget_s, should_stop=should_stop)
     started = time.monotonic()
     entries: list[AppEntry] = []
     for folder in (
