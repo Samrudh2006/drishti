@@ -92,10 +92,20 @@ def _clickable(role: str) -> bool:
     return "click" in ROLE_ACTIONS.get((role or "").strip(), frozenset())
 
 
+# How often the client photographs the screen. `client/app.py` keeps the same number as
+# `CAPTURE_INTERVAL`; it is repeated here because the press check's wait is measured
+# against it and a number nobody can see is a number nobody can check.
+CLIENT_CAPTURE_INTERVAL_S = 1.0
+
 # How long to watch the pressed control, and how often. A control that acts answers
 # within a frame or two; one that does nothing looks the same for ever, and the wait
 # must not hold the turn while it does.
-PRESS_AFTER_WAIT_S = 0.45
+#
+# The wait is one capture interval and a margin, not a fraction of one: at 0.45 s the
+# check could finish before the client had taken the picture that would have shown the
+# repaint, and it then reported "the control looks the same" about a frame that did not
+# exist yet. The margin is for the capture thread's own scheduling, not for the app.
+PRESS_AFTER_WAIT_S = CLIENT_CAPTURE_INTERVAL_S + 0.1
 PRESS_AFTER_INTERVAL_S = 0.05
 
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
@@ -266,6 +276,12 @@ class OurBrain:
     # is checked against the screen at the moment of the action rather than at the
     # moment the model was shown it.
     look: Any = None
+    # The session's own ask for a fresh element table, when it has a reader. Called once
+    # before a press is checked, so the check reads a table that was walked after the
+    # press rather than the one the model was shown. Without it the check is a loop over
+    # one value: `elements.latest` is replaced only when the client sends another, so
+    # "the control looks the same afterwards" was a sentence about a cache.
+    reread_elements: Any = None
     # The person's per-app notes (app_notes.AppNotes), the same object the vendored
     # brain is handed. None means none were sent. It was dropped here for months: the
     # engine that runs by default never read a note anybody wrote, so a preference
@@ -1437,6 +1453,23 @@ class OurBrain:
             return "I removed it"
         return "I sent the removal but the field still shows something"
 
+    def _ask_for_a_fresh_table(self) -> None:
+        """Ask the session for one fresh element read before the control is compared.
+
+        A failed ask is not a failure of the press: the table stays what it was and the
+        check answers what it always answered about a control it could not read again -
+        unverified, not ok. What must not happen is the ask being skipped and the answer
+        still being given, which is the state this lane shipped for a day: the control was
+        read twice from the same table and the second read was called evidence.
+        """
+        ask = getattr(self, "reread_elements", None)
+        if not callable(ask):
+            return
+        try:
+            ask()
+        except Exception as exc:  # noqa: BLE001 - an unread table is a finding, not a crash
+            _trace(f"the element table could not be read again before the press check: {exc}")
+
     def _after_press(self, decision: Decision, outcome: Outcome, before: Any) -> Outcome:
         """Did the click on this control change the control?
 
@@ -1471,6 +1504,7 @@ class OurBrain:
                     "before pressing it again."
                 ),
             )
+        self._ask_for_a_fresh_table()
         end = time.monotonic() + PRESS_AFTER_WAIT_S
         while True:
             after = self._element_state(decision.element)

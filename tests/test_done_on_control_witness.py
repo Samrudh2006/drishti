@@ -123,3 +123,41 @@ def test_the_unverified_sentence_is_unchanged_when_nothing_was_posted() -> None:
     brain = object.__new__(Brain)
     brain._last_detail = "sent click 122 82"
     assert brain._unverified_summary("I clicked the switch") == "I clicked the switch"
+
+
+def test_the_press_check_asks_for_a_fresh_read_before_it_compares() -> None:
+    """THE MUTATION GUARD: a table that is never walked again is not a second read.
+
+    `_element_state` reads `elements.latest`, and that is replaced only when the client
+    sends another table. Here the control answers "the same" until the brain asks for a
+    fresh read - which is what the real session does - so a check that never asks reads
+    one value twice and reports it as evidence.
+    """
+    brain = object.__new__(OurBrain)
+    asked: list[str] = []
+    state = {"title": "Press me"}
+
+    def element_state(element: int) -> Any:
+        return dict(state)
+
+    def reread() -> None:
+        asked.append("read")
+        state["title"] = "pressed 1"
+
+    brain._element_state = element_state
+    brain.reread_elements = reread
+    sent = Outcome(True, sent=True, detail="sent el_press #1")
+    outcome = brain._after_press(Decision(verb="click", element=1, raw="click #1"), sent, {"title": "Press me"})
+
+    assert asked == ["read"], "the press check compared without asking for a fresh table"
+    assert outcome.witness == "the control changed afterwards", outcome.witness
+
+
+def test_the_press_check_waits_at_least_one_capture_interval() -> None:
+    """A wait shorter than the capture cadence finishes before the picture exists."""
+    from drishti.engine.adapter import CLIENT_CAPTURE_INTERVAL_S, PRESS_AFTER_WAIT_S
+
+    assert PRESS_AFTER_WAIT_S >= CLIENT_CAPTURE_INTERVAL_S, (
+        f"the press check waits {PRESS_AFTER_WAIT_S}s while the client photographs every "
+        f"{CLIENT_CAPTURE_INTERVAL_S}s, so it can answer before the frame that would show it"
+    )

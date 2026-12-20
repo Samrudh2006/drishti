@@ -1480,6 +1480,9 @@ class Session:
         from drishti.engine.adapter import OurBrain
 
         look = {"look": self._look_at_screen} if issubclass(brain_cls, OurBrain) else {}
+        # The press check reads the control twice, and the second read has to be a
+        # different read: the session is the only thing that can ask the client for one.
+        reread = {"reread_elements": self._reread_elements} if issubclass(brain_cls, OurBrain) else {}
         gate = _gate_class(_engine_choice())(self, decision)
         # Only the explicitly selected fixed planner has this exemption. A
         # direct/tool command, a provider override, or a remote client cannot use it.
@@ -1561,6 +1564,7 @@ class Session:
                 elements_actionable=self.elements_actionable(),
             ),
             **look,
+            **reread,
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
@@ -4238,6 +4242,24 @@ class Session:
             f"{getattr(fresh, 'id', '?')} ({fresh.width_pt:g}x{fresh.height_pt:g} at {fresh.x:g},{fresh.y:g})",
             flush=True,
         )
+
+    def _reread_elements(self) -> None:
+        """One fresh element read, for the press check's second look at the control.
+
+        The brain compares the control before and after a press. The table it compares
+        from is the one the model was shown, and it is replaced only when the client
+        sends another, so the check asks here for the walk that makes the second read a
+        different read. A session with no reader leaves the table as it was, and the
+        check then says it could not read the control again rather than calling the old
+        read evidence.
+        """
+        reader = getattr(self, "refresh_elements", None)
+        if not callable(reader):
+            return
+        try:
+            reader(force=True)
+        except Exception as exc:  # noqa: BLE001 - an unread screen is a finding, not a crash
+            log(f"elements: the re-read before a press check failed: {exc}")
 
     def _look_at_screen(self) -> float | None:
         """One fresh look at the screen, and when it happened on the session clock.
