@@ -333,9 +333,70 @@ static class Program
 # function is asked about it before a run is spent: a name the guard refuses would put
 # this check back where it was on 20 December.
 PROBE_IMAGE = "drishti-click-probe.exe"
-# A target the guard refuses by design, for the control below. The terminal list is the
-# one refusal a check can summon on demand without going near a credential.
+# A target the guard refuses by design, for the control below, and the process that hosts
+# the control's window. Both are the same name on purpose: the guard refuses a click in a
+# window of the named app, so a control that names a terminal has to have a terminal's
+# window to click at, or the client refuses earlier - for a window that is not there -
+# and never reaches the sink whose refusal the control exists to read.
 REFUSED_TARGET = "powershell.exe"
+
+# The control's window, hosted by the terminal itself. This is the fixture the real probe
+# used to be, kept for the one thing it is good for: a window the guard protects, with a
+# button that counts its own presses, so "the product declined" can be told from "the click
+# went nowhere". It is PowerShell and that is the point of it.
+REFUSAL_APP = r'''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$state = $args[0]
+$script:count = 0
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "drishti-refusal-probe"
+$form.Width = 340
+$form.Height = 180
+$form.StartPosition = "Manual"
+$form.Left = 120
+$form.Top = 120
+$form.TopMost = $true
+
+$button = New-Object System.Windows.Forms.Button
+$button.Text = "Press me"
+$button.Width = 240
+$button.Height = 64
+$button.Left = 40
+$button.Top = 30
+$button.Add_Click({
+    $script:count += 1
+    $button.Text = "pressed $script:count"
+    Set-Content -Path "$state.count" -Value $script:count
+})
+$form.Controls.Add($button)
+
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 100
+$timer.Add_Tick({
+    $corner = $button.PointToScreen([System.Drawing.Point]::new(0, 0))
+    Set-Content -Path "$state.rect" -Value "$($corner.X) $($corner.Y) $($button.Width) $($button.Height)"
+    Set-Content -Path "$state.handle" -Value $button.Handle
+})
+$timer.Start()
+
+[System.Windows.Forms.Application]::Run($form)
+'''
+
+
+def _refusal_window_argv(script: Path, state: Path) -> list[str]:
+    """The control's window is hosted by the app the guard refuses, by construction.
+
+    Named as a function so the one thing that made the first control useless - a target
+    the guard refuses and a window that belongs to something else - can be asserted
+    without a Windows machine.
+    """
+    return [
+        REFUSED_TARGET, "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
+        "-File", str(script), str(state),
+    ]
 # The product's own sentence for a refused click, out of the client log: the sink answers
 # the line and the loop ends on that detail. Both lines carry it, so one match is enough.
 REFUSAL = re.compile(r"detail='(Drishti does not act[^']*)'")
@@ -470,7 +531,7 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
         return [f"the click probe could not be built: {exc}"]
     print(f"click probe built: {probe_exe}", flush=True)
     problems.extend(_click_run(folder, exe, port, screen, frame, probe_exe))
-    problems.extend(_refusal_control(folder, exe, port + 2, screen, frame, probe_exe))
+    problems.extend(_refusal_control(folder, exe, port + 2, screen, frame))
     return problems
 
 
@@ -647,20 +708,31 @@ def _click_run(
 
 
 def _refusal_control(
-    folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int], probe_exe: Path
+    folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int]
 ) -> list[str]:
-    """Point the same probe at a window the guard refuses, and read the answer.
+    """Click at a window the guard refuses, and read what the product says about it.
 
-    The condition this check has to meet, in its own words: it must be able to fail, and
-    a refusal must not look like a dropped click. `powershell.exe` is in the product's
+    The condition this check has to meet, in its own words: it must be able to fail, and a
+    refusal must not look like a dropped click. `powershell.exe` is in the product's
     terminal list, so the session refuses it by name; the control passes only when the
-    check reports that refusal as a refusal, with the control's own count still at zero.
-    A landed click here would mean the guard let input into a terminal, and a silent zero
+    check reports that refusal as a refusal, with the control's own count still at zero. A
+    landed click here would mean the guard let input into a terminal, and a silent zero
     would mean this check cannot tell a working guard from a broken sink.
+
+    The window has to belong to the app the guard refuses, and that is the whole lesson of
+    the first version of this control. It named `powershell.exe` while the window at the
+    point belonged to the compiled probe, so the client found no window of the named app,
+    exited before any line reached the sink, and the check read that as a dropped click -
+    the same confusion, one layer out. `_refusal_window_argv` hosts the window in the
+    terminal itself, so the refusal the control reads is the guard's.
     """
     problems: list[str] = []
     state = folder / "refuse-probe"
-    app = _start_probe(probe_exe, state)
+    for stale in (state.with_suffix(".rect"), state.with_suffix(".count"), state.with_suffix(".handle")):
+        stale.unlink(missing_ok=True)
+    script = folder / "refusal-probe.ps1"
+    script.write_text(REFUSAL_APP, encoding="utf-8")
+    app = subprocess.Popen(_refusal_window_argv(script, state))  # noqa: S603 - fixed argv, no shell
     brain = None
     try:
         rect = _probe_rect(state)
@@ -671,6 +743,15 @@ def _refusal_control(
         cx, cy = left + width // 2, top + height // 2
         fx = round(cx * frame[0] / screen[0])
         fy = round(cy * frame[1] / screen[1])
+        # Which process owns the window at that point. The control is only a control if
+        # the window really is the terminal's, and that is cheap to say and impossible to
+        # argue with afterwards.
+        handle_at_point, klass, pid = window_at_point(cx, cy)
+        print(
+            f"refusal control: the window at ({cx},{cy}) is hwnd={handle_at_point:#x} "
+            f"class={klass!r} pid={pid}, and the target is {REFUSED_TARGET!r}",
+            flush=True,
+        )
         plan = folder / "plan-refuse.txt"
         plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
         run_folder = folder / "refuse-run"

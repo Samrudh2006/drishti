@@ -90,3 +90,17 @@ def test_the_count_is_written_by_the_button_and_nowhere_else() -> None:
     handler = source[start : source.index("};", start)]
     assert ".count" in handler, "the count is not written by the button's own Click handler"
     assert "File.WriteAllText" in handler
+
+
+def test_the_control_window_belongs_to_the_app_the_guard_refuses() -> None:
+    """The first control named a terminal and clicked a window that was not one.
+
+    The guard refuses a click in a window of the named app, so the client found no window
+    of `powershell.exe`, exited before the sink saw a line, and the check read that as a
+    dropped click. The window has to be the terminal's, and it is by construction.
+    """
+    argv = check._refusal_window_argv(Path("probe.ps1"), Path("state"))
+    assert argv[0] == check.REFUSED_TARGET, argv
+    assert "-File" in argv and argv[-2].endswith("probe.ps1"), argv
+    assert "drishti-refusal-probe" in check.REFUSAL_APP
+    assert ".count" in check.REFUSAL_APP and ".rect" in check.REFUSAL_APP
