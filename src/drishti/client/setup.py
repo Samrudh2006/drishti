@@ -985,6 +985,11 @@ def _rect(body: dict[str, Any]) -> dict[str, Any] | None:
     return raw if isinstance(raw, dict) else None
 
 
+# How long `stop` waits for the readings thread: the longest reading runs a subprocess with a
+# twelve-second bound, and a stop that gave up before it would leave the thread behind.
+MEASURE_JOIN_S = 15.0
+
+
 class SetupServer:
     """The page, its JSON, and the loopback door it is served behind."""
 
@@ -1035,6 +1040,12 @@ class SetupServer:
         self._measure_lock = threading.Lock()
         self._measured = threading.Event()
         self._measuring = False
+        # The measurement is a thread this server owns, so `stop` has to end it: a thread
+        # that outlives the stop is a thread reading through objects the caller is about to
+        # let go, which is the fault the handler pool was joined for in the first place.
+        self._measure_stop = threading.Event()
+        self._measure_thread: threading.Thread | None = None
+        self._left_behind: list[str] = []
         self.native_panel_loaded = threading.Event()
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
@@ -1222,12 +1233,20 @@ class SetupServer:
         if self._measuring or self._measured.is_set():
             return
         self._measuring = True
-        threading.Thread(target=self._measure, name="drishti-setup-measure", daemon=True).start()
+        self._measure_thread = threading.Thread(
+            target=self._measure, name="drishti-setup-measure", daemon=True
+        )
+        self._measure_thread.start()
 
     def _measure(self) -> None:
         with self._measure_lock:
             try:
                 for read in (self.model, self.machine, self.local, self.speech):
+                    if self._measure_stop.is_set():
+                        # The server is stopping. A reading is worth a row on a page nobody
+                        # is looking at any more, and it is not worth a thread that outlives
+                        # the stop.
+                        break
                     try:
                         read()
                     except Exception:  # a reading that fails is one the page shows as unread
@@ -1268,6 +1287,16 @@ class SetupServer:
         if self._thread is not None:
             self._thread.join(drain_s)
             self._thread = None
+        # The readings, after the door is shut: the longest of them runs a subprocess with a
+        # twelve-second bound, so the join is given longer than the pool's drain. The flag
+        # makes it return after the reading in flight instead of starting the next one.
+        self._measure_stop.set()
+        measure = self._measure_thread
+        if measure is not None and measure.is_alive():
+            measure.join(MEASURE_JOIN_S)
+            if measure.is_alive():
+                # Reported rather than waited on forever, like a handler that will not finish.
+                self._left_behind.append(measure.name)
         if self.phones is not None:
             self.phones.stop()
         self.puller.stop()

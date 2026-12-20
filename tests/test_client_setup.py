@@ -902,3 +902,35 @@ def test_a_poll_does_not_wait_for_the_voice_reading(monkeypatch: pytest.MonkeyPa
     finally:
         gate.set()
         page.stop()
+
+
+def test_a_stop_waits_for_the_readings_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The readings run off the request path, so the stop has to end them.
+
+    A thread that outlives the stop is reading through objects the caller is about to let
+    go, which is the fault the handler pool is joined for. On the Windows runner this
+    surfaced as `a server thread outlived the stop: ['drishti-setup-measure']`, on a box
+    where a reading runs a subprocess.
+    """
+    started = threading.Event()
+    release = threading.Event()
+
+    page = setup.SetupServer(cfg=config_module.Config(), token="t", probe=lambda *_a, **_k: None)
+
+    def slow() -> None:
+        started.set()
+        release.wait(10.0)
+
+    monkeypatch.setattr(page, "model", slow)
+    page._measure_in_background()
+    assert started.wait(5.0), "the readings thread never started"
+    timer = threading.Timer(0.3, release.set)
+    timer.start()
+    try:
+        page.stop()
+        left = [thread.name for thread in threading.enumerate() if thread.name.startswith("drishti-setup")]
+        assert not left, f"a server thread outlived the stop: {left}"
+    finally:
+        release.set()
+        timer.cancel()
+        page.stop()
