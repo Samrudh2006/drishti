@@ -137,11 +137,13 @@ def test_the_scan_does_not_walk_the_store_or_the_system_folders(tmp_path) -> Non
 
     from drishti import launcher
 
+    # Mixed case on purpose: the skip list is lowercase, so these folders are only
+    # skipped if the walk lowercases the name it sees. One entry per folder and no
+    # case-twins, because macOS's filesystem would make two of them the same directory.
     for skipped, exe in (
         ("WindowsApps", "store.exe"),
         ("Common Files", "shared.exe"),
         ("WindowsPowerShell", "pwsh.exe"),
-        ("windowsapps", "lower.exe"),
     ):
         folder = tmp_path / skipped
         folder.mkdir()
