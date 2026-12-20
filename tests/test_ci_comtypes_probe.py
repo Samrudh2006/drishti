@@ -31,9 +31,14 @@ def test_early_plugin_distinguishes_an_import_before_the_probe(tmp_path: Path) -
 import comtypes, pytest, sys
 raise SystemExit(pytest.main(['-p','tests.ci_comtypes',sys.argv[1]]))
 ''')
-    assert events[0]["event"] == "preloaded"
-    assert events[0]["before"] == "early_plugin"
-    assert "unknown" in events[0]["importer"]
+    # `install()` records `exception_watch` first, unconditionally, so which record comes
+    # first is a fact about the probe's own load order and not about the thing this canary
+    # is for. The property is that comtypes was ALREADY LOADED when the observer was
+    # installed, and that the record says so. Asserting `events[0]` pinned the order and
+    # was red on every platform, including the one it was written for.
+    preloaded, = (event for event in events if event["event"] == "preloaded")
+    assert preloaded["before"] == "early_plugin"
+    assert "unknown" in preloaded["importer"]
 
 
 def test_observer_names_the_importing_worker_and_its_retirement(tmp_path: Path) -> None:
@@ -50,7 +55,15 @@ worker.join(5)
 probe.install('conftest')
 probe.report_session_end()
 ''')
-    first, retirement, preload, last, process_exit = events
+    # Read by event name rather than by position: this record has grown a field since the
+    # test was written and a five-way unpack turned that into `ValueError: too many values
+    # to unpack`, which reads as a broken test rather than as a reader that fell behind.
+    by_name = {event["event"]: event for event in events}
+    first = by_name["import_attempt"]
+    retirement = by_name["owner_run_exit"]
+    preload = by_name["preloaded_at_conftest"]
+    last = by_name["owner_status_at_session_end"]
+    process_exit = by_name["process_exit"]
     assert first["event"] == "import_attempt" and first["thread"] == "owned-worker"
     assert retirement["event"] == "owner_run_exit" and retirement["module_loaded"] is True
     assert retirement["native_id"] == first["native_id"]
@@ -76,6 +89,11 @@ def test_apartment_probe_names_the_native_return(monkeypatch: pytest.MonkeyPatch
         qualifier._obj.value = 0
         return hr
 
+    # The combase handle is cached for the life of the process on purpose (see
+    # `_com_base`), so the second parametrization was reusing the first one's stub and
+    # reporting the first HRESULT for every case. The cache is the right design; a test
+    # that swaps the DLL must clear it.
+    monkeypatch.setattr(comtypes_probe, "_COM_BASE", None)
     monkeypatch.setattr(comtypes_probe, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(ctypes, "WinDLL", lambda *_args, **_kw: SimpleNamespace(CoGetApartmentType=query), raising=False)
     assert comtypes_probe._apartment() == expected
