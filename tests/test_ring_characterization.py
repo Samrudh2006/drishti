@@ -183,3 +183,15 @@ def test_no_answer_is_not_an_answer() -> None:
     ring.unchanged_run(True, 100.0)
     ring.unchanged_run(False, 101.0)  # what a frame with no answer does
     assert ring.held_still_at(100.0) is None
+
+
+def test_a_run_that_begins_covers_the_frame_that_matched_it() -> None:
+    """The first frame of a session is inside the run its successor opened.
+
+    Measured on the real lane: the run started at the arriving frame, so the frame the
+    model was shown for the first task - the frame before it - was outside the run and
+    the line was refused for its age on a screen that had not moved at all.
+    """
+    ring = FrameRing(size=8)
+    ring.unchanged_run(True, 101.0, from_t=100.0)
+    assert ring.held_still_at(100.0) == 101.0, "the frame the run was opened by was not covered"

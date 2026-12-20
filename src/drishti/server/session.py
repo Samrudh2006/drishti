@@ -1091,7 +1091,14 @@ class Session:
                 # line be posted on a machine slower than the staleness bound
                 # (`ring.held_still_at`, `adapter._verified_for`).
                 if matched_frame is not None:
-                    self.ring.unchanged_run(d.get("unchanged") is True, matched_frame.t)
+                    # The frame it matched, so a run that starts here covers both
+                    # pictures: the one that arrived and the one it says is unchanged.
+                    earlier = [f for f in self.ring.latest(2) if f.seq != matched_frame.seq]
+                    self.ring.unchanged_run(
+                        d.get("unchanged") is True,
+                        matched_frame.t,
+                        from_t=earlier[0].t if earlier else None,
+                    )
                 # Readers wake on a push; this frame may only match now that
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()

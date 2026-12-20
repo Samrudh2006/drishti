@@ -66,18 +66,25 @@ class FrameRing:
         self._wake(waiting)
         return frame
 
-    def unchanged_run(self, matched: bool, t: float) -> None:
+    def unchanged_run(self, matched: bool, t: float, *, from_t: float | None = None) -> None:
         """Extend or break the run of frames the client says match their predecessor.
 
         `matched` is the client's own answer, never an inference: a frame that does not
         carry it breaks the run, because "nobody said" is not "the screen held still".
+
+        `from_t` is the frame it matched - the one before it. It is the run's start when
+        the run begins here, because the claim is about both pictures: the frame that
+        just arrived says the frame before it is still the screen. Starting the run at
+        the arriving frame instead left the first frame of every session outside the run,
+        and a task whose model was shown that frame was refused for its age - measured on
+        the real lane before this argument existed.
         """
         if not matched:
             self.unchanged_since = None
             self.unchanged_until = None
             return
         if self.unchanged_since is None:
-            self.unchanged_since = t
+            self.unchanged_since = t if from_t is None else float(from_t)
         self.unchanged_until = t
 
     def held_still_at(self, captured: float | None) -> float | None:
