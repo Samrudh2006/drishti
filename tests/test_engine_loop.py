@@ -818,3 +818,41 @@ def test_an_app_that_arrives_as_the_window_runs_out_is_not_a_complaint(
     run = engine.run("open notepad and type the list")
     assert run.finished, run.stopped
     assert not [line for line in logged if "app wait expired" in line], logged
+
+
+# -- a press that changed nothing is not pressed again ----------------------
+
+
+def test_the_same_press_twice_with_no_change_runs_once() -> None:
+    """Measured on the benchmark window: six presses of Save in one 35 s attempt.
+
+    The control did not change, the frame did not change, and nothing told the model the
+    press had gone out, so it wrote the same line again. On a real form that is six
+    submissions. The loop refuses the repeat and says why in the transcript.
+    """
+    engine, executed = loop([[decision("press #2"), decision("press #2"), decision('done "pressed Save"')]])
+    run = engine.run("press Save")
+    assert executed == ["press #2"], f"the same press ran {len(executed)} times"
+    assert any("Not run again" in line for line in run.said), run.said
+    assert any("already run in this task and nothing changed" in step.detail for step in run.steps), run.steps
+
+
+def test_the_same_press_twice_with_a_change_in_between_runs_twice() -> None:
+    """A person presses a stepper twice, and the screen changes in between."""
+    engine, executed = loop(
+        [[decision("press #2")], [decision("press #2")], [decision('done "pressed Save"')]],
+        # Distinct frames, each with a changed rectangle: the screen moved between the
+        # two presses, which is what a person pressing a stepper sees.
+        frames=[changed(), changed(), changed(), changed(), changed()],
+    )
+    engine.run("press Save twice")
+    assert executed == ["press #2", "press #2"], executed
+
+
+def test_a_different_line_on_the_same_control_is_allowed() -> None:
+    """"press Save" then "click 640 360" is a different attempt, not a repeat."""
+    engine, executed = loop(
+        [[decision("press #2")], [decision("click 640 360")], [decision('done "pressed Save"')]]
+    )
+    engine.run("press Save")
+    assert executed == ["press #2", "click 640 360"], executed

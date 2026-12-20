@@ -793,6 +793,20 @@ class EngineLoop:
         # many turns in a row have repeated them, and where the pointer was left by
         # the last line that moved it.
         prev_actions: tuple[str, ...] = ()
+        # The presses this turn has already posted. Measured on the benchmark window: a
+        # small model wrote `press #2` six times in ONE turn - one turn, six press lines,
+        # 35 s - because the control it pressed changed nothing and nothing told it the
+        # press had gone out. On a real form that is six submissions. A press already
+        # posted in this turn is not posted again; the turn is told why in words, and a
+        # different line that lands on the same control is a different attempt, so it is
+        # allowed.
+        #
+        # WITHIN A TURN ONLY, on purpose: the cross-turn case is the loop's existing
+        # still-turn machinery, and widening this to the whole task depends on a press
+        # check that can see a fresh control state - which is the engineer's fresh-read
+        # fix, not this one. Built on top of a check that reads a stale table, this rule
+        # would refuse to retry a press that genuinely failed.
+        pressed_this_turn: list[str] = []
         streak = 0
         pointer: tuple[int, int] | None = None
         # How many turns were skipped because nothing on screen had moved. A run whose
@@ -894,6 +908,7 @@ class EngineLoop:
             # A frame that arrived after those actions is the only evidence of
             # progress the loop holds: the same click on a wizard's Next that changed
             # the screen is progress, and the same click that changed nothing is not.
+            pressed_this_turn = []
             closed = (streak >= self.max_repeats and frame is base) or (still_turn and bool(prev_actions))
             turn_actions: list[str] = []
             turn = Turn(turn=turns, max_turns=self.max_steps, confirmed=tuple(run.confirmed))
@@ -1116,7 +1131,30 @@ class EngineLoop:
                         run.named_lines += 1
                     elif aimed == naming.BY_PIXEL:
                         run.pixel_lines += 1
+                    key = action_key(decision, pointer)
+                    if decision.verb in PRESSING_VERBS and key in pressed_this_turn:
+                        # A line this task already ran, with no change since: running it
+                        # again is how one press becomes six. Refused here, with its own
+                        # sentence, so the transcript says why the task stopped trying.
+                        steps += 1
+                        run.steps.append(
+                            Step(
+                                steps,
+                                decision.summary(),
+                                False,
+                                False,
+                                "already run in this task and nothing changed, so it was not run again",
+                            )
+                        )
+                        run.said.append(
+                            f"Not run again: {decision.summary()} was already done in this task and the "
+                            "screen did not change afterwards, so doing it again would repeat it. "
+                            "Look at the screen and say what is there, or say done."
+                        )
+                        continue
                     outcome = self.execute(decision)
+                    if decision.verb in PRESSING_VERBS and outcome.sent:
+                        pressed_this_turn.append(key)
                     # Only a line that went out and was read back can witness anything:
                     # a failed or refused line clears the last one, because the last
                     # thing that proved nothing must not answer for the done turn.
