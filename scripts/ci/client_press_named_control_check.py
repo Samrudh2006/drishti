@@ -61,13 +61,13 @@ def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
     return reply
 
 
-def number_of(reply: dict, name: str) -> int:
-    """The number the reader gave the control called `name`, or 0 when it gave none."""
+def control_named(reply: dict, name: str) -> tuple[int, dict]:
+    """The number the reader gave the control called `name`, and the element itself."""
     for index, element in enumerate(reply.get("elements") or [], 1):
         shown = str(element.get("name") or "")
         if shown.strip().lower() == name.strip().lower():
-            return int(element.get("n") or index)
-    return 0
+            return int(element.get("n") or index), dict(element)
+    return 0, {}
 
 
 def plan_text(number: int) -> str:
@@ -105,11 +105,38 @@ def main(argv: list[str] | None = None) -> int:
             return _fail(["the probe never opened a window, so nothing could be pressed"])
 
         reply = read_table(args.exe, WINDOW)
-        number = number_of(reply, BUTTON)
+        number, control = control_named(reply, BUTTON)
         shown = [(e.get("n"), e.get("role"), e.get("name")) for e in reply.get("elements") or []]
         print(f"the reader gave {len(shown)} elements: {shown}", flush=True)
         if not number:
             return _fail([f"the reader's table carries no control called {BUTTON!r}, so a plan cannot name it"])
+
+        # WHERE THE POINT IS, AND WHAT IS UNDER IT. Run 50612731489 posted the press and
+        # the window counted nothing; the class in the sink's answer
+        # (`WindowsForms10.Window...`) is the form's, not a button's, so the question is
+        # whether the point is over the button at all. The class name answers it: a
+        # WinForms button starts `WindowsForms10.BUTTON`.
+        rect = control.get("rect") or []
+        if len(rect) == 4:
+            cx, cy = int(rect[0]) + int(rect[2]) // 2, int(rect[1]) + int(rect[3]) // 2
+            under, klass, pid = csc.window_at_point(cx, cy)
+            button_handle = 0
+            handle_path = state.with_suffix(".handle")
+            if handle_path.exists():
+                try:
+                    button_handle = int(str(handle_path.read_text(encoding="utf-8")).strip() or "0")
+                except ValueError:
+                    button_handle = 0
+            print(
+                f"the control's rect is {rect}, its centre ({cx},{cy}); the window at that point is "
+                f"hwnd={under:#x} class={klass!r} pid={pid}; the probe's button is hwnd={button_handle:#x}",
+                flush=True,
+            )
+            if "BUTTON" not in klass.upper():
+                problems.append(
+                    f"the element's centre ({cx},{cy}) is not over a button: the window there is "
+                    f"class={klass!r}, so a press at that point cannot reach the control the plan named"
+                )
 
         before = count_in(state)
         plan = folder / "plan-press.txt"
