@@ -493,6 +493,13 @@ class SafetyGate:
                     if verdict is not None:
                         return verdict
         keys = self.keys_down(cmd, held)
+        # A delete asks by the consequence, not by the spelling. Read from both the
+        # normalised keys and the raw tokens, so a line the grammar has not rewritten
+        # yet - and a name either map drops tomorrow - still asks. A modifier makes
+        # this worse rather than better, so a chord asks too.
+        pressed = {str(key).removeprefix("right") for key in (cmd.args.get("keys") or ())}
+        if cmd.verb in {"press", "hold"} and ((keys | pressed) & rules.DESTRUCTIVE_KEYS):
+            return Verdict("confirm", "this deletes something that cannot be brought back, so I am asking first")
         if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
             # A combination fires once a non-modifier is down with it: holding cmd
             # alone does nothing, but cmd joining a held delete repeats as Cmd+Delete.

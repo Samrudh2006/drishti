@@ -91,6 +91,17 @@ SEND_COMBOS = [{"cmd", "return"}, {"cmd", "shift", "d"}]
 WINDOWS_SEND_COMBOS = [{"control", "return"}, {"option", "s"}]
 
 
+# Every spelling that reaches one of the two delete keys: the one that rubs out
+# backwards and the one labelled Delete. Deliberately NOT `keys.ALIASES`: that map is
+# how the gate reads a line, and `act/windows.py` is what the executor presses, and
+# collapsing the two would press the wrong key (measured: 0x08 for the backward one,
+# 0x2E for the forward one). This set answers a different question - what consequence
+# does the line have - and both keys delete, so both ask whatever they are called.
+# `tests/test_the_delete_spellings_ask.py` holds the set, the two maps and the reason
+# they stay apart.
+DESTRUCTIVE_KEYS = frozenset({"backspace", "delete", "del", "forwarddelete", "bksp", "fwddelete"})
+
+
 FOCUS_KEYS = {"return", "space"}
 
 
