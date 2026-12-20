@@ -1367,6 +1367,9 @@ class OurBrain:
                     verified=True,
                     sent=outcome.sent,
                     shown=outcome.shown,
+                    # The control was read before and after and it changed: the
+                    # application said so itself.
+                    witness="the control changed afterwards",
                     detail=f"{outcome.detail}, and the control changed afterwards",
                 )
             if time.monotonic() >= end:
@@ -1843,6 +1846,9 @@ class OurBrain:
         outcome.undo = typing_evidence(typed, outcome.shown)
         if state == readback.MATCH:
             outcome.verified = True
+            # The field was read and it holds the text: the application's own answer,
+            # and stronger evidence than any picture of it.
+            outcome.witness = "the field shows the text"
             outcome.detail = self._how(result, f"{detail}, and the field shows it")
         else:
             outcome.ok = False

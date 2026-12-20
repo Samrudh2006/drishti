@@ -129,6 +129,15 @@ class Outcome:
     note: str = ""
     # Input was sent but its result was unreadable. This is not a retryable failure.
     readback_unreadable: bool = False
+    # What the application itself said about the effect, in words: the field holds the
+    # text, the control changed afterwards. Empty when nothing of the control was read,
+    # which is the ordinary case for a pixel click and is not a failure - it only means
+    # this line has no witness and has to be judged by the screen like every other.
+    #
+    # It is a sentence and not a bool on purpose: a witness is evidence a person can
+    # check, and a bare `True` invites a caller to claim one it never read. Nothing sets
+    # this except a read of the control that came back and agreed.
+    witness: str = ""
 
     def __post_init__(self) -> None:
         # Something verified the line, so the line went out: a caller that reports an
@@ -198,6 +207,12 @@ class Run:
     done_summary: str = ""
     # Why the run stopped, when the reason is more than the label.
     detail: str = ""
+    # What the application itself said about the last action's effect, in words: the
+    # field holds the text, the control changed afterwards. Empty when nothing of the
+    # control was read, which is the ordinary case for a pixel click and is not a
+    # failure. The done gate prefers it to a picture, and it is what keeps a task that
+    # did the work from ending unverified because the screen happened not to move.
+    witness: str = ""
     # How many times a done was refused because the effect did not match the ask.
     unverified_dones: int = 0
     # How many times a done was refused because the last thing that happened was typing
@@ -988,6 +1003,19 @@ class EngineLoop:
                             run.stopped = "planned"
                             run.detail = "planned and did not act: nothing was sent, so the screen could not change"
                             return run
+                        if run.witness:
+                            # The screen may not have moved, and the application answered
+                            # for its own control: the field holds the text, the control
+                            # changed. That is what the app says about itself, and it is
+                            # better evidence than a picture of it, so it satisfies the
+                            # effect the done turn claims and neither the screen-change
+                            # refusal nor the verifier is asked. Narrower than the screen
+                            # check, not looser: a witness is a read that came back and
+                            # agreed, never the client's acknowledgement of the line.
+                            run.done_summary = decision.text
+                            run.stopped = "done"
+                            run.detail = f"done, confirmed by {run.witness}"
+                            return run
                         if still_turn and any(step.sent for step in run.steps):
                             # The screen did not change after the last action, and this is
                             # the turn the model was told so. A done written now is not
@@ -1089,6 +1117,14 @@ class EngineLoop:
                     elif aimed == naming.BY_PIXEL:
                         run.pixel_lines += 1
                     outcome = self.execute(decision)
+                    # Only a line that went out and was read back can witness anything:
+                    # a failed or refused line clears the last one, because the last
+                    # thing that proved nothing must not answer for the done turn.
+                    run.witness = (
+                        str(outcome.witness or "")
+                        if outcome.ok and not outcome.refused and not outcome.safety
+                        else ""
+                    )
                     turn_lines += 1
                     if outcome.refused or outcome.safety:
                         turn_refused += 1

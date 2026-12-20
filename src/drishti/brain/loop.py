@@ -378,6 +378,11 @@ class Brain:
         self._watchers: list[asyncio.Task[Any]] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
+        # What the application said about the last action's effect, and what the client
+        # said about the line itself. The first is evidence the done gate can use; the
+        # second is what the person is told when nothing could be read back.
+        self._last_witness = ""
+        self._last_detail = ""
         self._model_failed = False  # the last turn ended because the model call failed
         self.last_point = None  # PointResult of the last `point` line
         self._inspected = False  # guide: this turn asked to inspect, so another turn follows
@@ -1073,9 +1078,14 @@ class Brain:
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
             self._last_posted_client_t = res.posted_client_t
+            self._last_detail = str(getattr(res, "detail", "") or "")
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
                 self._seq_at_mutation = seq0
+                self._last_witness = str(getattr(res, "witness", "") or "")
+            else:
+                # A line that failed proved nothing, whatever the last one proved.
+                self._last_witness = ""
         status = "ok" if res.error is None else f"error: {res.error}"
         if self.cfg.dry_run and res.events:
             status = "ok, simulated"
@@ -1683,6 +1693,7 @@ class Brain:
                         "Verify the target position or try a different control."
                     )
             self._last_mutating_cmd = None
+            self._last_witness = ""
         return no_change
 
     def _moved_since_mutation(self, client_t: float | None) -> bool:
@@ -1741,6 +1752,42 @@ class Brain:
             return brief(task=self.task, app=self.notes_app(), lessons=self.lessons, skills=self.skills)
         except Exception:
             return []
+
+    @staticmethod
+    def _effect_satisfied(no_change: bool, witness: str) -> tuple[bool, str]:
+        """Whether the done turn's claimed effect is supported, and why.
+
+        The screen not moving is the ordinary reason a done is refused, and a witness is
+        the one answer that overrules it: the screen did not move, and the application
+        answered for its own control - the field holds the text, the control changed.
+        That is what the app says about itself, and it is better evidence than a model's
+        opinion of a screenshot, so it satisfies the effect the done turn claims. It is
+        narrower than a pixel check, not looser: a witness is a read that came back and
+        agreed, never the client's acknowledgement of the line.
+
+        An empty witness changes nothing, which is what keeps `unverified` reachable: a
+        step with no control evidence, no screen change and no verdict is still unverified
+        and still says so.
+        """
+        if witness:
+            return True, f"control witness: {witness}"
+        if no_change:
+            return False, "no visible change after the last action"
+        return True, ""
+
+    def _unverified_summary(self, summary: str) -> str:
+        """What the person is told when the work may have been done and cannot be read.
+
+        `unverified` is a shrug. Where the client's own words say what was posted and
+        that nothing could be read back, that is a true sentence and a useful one, and
+        it is appended rather than replacing the model's summary: the person needs both
+        what was claimed and what could not be checked.
+        """
+        detail = self._last_detail.strip()
+        posted = detail.split(";", 1)[0].strip() if detail.startswith("posted to") else ""
+        if not posted:
+            return summary
+        return f"{summary} {posted[0].upper()}{posted[1:]}, and I could not read it back on this window."
 
     def _app_check(self) -> str | None:
         """After `open "X"`: why the screen does not show X in front, or None.
@@ -1938,7 +1985,14 @@ class Brain:
             if self._done_summary is not None:
                 summary = self._done_summary
                 acted = self._last_mutating_cmd is not None
-                if (self.cfg.verify_done or acted) and await self._settle():
+                witness = self._last_witness
+                no_change = (self.cfg.verify_done or acted) and await self._settle()
+                satisfied, why = self._effect_satisfied(no_change, witness)
+                if satisfied and why:
+                    self.print(f"done accepted on the control's own answer: {witness}")
+                    self._log("done_check", ok=True, reason=why)
+                    no_change = False
+                if no_change:
                     # The done turn's own action changed nothing on screen
                     # (public #624): that is not done, whatever the summary says.
                     self.print("done refused: the last action changed nothing on screen")
@@ -1953,14 +2007,20 @@ class Brain:
                     if turn < self.cfg.max_turns:
                         self._done_summary = None
                         continue
-                    result.status, result.summary = "unverified", summary
+                    result.status, result.summary = "unverified", self._unverified_summary(summary)
                     result.error = "model said done but its last action changed nothing on screen (no turns left)"
+                    break
+                if witness:
+                    # The effect is already proved; a probability about a picture of it
+                    # would be the weaker witness asked to overrule the stronger one.
+                    result.status, result.summary = "done", summary
+                    result.verified_p = None
                     break
                 p = await self._verify_done(summary) if self.cfg.verify_done else None
                 result.verified_p = p
                 if self.cfg.verify_done and not self.cfg.dry_run and p is None:
                     # The action may have succeeded. A missing verdict is no reason to repeat it.
-                    result.status, result.summary = "unverified", summary
+                    result.status, result.summary = "unverified", self._unverified_summary(summary)
                     result.error = "model said done but step_done returned no verdict"
                     break
                 if p is not None and p < self.cfg.done_threshold:
@@ -1977,7 +2037,7 @@ class Brain:
                         continue
                     why = "dry-run: the screen never changes" if self.cfg.dry_run else "no turns left"
                     result.status = "unverified"
-                    result.summary = summary
+                    result.summary = self._unverified_summary(summary)
                     result.error = (
                         f"model said done but step_done p={p:.2f} < {self.cfg.done_threshold} "
                         f"(the latest screenshot does not show the claimed effect; {why})"
