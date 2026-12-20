@@ -25,11 +25,15 @@ from drishti.engine.gate import Frame
 from drishti.engine.loop import EngineLoop, Outcome
 
 
-def a_brain(rows: Any, model_tier: bool) -> OurBrain:
-    brain = OurBrain(provider=None, decider=None, ring=None, executor=None, gate=None, clock=None)
+def a_brain(rows: Any, model_tier: bool, decider: Any = None) -> OurBrain:
+    brain = OurBrain(provider=None, decider=decider, ring=None, executor=None, gate=None, clock=None)
     brain.config = SimpleNamespace(done_model_verdict=model_tier)
     brain._rows = lambda: rows
     return brain
+
+
+class A_Decider:
+    """Only its presence matters to the wiring: a model to ask, or none."""
 
 
 TABLE = {1: ("button", "Press me")}
@@ -40,15 +44,21 @@ def test_a_table_alone_is_enough() -> None:
 
 
 def test_the_model_tier_alone_is_enough_and_that_is_the_fix() -> None:
-    """No table, the model tier on: a verifier can be asked, so one is installed."""
-    assert a_brain(None, True)._verdict_available() is True
+    """No table, a model to ask: a verifier can be asked, so one is installed."""
+    assert a_brain(None, True, decider=A_Decider())._verdict_available() is True
 
 
-def test_neither_tier_leaves_no_verifier_and_a_tableless_client_still_finishes() -> None:
-    """The reason the guard existed, kept: with no table and no model, install nothing.
+def test_the_model_tier_is_the_fallback_when_there_is_no_table() -> None:
+    """THE DEFAULT NO LONGER DECIDES IT. With no table, the model tier is on whatever the
+    config says, because it is the only verifier that can exist on that window."""
+    assert a_brain(None, False, decider=A_Decider())._verdict_available() is True
 
-    A verifier that can only answer None would turn every done into "no verdict", which
-    is unverified - so a client with no table could never finish anything at all.
+
+def test_no_table_and_no_model_to_ask_leaves_no_verifier() -> None:
+    """The reason the guard existed, kept: a verifier that can only answer None is not one.
+
+    No table and no model to ask means every done would become "no verdict", which is
+    unverified - so a client with no table could never finish anything at all.
     """
     assert a_brain(None, False)._verdict_available() is False
 

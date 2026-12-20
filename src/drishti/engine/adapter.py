@@ -508,9 +508,31 @@ class OurBrain:
         the model tier on, such a window CAN be answered, and it is the only thing that
         can answer there.
         """
-        if self._rows():
+        if self._rows() is not None:
             return True
-        return bool(getattr(self.config, "done_model_verdict", False))
+        # With no table the model tier is the only witness there is, and it can only
+        # answer if there is a model to ask. A verifier with no model to ask is the
+        # verifier this guard was written against: it answers None for ever.
+        return self._model_verdict_on() and getattr(self, "decider", None) is not None
+
+    def _model_verdict_on(self) -> bool:
+        """Whether a model may be asked to judge the done claim.
+
+        On by config, and on whenever there is no element table at all. Where a table
+        exists the deterministic verdict is the one that answers and no model call is
+        spent; where there is none, a model's opinion of the frame is strictly better
+        than no verification at all, and the alternative is a product that cannot finish
+        a task on a canvas, a game, or any window that publishes no UIA names.
+
+        THE COST: one model call per done, on table-less windows only. It is bounded by
+        VERDICT_TIMEOUT_S and it is paid once per task, at the moment the model claims
+        the task is finished. The real latency of that call on a table-less Windows
+        window is not measured here - this box has no model to ask - and it is the one
+        number that would change this decision if it turned out to be large.
+        """
+        if getattr(self.config, "done_model_verdict", False):
+            return True
+        return self._rows() is None
 
     def _done_verdict(self, task: str) -> Any:
         """The done verdict: the element table first, a model only if asked.
@@ -529,7 +551,7 @@ class OurBrain:
         # carry it, and for a stub the model tier being off is the safe answer. The
         # guard test in test_done_needs_a_change still holds this to a field that
         # exists on the dataclass, which it does.
-        model_tier = bool(getattr(self.config, "done_model_verdict", False))
+        model_tier = self._model_verdict_on()
         decider = getattr(self, "decider", None)
 
         def verdict(summary: str) -> float | None:
