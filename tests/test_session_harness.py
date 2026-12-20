@@ -700,7 +700,11 @@ def test_the_hidden_serve_takes_a_free_port_and_says_how_to_start_the_client(
     assert cli._cmd_serve(serve_args(port=0)) == 0
     out = capsys.readouterr().out
     assert "brain listening on ws://127.0.0.1:4321/v1/session" in out
-    assert "start Drishti with: drishti-client --url ws://127.0.0.1:4321/v1/session" in out
+    # The command the line names has to be the one THIS install has: `drishti-client` when
+    # there is an exe on PATH, `python -m drishti.client` otherwise. Pinning the exe form
+    # made this red on every runner, because a source install has no exe - and the line it
+    # prints is the right one there.
+    assert f"start Drishti with: {cli._client_command()} --url ws://127.0.0.1:4321/v1/session" in out
 
 
 # --------------------------------------------------------- cmd_speech_model
@@ -720,7 +724,30 @@ def speech_fakes(
     monkeypatch.setattr(local_speech, "python_supported", lambda: python)
     monkeypatch.setattr(local_speech, "runtime_available", lambda: runtime)
     monkeypatch.setattr(local_speech, "installed", lambda spec: installed)
-    monkeypatch.setattr(local_speech, "MODELS", ("tiny", "small"))
+    # The double has to be the SHAPE the code reads, not the names it happens to hold.
+    # This used to be the tuple `("tiny", "small")`, which is what MODELS was before it
+    # became a dict of `LocalModel`; `start_line()` then indexed that tuple with "small"
+    # and the test failed with `TypeError: tuple indices must be integers or slices, not
+    # str` - a double that never followed the data it stands in for, reported as a product
+    # fault on two platforms.
+    monkeypatch.setattr(
+        local_speech,
+        "MODELS",
+        {
+            name: local_speech.LocalModel(
+                name, "example/model", "0" * 40, {"model.onnx": ("model.onnx", 2_000_000, "0" * 64)}, "onnx", "int8"
+            )
+            for name in ("tiny", "small")
+        },
+    )
+    # And the Indic models have their own presence check, which reads the real weights
+    # folder: on a machine where the Telugu model has been downloaded, the status line said
+    # `swanada:te ready` where this test expects `missing`, so the test passed or failed
+    # depending on whose box ran it. Faked here for the same reason as everything else in
+    # this helper - the subject is the sentence the command prints, not the disk.
+    from drishti.voice import swanada as indic
+
+    monkeypatch.setattr(indic, "installed", lambda language: False)
 
 
 def test_speech_status_on_an_unsupported_python_says_unavailable(
@@ -796,7 +823,11 @@ def test_speech_install_reports_progress_and_then_ready(
     monkeypatch.setattr(local_speech, "install", install)
     assert cli.cmd_speech_model(speech_args(action="install")) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "progress 0.00"
+    # The first line is the SIZE, before a byte of it moves - that is what stops a 186 MB
+    # download reading as a hang. It was added after this test was written, which is why the
+    # test expected `progress 0.00` first and could never pass again.
+    assert out[0] == local_speech.start_line("small"), out[:3]
+    assert out[1] == "progress 0.00", out[:3]
     assert "progress 0.42" in out
     assert out.count("progress 0.42") == 1, "a progress line is printed when the whole percent moves"
     assert out[-1] == "ready"
