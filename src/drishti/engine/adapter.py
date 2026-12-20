@@ -660,6 +660,23 @@ class OurBrain:
         # captured before it, which is the one case this ordering exists to reject.
         action_clock = "client" if _client_ts(start) is not None else "arrival"
 
+        # THE AREA THRESHOLD IS A PROXY, AND THE PRECISE WITNESS IS ALREADY IN THIS FILE.
+        # This gate asks "did the screen change" and answers it with pixel area, because
+        # that is all a frame can say. The question it actually wants answered is "did the
+        # press do something", and where the line pressed a NAMED control the answer does
+        # not need area at all: `_element_state` can read that control's own state, the
+        # same read `_after_press` and `_verified_for` already use, and a button that goes
+        # from "Press me" to "pressed 1" is a change by that reading however few pixels it
+        # moved. Measured on 20 December: a click probe's label swap was a few hundred
+        # pixels against a 4096 px threshold, so a CORRECT press was called "nothing
+        # happened", the done was refused, the planner came back, and the press landed
+        # three times. Area stays right for what it is good at - a canvas, a document, a
+        # drawn region, where there is no control to ask - and the split is the one the
+        # repeat guard already makes: key on the control where there is a control, fall
+        # back to geometry where there is not. NOT BUILT YET, and deliberately: it changes
+        # what the done gate accepts, which is the one rule that must not be loosened to
+        # make a check pass.
+
         def changed() -> ChangeCheck:
             # Every answer is written to the trace with the numbers it was made
             # from, and carries which situation produced it. The states are separate
