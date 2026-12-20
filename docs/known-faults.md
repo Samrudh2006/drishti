@@ -93,3 +93,21 @@ task, or a sentence says it was not taken. `test_stop_keeps_what_was_sent.py` an
 
 This is the mirror of the other greens in this file: eleven times a green did not test what it
 claimed; this was the first **red** that did not.
+
+## A mutation and its restore in the same second leave the mutated bytecode
+
+A `.pyc` records the source's mtime in whole seconds. Break the code, run a test, restore the
+file, and if the restore lands in the same second the bytecode compiled from the *mutated*
+source stays valid: Python compares the recorded second, finds it equal, and every import for
+the rest of that second loads the mutation. The check then passes or fails on code that is not
+in the tree.
+
+Seen on 20 December: `atspi_linux.MAX_CHILDREN` was mutated 64 -> 12 and restored within the
+same second, and a later test run failed with `assert 12 >= 20` while the source said 64. The
+assertion was real, the file was right, and the interpreter was reading the mutation.
+
+`find . -name '__pycache__' -type d -prune -exec rm -rf {} +` before believing a run that
+follows a mutation, or make the mutation change the file's length so the size check in the
+`.pyc` header rejects it. This is the second way a mutation check can prove nothing - the
+first is restoring the fix along with the mutation, which happened on 19 December with a
+`git checkout --` that put the committed fix back.
