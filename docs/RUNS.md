@@ -45,3 +45,40 @@ against are on the page, one row per trial.
 Name the artifact, how it was verified, the date, and every number the page
 quotes from it. A run whose artifact cannot be named belongs on the page with
 that said out loud, not with a version that reads like a tag.
+
+## The action journal, and the gate's decision
+
+Every run keeps `journal.jsonl` in its runs folder: one hash-chained record per line, so
+a record cannot be edited or removed without breaking the chain, and `drishti undo` reads
+the same file. What a reader looks for after a run that did something surprising is the
+`safety` record on the line in question:
+
+```
+{"line": "press Save", "sent": true, "by": "gate",
+ "action": {"safety": {"action": "allow", "verb": "press", "tier": "changing",
+                       "answer": "attested", "confirm_id": "c_000000000012",
+                       "reason": "ordinary work - you confirmed it",
+                       "as_written": "press Save"}}}
+```
+
+`line` and `as_written` are the exact bytes the decision was made about, not a rendering
+of them. `answer` says how a person answered - `attested` for a click on the desktop
+pill, `remote` for a phone, `terminal` for `drishti run`, `none` for a line that was
+allowed without being asked - so "who approved this press" is a fact in the file rather
+than an inference from a sentence.
+
+Both entry points write it: the window (`drishti serve`, the packaged client) and the
+terminal (`drishti run`). That symmetry is a test, not a hope:
+`tests/test_gate_at_the_boundary.py::test_the_terminal_run_records_too`.
+
+The terminal run wrote no journal at all until this change, so the first `drishti run`
+after it will create `journal.jsonl` where there was none. That is the record starting,
+not a bug: the file lives under the data folder (`config.py` resolves a relative
+`runs_dir` against `data_dir`), so nothing appears in a checkout.
+
+A state-changing line that reaches the sink with no gate decision recorded for those
+bytes is refused before anything is sent, and recorded with `action: "deny"` and a
+reason that starts `no_gate_pass`. That is the shape of the fault this record was added
+for: a recovery path used to press Ctrl+A and then Backspace through the executor with no
+gate, no question and no token, and every job stayed green because nothing wrote down
+what had been decided - or, in that case, that nothing had been.

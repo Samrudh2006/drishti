@@ -43,8 +43,9 @@ from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, r
 from drishti.platforms import resolve_platform
 from drishti import disclosure
 
-from . import appperms, committing, gate_rules as rules, personlock, tiers, windows_shell
+from . import appperms, committing, gate_rules as rules, gatepass, personlock, tiers, windows_shell
 from .commands import (
+    MUTATING,
     Command,
     command_element,
     describe_command,
@@ -379,6 +380,12 @@ class SafetyGate:
         # lock per gate, cleared with the task, so a yes never outlives the task it
         # was given in.
         self.person = personlock.PersonLock()
+        # The passes this gate has issued and no sink has spent yet
+        # (`engine/gatepass.py`). A decision about a state-changing line leaves one on
+        # the command, and the executor refuses any such line that arrives without one:
+        # the ask stays where the person answers it, and the boundary checks that it
+        # happened rather than trusting whoever called it.
+        self.passes = gatepass.Passes()
         # What kind of answer the last question got, set by whoever received it
         # (`confirmwire` says attested, remote or nothing; the terminal hook says
         # terminal). Read once per question and reset, so a stale value can never be
@@ -1141,6 +1148,7 @@ class SafetyGate:
             irreversible=verdict.tier == tiers.IRREVERSIBLE,
         )
         scope = personlock.scope_of(needs, self.typed_field, self.task_epoch)
+        answered_how, answered_id = "", ""
         if verdict.action == "confirm" and self.live:
             approved = False
             if self.confirm is not None:
@@ -1153,6 +1161,7 @@ class SafetyGate:
             # cannot inherit them.
             how, self.confirm_how = self.confirm_how, personlock.TERMINAL
             confirm_id, self.confirm_id = self.confirm_id, ""
+            answered_how, answered_id = str(how or ""), str(confirm_id or "")
             if approved and needs is not None:
                 if self.person.mint(cmd, how=how, confirm_id=confirm_id, scope=scope) is None:
                     # A hook said yes without saying that a person answered. That is
@@ -1183,6 +1192,11 @@ class SafetyGate:
                 verdict.reason = (
                     f"{verdict.reason.rstrip('.')}. It needed your answer and nothing here shows one, so nothing was done."
                 )
+        if verdict.action == "allow" and cmd.verb in MUTATING:
+            # The mark the executor reads. Issued here and nowhere else, so the only
+            # way a state-changing line can carry one is this gate having decided
+            # about those exact bytes.
+            cmd.gate_pass = self.passes.issue(cmd, verdict, answer=answered_how, confirm_id=answered_id)
         if verdict.action != "deny":
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])

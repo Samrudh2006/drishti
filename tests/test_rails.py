@@ -48,10 +48,11 @@ def test_every_rail_names_code_that_exists_and_a_test_that_does() -> None:
     assert rails.problems() == []
 
 
-def test_the_three_promises_are_stated() -> None:
+def test_the_promises_are_stated() -> None:
     assert [rail.key for rail in rails.RAILS] == [
         "confirm-before-it-leaves",
         "never-a-password-field",
+        "nothing-state-changing-leaves-unasked",
         "stop-always-works",
     ]
     assert all(rail.rule for rail in rails.RAILS)

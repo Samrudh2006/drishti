@@ -197,6 +197,12 @@ class Command:
     # under the point is still the pixel click a person's app was set to refuse: the
     # substitution may raise the bar, never lower it.
     tier_floor: str | None = None
+    # The pass the gate issued for this exact line (`engine/gatepass.py`). Set by
+    # `SafetyGate.finalize`, spent once by the sink, and empty on every line the gate
+    # has not decided about - which is how a line that skipped the gate is refused at
+    # the place where it would have acted. `dataclasses.replace` carries it, so the
+    # copy a fast-path approval posts still carries the pass its own decision minted.
+    gate_pass: str = ""
 
     def summary(self) -> str:
         return self.raw

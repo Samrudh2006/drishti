@@ -843,6 +843,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from drishti.engine.provider import get_provider
     from drishti.engine.provider._http import aclose_all
     from drishti.engine.appperms import AppPermissions
+    from drishti.engine.gated import GatedSink
     from drishti.engine.safety import SafetyGate, terminal_confirm
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
@@ -980,7 +981,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         provider=provider,
         decider=decider,
         ring=ring,
-        executor=executor,
+        executor=GatedSink(executor, gate=gate, runs_dir=str(getattr(cfg, "runs_dir", "") or "")),
         gate=gate,
         clock=clock,
         telemetry=tele,

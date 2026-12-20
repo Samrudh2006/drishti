@@ -41,6 +41,7 @@ from drishti.decide import Question, get_decider
 from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
 from drishti.engine import consent
+from drishti.engine.gated import GatedSink
 from drishti.engine.routines import Recording
 from drishti.elements import (
     EMPTY_TREE_NOTE,
@@ -1527,7 +1528,10 @@ class Session:
             provider=chosen,
             decider=decision,
             ring=self.ring,
-            executor=sink,
+            # The object the loop acts through: every state-changing line it carries
+            # has to hold the pass the gate issued for those exact bytes
+            # (`engine/gated.py`). The raw sink stays here, where it is built.
+            executor=GatedSink(sink, gate=gate, session=self),
             clock=self.clock,
             tasks=self.tasks,
             gate=gate,

@@ -13,12 +13,14 @@ reports a rail whose enforcement or test has gone missing, and `tests/test_rails
 holds each rail to the same two facts - it holds today, and it stops holding the
 moment its enforcement is taken away.
 
-The three promises are the ones a competitor is compared on and a person asks about
-first:
+The promises are the ones a competitor is compared on and a person asks about first:
 
 1. Nothing that spends, sends, deletes or reaches another person runs without a yes.
 2. A password field is never typed into.
-3. Esc twice stops everything, including a task that is already running.
+3. Nothing that changes the machine reaches the sink without the gate having decided
+   about those exact bytes - the ask may be answered upstream, but the boundary is what
+   enforces that it happened.
+4. Esc twice stops everything, including a task that is already running.
 """
 
 from __future__ import annotations
@@ -87,6 +89,24 @@ RAILS: tuple[Rail, ...] = (
             "tests/test_credential_names.py::test_the_platforms_own_flag_is_still_the_first_answer",
             "tests/test_credential_names.py::test_a_password_field_named_in_another_language_is_a_credential_field",
             "tests/test_rails.py::test_removing_the_refusal_lets_a_password_field_be_typed_into",
+        ),
+    ),
+    Rail(
+        key="nothing-state-changing-leaves-unasked",
+        rule=(
+            "a line that changes something on the machine is refused at the sink unless "
+            "the gate decided about those exact bytes: the gate issues the pass, the sink "
+            "spends it once, and a line that skipped the gate carries none"
+        ),
+        enforced_by=(
+            "drishti.engine.gated.GatedSink.execute",
+            "drishti.engine.gatepass.Passes.spend",
+            "drishti.engine.safety.SafetyGate.finalize",
+        ),
+        held_by=(
+            "tests/test_gate_at_the_boundary.py::test_a_line_with_no_pass_is_refused_at_the_sink",
+            "tests/test_the_undo_asks_the_gate.py::test_the_adapters_undo_path_asks_the_gate",
+            "tests/test_gate_at_the_boundary.py::test_the_decision_is_written_down",
         ),
     ),
     Rail(
