@@ -745,6 +745,16 @@ class SafetyGate:
                     "writing the clipboard replaces what you had copied, so I am asking first",
                     code=PROVENANCE_CONFIRM,
                 )
+        if cmd.verb == "copy":
+            # `copy` is the same act as `clipboard write` by another name: a region of the
+            # screen goes on the clipboard and what the person had there is gone. Asking
+            # about one and not the other was a hole in the family that was just closed,
+            # and the next paste is not their text either way.
+            return Verdict(
+                "confirm",
+                "copying part of the screen replaces what you had on the clipboard, so I am asking first",
+                code=PROVENANCE_CONFIRM,
+            )
         keys = self.keys_down(cmd, held)
         paste = ("v" in keys and bool(keys & {"cmd", "control"})) or {"shift", "insert"} <= keys
         if paste:

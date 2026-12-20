@@ -71,9 +71,25 @@ def ordinary_task() -> list[tuple[Command, dict[str, Any]]]:
         (Command("press", {"keys": ["return"]}, "press return"), {"targets": [search]}),
         (Command("el_press", {"element": button("Search", "AXButton")}, "press #9"),
          {"targets": [button("Search")]}),
-        (Command("copy", {"x": 1, "y": 2, "w": 30, "h": 40}, "copy 1 2 30 40"), {}),
         (Command("say", {"text": "done"}, 'say "done"'), {}),
     ]
+
+
+def test_the_copy_step_is_the_one_question_in_an_ordinary_task() -> None:
+    """`copy` replaces the clipboard, so it asks; the lines around it still do not.
+
+    This is the count that moved when the clipboard family was closed: `clipboard write`
+    already asked, and `copy` writes the same clipboard, so it asks too. One question,
+    on the line that replaces what the person had, and none on the rest.
+    """
+    built, asked = gate()
+    steps = ordinary_task() + [(Command("copy", {"x": 1, "y": 2, "w": 30, "h": 40}, "copy 1 2 30 40"), {})]
+    for command, kwargs in steps:
+        check(built, command, **kwargs)
+    assert len(asked.asked) == 1, asked.asked
+    raw, reason, _ = asked.asked[0]
+    assert raw.startswith("copy"), raw
+    assert "clipboard" in reason, reason
 
 
 def test_an_ordinary_task_prompts_zero_times() -> None:
@@ -234,8 +250,10 @@ def test_the_prompt_text_names_the_control_and_the_action(monkeypatch: pytest.Mo
 def test_a_multi_step_task_across_apps_prompts_zero_times() -> None:
     """The same count, on a task shaped like the ones people actually ask for.
 
-    Open an app, switch windows, search, type, tab between fields, copy a region,
-    scroll, finish. None of that commits anything, so none of it may ask.
+    Open an app, switch windows, search, type, tab between fields, scroll, finish. None
+    of that commits anything, so none of it may ask. A `copy` in the middle of it is the
+    one line that does ask, and `test_the_copy_step_is_the_one_question_in_an_ordinary_task`
+    holds that count instead.
     """
     built, asked = gate()
     search = {"n": 9, "role": "AXSearchField", "title": "Search", "x": 10, "y": 10, "w": 200, "h": 20}
@@ -252,7 +270,6 @@ def test_a_multi_step_task_across_apps_prompts_zero_times() -> None:
         (Command("type", {"text": "sam@example.com"}, 'type "sam@example.com"'), {"targets": [email]}),
         (Command("press", {"keys": ["tab"]}, "press tab"), {"targets": [email]}),
         (Command("type", {"text": "thanks"}, 'type "thanks"'), {"targets": [note]}),
-        (Command("copy", {"x": 1, "y": 2, "w": 30, "h": 40}, "copy 1 2 30 40"), {}),
         (Command("scroll", {"dy": 3}, "scroll 3"), {}),
         (Command("press", {"keys": ["option", "tab"]}, "press option+tab"), {}),
         (Command("say", {"text": "done"}, 'say "done"'), {}),
