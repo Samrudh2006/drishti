@@ -279,6 +279,7 @@ def test_a_name_the_quick_list_misses_says_the_deep_list_is_still_reading(monkey
         session.open_target("wibbleflop")
 
     said = str(refused.value)
+    assert "wibbleflop" in said, f"the refusal does not name the app it could not find: {said}"
     assert "deeper list is still being read" in said, said
     assert "Ask me again in a moment" in said, said
     assert "limit of the lookup" not in said, said

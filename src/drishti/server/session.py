@@ -3235,10 +3235,17 @@ class Session:
             # A name that could not be looked for is not a name that is not there. When the
             # index is short, "no such app" would be a claim about a machine nobody finished
             # reading, so the refusal names the trees the walk never reached.
-            raise InstantError(self._unfinished_app_note() or opened.said)
+            note = self._unfinished_app_note(name)
+            if note:
+                # The sentence the person reads is the sentence this session keeps: a
+                # refusal recorded as the resolver's words while a different one was
+                # shown is two accounts of the same refusal.
+                self.open_said = note
+                raise InstantError(note)
+            raise InstantError(opened.said)
         return opened.target.target
 
-    def _unfinished_app_note(self) -> str:
+    def _unfinished_app_note(self, name: str = "") -> str:
         """The sentence for a name the index could not be asked about, or "" when it could.
 
         Only for a short index: a complete list that does not hold the name means the name
@@ -3250,9 +3257,10 @@ class Session:
             # The quick list answered and the deep walk is still reading. That is not the
             # same as the app being absent, and it is not the same as the lookup being
             # broken: say which it is, and that asking again will look further.
+            called = f"anything called {name}" if name else "it"
             return (
-                "I could not find it among the apps here, and the deeper list is still being"
-                " read. Ask me again in a moment and I will look further."
+                f"I could not find {called} among the apps here, and the deeper list is still"
+                " being read. Ask me again in a moment and I will look further."
             )
         report = launcher.last_scan()
         if report is None or not report.short:
