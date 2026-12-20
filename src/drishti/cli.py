@@ -2185,6 +2185,9 @@ def cmd_speech_model(args: argparse.Namespace) -> int:
             raise local_speech.LocalSpeechError(local_speech.UNSUPPORTED)
         if not runtime:
             raise local_speech.LocalSpeechError(local_speech.NO_RUNTIME)
+        # The size, before the first byte: the app reads this line and shows it, and a
+        # terminal shows it too. A progress line with no size is a number going up.
+        print(local_speech.start_line(args.model), flush=True)
         local_speech.install(args.model, progress)
     except local_speech.LocalSpeechError as exc:
         print(f"error {exc}", flush=True)
@@ -2228,6 +2231,7 @@ def _speech_model_indic(args: argparse.Namespace, indic: Any) -> int:
                 print(f"progress {min(0.99, sent / total):.2f}", flush=True)
             yield block
 
+    print(indic.start_line(language), flush=True)
     try:
         indic.fetch(language, stream=counted)
     except indic.SwanadaUnavailable as exc:

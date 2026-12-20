@@ -209,6 +209,17 @@ def runtime_available() -> bool:
         return False
 
 
+def start_line(spec: str) -> str:
+    """The first line of an install: the size, before a byte of it moves.
+
+    A progress line with no size is how a 186 MB download reads as a hang - the person
+    is told a number going up and not what it is going up to. The size is summed from
+    the same catalog the install hashes against, so it cannot drift from what arrives.
+    """
+    total = sum(size for _, size, _ in MODELS[spec].files.values())
+    return f"{spec} speech needs a one-time {total // 1_000_000} MB model. Downloading it now."
+
+
 def problem(spec: str) -> str | None:
     """Why this model cannot run now and what to do about it, or None."""
     fix = f"Download it in Settings > Voice, or run: drishti speech-model install {spec}"
