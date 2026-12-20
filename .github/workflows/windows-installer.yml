@@ -650,10 +650,21 @@ jobs:
           # THE TAG AND THE ASSET MUST AGREE, asserted a second time here on purpose. The step
           # that installs the exe already compares them; a release whose asset is not the tag
           # is that bug with a download button on it.
+          #
+          # THE COMPARISON ITSELF IS NOT WRITTEN HERE. Windows returns `FileVersion` as a
+          # fixed-width twenty-character field: the 0.2.0 installer's resource reads back as
+          # `0.2.0` plus fifteen spaces, and this step used to compare that to the version with
+          # `-ne`, so the first tag that reached here died on the last step over padding that
+          # meant nothing (`the exe is version '0.2.0               ' and the tag is 'v0.2.0'`).
+          # The step that installs the exe trims before comparing and then matches the program's
+          # own output as a substring, which is why it passed minutes earlier while this failed.
+          # Two checks reading one version in two ways is how that happens. So both the trim and
+          # the sentence live in `scripts/ci/release_version.py`, the tests hold it in both
+          # directions, and this step calls it rather than keeping a copy that can drift.
           $info = (Get-Item $built.FullName).VersionInfo
-          if ($info.FileVersion -ne $version) {
-            throw "the exe is version '$($info.FileVersion)' and the tag is '$tag'"
-          }
+          $verdict = python scripts/ci/release_version.py --file-version "$($info.FileVersion)" --tag $tag
+          if ($LASTEXITCODE -ne 0) { throw "$verdict" }
+          Write-Host $verdict
 
           $asset = "Drishti-$version-setup.exe"
           New-Item -ItemType Directory -Force -Path out | Out-Null
