@@ -76,7 +76,7 @@
       <a href="#loop" data-nav>How it works</a>
       <a href="#limits" data-nav>Limits</a>
       <a href="#install" data-nav>Install</a>
-      <a href="compare.html">Compared</a>
+      <a href="compare.html" data-nav>Compared</a>
       <a class="nav__gh nav__gh-in" href="https://github.com/Samrudh2006/drishti" rel="noopener">GitHub</a>
     </nav>
     <div class="masthead__end">
@@ -770,7 +770,10 @@
     var navEl = document.getElementById("nav");
     var toggle = document.querySelector(".nav__toggle");
     var navLinks = [].slice.call(document.querySelectorAll("[data-nav]"));
-    var targets = navLinks.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+    var targets = navLinks.map(function (a) {
+      var h = a.getAttribute("href");
+      return h && h.charAt(0) === "#" ? document.querySelector(h) : null;
+    });
     function onScroll() {
       if (head) head.classList.toggle("is-stuck", window.scrollY > 8);
       var y = window.scrollY + 140, best = -1, bestTop = -Infinity;
