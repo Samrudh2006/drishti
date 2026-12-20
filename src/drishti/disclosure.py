@@ -148,6 +148,14 @@ def unassigned() -> list[str]:
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")
 
+# The vendor names that answer from this machine. A vendor name is not an address, so
+# a spec like `ollama:qwen3-vl:2b` cannot be read as a destination from the spec alone,
+# and `demo:scripted` never leaves the process at all. `engine.local_llm.LOCAL_VENDORS`
+# is where the engine keeps the same list; a test in
+# `tests/test_the_clipboard_says_where_it_goes.py` fails if the two drift apart, so a
+# backend added there is not silently treated as a company.
+LOCAL_VENDORS = frozenset({"ollama", "llamacpp", "demo"})
+
 
 @dataclass(frozen=True)
 class Service:
@@ -186,11 +194,76 @@ def on_this_machine(spec: str) -> bool:
         return True
     if text.startswith("whisper-local") or text.startswith("local"):
         return True
+    if text.split(":", 1)[0].strip() in LOCAL_VENDORS:
+        return True
     host = _host(text)
     if host:
         return host in LOCAL_HOSTS
     # A bare vendor name ("openai:...") is a company's endpoint, not this machine.
     return ":" not in text and "://" not in text
+
+
+def destination(spec: str) -> str:
+    """Where a spec sends to, as a person reads it: a host, or "this machine".
+
+    A vendor's own endpoint is named by its host, so the person can see the company
+    that receives it. A spec that is only a vendor name is named by the vendor, which
+    is all anyone can honestly say about where that vendor sends.
+    """
+    if on_this_machine(spec):
+        return "this machine"
+    return _host(spec) or str(spec or "").split(":", 1)[0].strip() or "no address configured"
+
+
+def planner_destination(config: Any, spec: str = "") -> str:
+    """Where a word typed here goes when a model answers: a host, or "this machine".
+
+    The model on this machine answers instead of the planner when one is named, so it is
+    read first. `spec` is the planner this run resolved to when the caller knows it (a
+    `--provider` override), because the config alone would name a different one. The
+    vendor's configured address is then read, because that is the address a person is
+    owed: a company's name is named by its host, and a name pointed at a loopback port
+    is this machine, so a question about a local model never claims to be sending
+    anything anywhere.
+    """
+    local = str(getattr(config, "local_llm", "") or "").strip()
+    chosen = local or str(spec or "") or str(getattr(config, "provider", "") or "")
+    vendor = chosen.split(":", 1)[0].strip().lower()
+    reader = getattr(config, "base_url_unchecked", None)
+    if vendor and callable(reader):
+        try:
+            base = str(reader(vendor) or "")
+        except Exception:
+            base = ""
+        if base:
+            # The vendor's configured address answers both questions at once: a company's
+            # host is named as the host, and a loopback port is this machine.
+            return destination(base)
+    return destination(chosen)
+
+
+def clipboard_read_ask(where: str) -> str:
+    """The question for reading the clipboard, naming where its contents go.
+
+    "Read the clipboard?" is a dialog that teaches a person to click yes: the thing
+    being decided is not the read, it is that whatever they last copied - a password, a
+    one-time code, a private message - goes into the prompt, and a prompt sent to a
+    service is gone. So the sentence names the address and says the words go in the
+    prompt, because that is how they leave. When nothing here can say where they go, it
+    claims no destination rather than guessing one.
+    """
+    if where == "this machine":
+        return (
+            "reading the clipboard takes whatever you last copied, which may be private, "
+            "and it goes into the prompt on this machine, so I am asking first"
+        )
+    if where:
+        return (
+            "reading the clipboard takes whatever you last copied - a password, a one-time code, "
+            f"a private message - and sends it to {where} as part of the prompt, which is not this "
+            "machine, so I am asking first"
+        )
+    return "reading the clipboard takes whatever you last copied, which may be private, so I am asking first"
 
 
 def services(config: Any) -> list[Service]:
@@ -201,11 +274,10 @@ def services(config: Any) -> list[Service]:
         spec = str(getattr(config, field, "") or "")
         if not spec:
             continue
-        local = on_this_machine(spec)
-        destination = "this machine" if local else (_host(spec) or spec)
+        where = destination(spec)
         # Two fields can name the same service (a decider that is the planner). The
         # list is of services, so the same role and address is said once.
-        entry = Service(role=role, destination=destination, receives=receives, on_this_machine=local)
+        entry = Service(role=role, destination=where, receives=receives, on_this_machine=where == "this machine")
         if all((other.role, other.destination) != (entry.role, entry.destination) for other in out):
             out.append(entry)
     return out

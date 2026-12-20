@@ -951,6 +951,12 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         # What this terminal run may do in each app, from the same file the window reads.
         permissions=AppPermissions.in_data_dir(cfg.data_dir),
     )
+    # The question for reading the clipboard names where its contents go: a hosted
+    # planner is an address, a model on this machine is not, and `drishti disclosure`
+    # reads the same config the same way.
+    from .disclosure import planner_destination
+
+    gate.clipboard_destination = planner_destination(cfg, getattr(provider, "name", "") or "")
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain

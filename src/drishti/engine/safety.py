@@ -40,6 +40,7 @@ from drishti.decide import base as q
 from drishti.decide.base import Answer, Decider, MalformedDecision
 from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from drishti.platforms import resolve_platform
+from drishti import disclosure
 
 from . import appperms, committing, gate_rules as rules, personlock, tiers, windows_shell
 from .commands import (
@@ -292,6 +293,10 @@ class SafetyGate:
         self.live = live
         self.confirmations = confirmations
         self.scripted_no_confirm = False
+        # Where a word typed here goes when a model answers, as a person reads it:
+        # "api.openai.com", or "this machine". Empty means nobody said, and the question
+        # for reading the clipboard then names no destination rather than guessing one.
+        self.clipboard_destination = ""
         self.audit_preference: Callable[[str], None] | None = None
         self.held: set[str] = set()
         not_mac = self.platform != "macos"
@@ -719,7 +724,11 @@ class SafetyGate:
         if cmd.verb == "clipboard":
             # The clipboard is the person's, in both directions. Reading it puts whatever
             # they last copied - a password, a private message, a code - into the run and
-            # on to whichever model answers, and a hosted model cannot give it back.
+            # on to whichever model answers, and a hosted model cannot give it back. The
+            # question says which address that is: `clipboard_destination` is set by
+            # whoever builds this gate, from `disclosure.planner_destination(config)`, so
+            # the sentence comes from the same reading of the config as `drishti
+            # disclosure` and cannot drift into a shorter, friendlier question.
             # Writing replaces what they had, so their next paste is not their text.
             # The paste chord was already gated here; the verb form never reached this
             # check, because the origin is set from the chord and this line has none.
@@ -727,7 +736,7 @@ class SafetyGate:
             if operation == "read":
                 return Verdict(
                     "confirm",
-                    "reading the clipboard takes whatever you last copied, which may be private, so I am asking first",
+                    disclosure.clipboard_read_ask(self.clipboard_destination),
                     code=PROVENANCE_CONFIRM,
                 )
             if operation == "write":

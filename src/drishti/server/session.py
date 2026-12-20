@@ -1498,6 +1498,12 @@ class Session:
             and scripted(cfg.provider)
             and not cfg.local_llm.strip()
         )
+        # The question for reading the clipboard names the address its contents go to.
+        # That answer is read here, from the same function `drishti disclosure` prints,
+        # so the sentence cannot drift from the screen a person consented on.
+        from drishti.disclosure import planner_destination
+
+        gate.clipboard_destination = planner_destination(cfg, spec)
         b = brain_cls(
             provider=chosen,
             decider=decision,
