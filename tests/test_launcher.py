@@ -170,3 +170,30 @@ def test_windows_app_scan_does_not_descend_into_a_junction(tmp_path, monkeypatch
     entries, unfinished = launcher._windows_file_entries((str(tmp_path),))
     assert unfinished == ()
     assert [Path(entry.target).name for entry in entries] == ["Notes.exe"]
+
+
+def test_a_walk_nobody_is_waiting_for_stops_at_the_next_directory(tmp_path, monkeypatch) -> None:
+    """A cancelled walk lets go at the next folder instead of running out its budget.
+
+    A thread cannot be interrupted inside a syscall, so this is directory granularity -
+    on a laptop that is the difference between a cancelled walk holding a core for a
+    minute and one that stops at the next folder.
+    """
+
+    from drishti import launcher
+
+    for number in range(10):
+        folder = tmp_path / f"d{number}"
+        folder.mkdir()
+        (folder / f"app{number}.exe").touch()
+
+    asked = {"n": 0}
+
+    def should_stop() -> bool:
+        asked["n"] += 1
+        return asked["n"] > 2
+
+    entries, unfinished = launcher._windows_file_entries((str(tmp_path),), should_stop=should_stop)
+
+    assert unfinished == (str(tmp_path.resolve()),), "a stopped walk did not say it was short"
+    assert len(entries) < 10, f"the walk kept going after it was told to stop: {len(entries)} entries"

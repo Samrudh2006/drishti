@@ -6,6 +6,7 @@ import math
 import struct
 import sys
 from pathlib import Path
+import threading
 import time
 import unicodedata
 import uuid
@@ -3124,13 +3125,23 @@ class Session:
         # say nothing at all, and a line that is only written on the way out cannot
         # tell a slow machine from a stuck one.
         log("app-index: walking the install trees for the list of installed apps")
-        apps = await asyncio.to_thread(
-            opening.app_index,
-            data_dir=getattr(self.cfg, "data_dir", None) or None,
-            refresh=budget_s is not None,
-            budget_s=budget_s,
-            quick=quick,
-        )
+        # A walk nobody is waiting for any more must not keep a core: the flag is set when
+        # this coroutine is cancelled, and the walk asks it once per directory.
+        stop = threading.Event()
+        try:
+            apps = await asyncio.to_thread(
+                opening.app_index,
+                data_dir=getattr(self.cfg, "data_dir", None) or None,
+                refresh=budget_s is not None,
+                budget_s=budget_s,
+                quick=quick,
+                should_stop=stop.is_set,
+            )
+        except asyncio.CancelledError:
+            stop.set()
+            raise
+        finally:
+            stop.set()
         self._apps = apps
         if quick:
             # The quick list is complete for what it covers and it answers now. The deep

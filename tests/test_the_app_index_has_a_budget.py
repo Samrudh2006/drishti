@@ -156,7 +156,8 @@ def test_the_budget_reaches_the_windows_scan(monkeypatch: Any, budget: float | N
     """`scan` hands its budget to the Windows walk rather than walking unbounded behind it."""
     seen: list[float | None] = []
 
-    def scan_windows(*, budget_s: float | None = launcher.SCAN_BUDGET_S) -> list[launcher.AppEntry]:
+    def scan_windows(*, budget_s: float | None = launcher.SCAN_BUDGET_S, **kwargs: Any) -> list[launcher.AppEntry]:
+        # `should_stop` rides along so a cancelled walk can let go at the next directory.
         seen.append(budget_s)
         return [CHROME]
 

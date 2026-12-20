@@ -45,7 +45,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 from drishti.launcher import AppEntry
 
@@ -654,6 +654,7 @@ def app_index(
     now: float | None = None,
     budget_s: float | None = None,
     quick: bool = False,
+    should_stop: Any = None,
 ) -> list[AppEntry]:
     """Return the day-cached index; concurrent cold callers share one real scan.
 
@@ -662,7 +663,9 @@ def app_index(
     is waiting on.
     """
     with _INDEX_LOCK:
-        return _app_index(data_dir=data_dir, refresh=refresh, now=now, budget_s=budget_s, quick=quick)
+        return _app_index(
+            data_dir=data_dir, refresh=refresh, now=now, budget_s=budget_s, quick=quick, should_stop=should_stop
+        )
 
 
 def _app_index(
@@ -672,6 +675,7 @@ def _app_index(
     now: float | None,
     budget_s: float | None = None,
     quick: bool = False,
+    should_stop: Any = None,
 ) -> list[AppEntry]:
     stamp = time.time() if now is None else now
     cached = _cache.get("apps")
@@ -709,7 +713,7 @@ def _app_index(
     if quick:
         entries = launcher.scan_quick()
     else:
-        entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s)
+        entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s, should_stop=should_stop)
     report = launcher.last_scan()
     short = report is not None and report.short
     _cache["apps"], _cache["built_at"] = entries, stamp
