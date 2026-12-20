@@ -58,6 +58,39 @@ EMPTY_TREE_NOTE = (
 )
 
 
+def helper_timeout_note(seconds: float) -> str:
+    """Why the table is empty when the walk did not answer in time.
+
+    A read that expires is not a window with nothing in it, and it must not read as an
+    absence either: `elements: 0` at four tenths of a second and a walk that ran out of
+    time look identical from outside, and only one of them means the screen was read.
+    """
+    return (
+        f"The element table is empty: the element helper did not answer within {seconds:.2f} s. "
+        "That is not a window with nothing on it - the screen was never read - so anything said "
+        "about this window's controls is a guess. Act by coordinates, or say that the window "
+        "could not be read in time."
+    )
+
+
+def helper_died_note(died: object) -> str:
+    """Why the table is empty when the process that reads the screen died."""
+    return (
+        f"The element table is empty: the process that reads this screen died ({died}). "
+        "The window was not read, so anything said about its controls is a guess. Act by "
+        "coordinates, or say that the screen could not be read."
+    )
+
+
+def helper_error_note(exc: BaseException) -> str:
+    """Why the table is empty when the reader could not run at all."""
+    return (
+        f"The element table is empty: the element reader could not run ({type(exc).__name__}: {exc}). "
+        "The window was not read, so anything said about its controls is a guess. Act by "
+        "coordinates, or say that the screen could not be read."
+    )
+
+
 def no_reader_note(platform: str) -> str:
     """Why there is no table on a desktop this build has no reader for."""
     return (

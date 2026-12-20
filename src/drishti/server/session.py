@@ -48,6 +48,9 @@ from drishti.elements import (
     STALE_AFTER_S,
     ActionList,
     ElementStore,
+    helper_died_note,
+    helper_error_note,
+    helper_timeout_note,
     no_reader_note,
 )
 from drishti.pill.feed import PillFeed
@@ -3972,16 +3975,21 @@ class Session:
             # code is already in the log and the journal, from the reader's own death hook.
             self.elements_unread = True
             log(f"elements: the element reader died ({died}) - planning without a table")
+            # The record carries the reason too: a death and an empty window are the same
+            # number and not the same fact.
+            self.elements.note = helper_died_note(died)
             return
         except timeouts:
             self.elements_unread = True
-            log(
-                f"elements: the screen could not be read within {float(getattr(self, '_read_deadline', PLAN_READ_S)):.2f}s"
-                " - planning without a table"
-            )
+            waited = float(getattr(self, "_read_deadline", PLAN_READ_S))
+            log(f"elements: the screen could not be read within {waited:.2f}s - planning without a table")
+            # A timeout is not an absence. The number is the same and the fact is not, so
+            # the sentence travels with it to the record and to the planner.
+            self.elements.note = helper_timeout_note(waited)
             return
         except Exception as exc:
             log(f"elements: the reader could not run ({type(exc).__name__}: {exc})")
+            self.elements.note = helper_error_note(exc)
             return
         if not found:
             log("elements: the reader ran and found nothing")

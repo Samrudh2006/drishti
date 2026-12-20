@@ -71,3 +71,40 @@ def test_the_client_says_so_when_its_own_walk_finds_nothing() -> None:
     assert read.elements == []
     assert read.note, "an empty walk produced no sentence"
     assert "found no controls" in read.note, read.note
+
+
+def test_a_read_that_expires_says_so_and_not_that_the_window_was_empty(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A timeout is not an absence. Both give 0 elements and they are different facts.
+
+    On a real laptop the record said `elements: 0` and nothing else, and a walk that ran
+    out of time, a helper that died and a window with nothing in it were indistinguishable
+    from outside. The number stays the same; the sentence does not.
+    """
+    from drishti.structure.uia_win import UiaTimeout
+
+    stub = session_stub(platform="windows")
+    stub._read_deadline = 1.5
+
+    def times_out(*args: Any, **kwargs: Any) -> Any:
+        raise UiaTimeout("the window did not answer")
+
+    stub._elements_read = times_out
+
+    Session.refresh_elements(stub)
+
+    err = capsys.readouterr().err
+    assert "could not be read within" in err, err
+    assert "did not answer within 1.50 s" in stub.elements.note, stub.elements.note
+    assert "never read" in stub.elements.note, stub.elements.note
+
+
+def test_a_helper_that_could_not_run_says_that_instead() -> None:
+    """The other two reasons a zero can mean, each with its own sentence."""
+    from drishti.elements import helper_died_note, helper_error_note
+
+    assert "died" in helper_died_note("exit code 3"), helper_died_note("exit code 3")
+    assert "could not run" in helper_error_note(RuntimeError("no UIAutomationCore")), helper_error_note(
+        RuntimeError("no UIAutomationCore")
+    )
