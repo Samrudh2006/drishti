@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from drishti.brain.loop import BrainConfig
+from drishti.capture.ring import FrameRing
 from drishti.engine.adapter import OurBrain, _our_frame
 from drishti.engine.decide import Decision
 from drishti.engine.safety import SafetyGate
@@ -41,8 +42,19 @@ class Raw:
 
 
 class Ring:
+    """A frame source with the run of frames the client's own gate confirmed.
+
+    `held_still_at` is the real ring's, borrowed rather than restated: the unbroken run
+    of frames the client says are the same picture is the fact the brain now acts on,
+    and a stub that answered it differently would test nothing.
+    """
+
+    held_still_at = FrameRing.held_still_at
+
     def __init__(self, frames: list[Raw]) -> None:
         self.frames = frames
+        self.unchanged_since: float | None = None
+        self.unchanged_until: float | None = None
 
     def newest(self) -> Raw | None:
         return self.frames[-1] if self.frames else None
@@ -131,15 +143,22 @@ def test_a_coordinate_line_asks_for_a_look_first_and_a_typed_line_does_not() -> 
 
 
 def test_the_look_is_what_makes_a_coordinate_line_current() -> None:
-    """The look stamps the ring's own frame, and that is the age the line is judged by."""
-    ring = Ring([Raw(1, t=1.0, verified=9.0)])
+    """A look that finds the same picture is what makes the line current.
+
+    The brain asks the ring for the run of frames the client has confirmed are still
+    this picture, not the stamp the copy carries: the copy was made when the model was
+    shown it, and the look happens after that. The frame here carries no stamp of its
+    own, which is the case the ring exists for.
+    """
+    ring = Ring([Raw(1, t=1.0, verified=None)])
     brain = brain_with(ring, now=13.0)
     shown(brain, ring.frames[0])
     assert brain._stale_line() != ""
 
     def look() -> float:
         # What the capture does: the same picture, looked at again now.
-        ring.frames[0].meta["verified_t"] = 12.99
+        ring.unchanged_since = 1.0
+        ring.unchanged_until = 12.99
         return 12.99
 
     brain.look = look

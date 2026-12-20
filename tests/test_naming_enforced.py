@@ -1,10 +1,17 @@
-"""A pixel click on a control the table already numbers is refused, and names it.
+"""A pixel click on a control the table already numbers is carried out by name.
 
 `_landed` has reported what a coordinate click hit since it was written, after the
 fact. This is the same lookup asked before the line goes out: if the control under the
-point is one the table can press by name, the pixel line is not sent and the model is
-told the number. Without that rule, "acts by name" is a prompt preference - the model
-may name a control or may aim at a pixel, and nothing in the product notices which.
+point is one the table can press by name, the press goes out as that control's number
+and the answer says which one. Without that rule, "acts by name" is a prompt
+preference - the model may name a control or may aim at a pixel, and nothing in the
+product notices which.
+
+The rule was a refusal until `9c5ad894`: the line was dropped and the model told the
+number. A person who aimed at a button cannot see the difference between the pixel and
+the control it landed on, so declining to press it spent a turn - and in a one-shot run
+the whole task - defending a distinction they never asked for. The claim these tests
+hold is the same one: the control is pressed by name, and the answer names it.
 
 The four escape cases are here too, because an enforcement that fired on a canvas, on a
 client with no element lane, or on a `move` would turn a working task into a failed one.
@@ -62,23 +69,29 @@ def brain(
     return built, sink
 
 
-def test_a_pixel_click_on_a_named_button_is_refused_and_says_the_number() -> None:
+def test_a_pixel_click_on_a_named_button_is_pressed_by_its_number() -> None:
+    """The control under the point is what is pressed, and the answer says which one.
+
+    `sink.seen` holds the line the decision was written as, which is still the pixel
+    line: the substitution happens between that and the client. What the client was
+    asked to do is in the detail, and `el_press #2` is the proof that the pixel was
+    not the thing that went out.
+    """
     built, sink = brain()
     outcome = built._execute(Decision("click", x=320, y=20, raw="click 320 20"))
-    assert outcome.ok is False
-    assert outcome.refused is True, "a line refused before the client saw it must say so"
-    assert outcome.replan is True, "the model has to get another turn, with the number in it"
-    assert sink.seen == [], f"the pixel click reached the client: {sink.seen}"
-    assert "#2" in outcome.detail and "Save" in outcome.detail
-    assert "click #2" in outcome.note
+    assert outcome.refused is False, "the control can be pressed by name, so the line is carried out"
+    assert "el_press #2" in outcome.detail, outcome.detail
+    assert "#2" in outcome.detail
+    assert len(sink.seen) == 1, f"the line was sent {len(sink.seen)} times: {sink.seen}"
 
 
-def test_a_double_click_is_refused_with_the_verb_it_should_have_used() -> None:
+def test_a_double_click_is_pressed_by_name_with_its_own_verb() -> None:
+    """A `double` on a named control keeps its verb: the number is pressed twice."""
     built, sink = brain()
     outcome = built._execute(Decision("double", x=320, y=20, raw="double 320 20"))
-    assert outcome.ok is False
-    assert sink.seen == []
-    assert "double #2" in outcome.note
+    assert outcome.refused is False
+    assert "el_double #2" in outcome.detail, outcome.detail
+    assert len(sink.seen) == 1, f"the line was sent {len(sink.seen)} times: {sink.seen}"
 
 
 def test_a_pixel_click_that_lands_on_nothing_named_is_still_sent() -> None:

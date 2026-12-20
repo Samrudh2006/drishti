@@ -1143,8 +1143,12 @@ class OurBrain:
         This is the other half of `_landed`: the same lookup, asked before the line
         goes out instead of after. A pixel click that lands on a button the table
         already numbers is a click the engine did not have to guess, and the product's
-        claim is that it does not guess those. So the line is refused, with the number
-        in the sentence, and the model's next attempt names the control.
+        claim is that it does not guess those. So the press goes out as that control's
+        number and the answer says which one (`_execute_traced`).
+
+        It was a refusal until `9c5ad894`, and this paragraph still said so for an hour
+        while the code substituted: a sentence in a docstring is not a check, and three
+        tests asserting the old behaviour were the only thing that noticed.
 
         Four things have to hold, and each of them is a way this stays honest:
 
