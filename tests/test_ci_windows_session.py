@@ -14,6 +14,7 @@ from pathlib import Path
 import sys
 import time
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -516,3 +517,65 @@ def test_the_failure_frame_accepts_the_honest_refusal_while_the_deep_list_reads(
     assert module.check_frame("failure", honest) == [], module.check_frame("failure", honest)
     vague = {"steps": [], "errors": [{"code": "instant", "message": "I could not look for that everywhere."}]}
     assert module.check_frame("failure", vague) != [], "a refusal that names nothing passed"
+
+
+def _a_waiting_stand_in(monkeypatch: Any, *, recapture: Any) -> Any:
+    """A harness that never settles, so the wait runs to its deadline."""
+    import asyncio
+    from types import SimpleNamespace
+
+    ci = load()
+    # The script's own knob, not the clock: `time.monotonic` is what asyncio itself runs
+    # on, so a fake clock there changes the loop as well as the code under test.
+    monkeypatch.setattr(ci, "FRAME_EVERY_S", 0.2)
+    sent: list[bytes] = []
+
+    class FakeHarness:
+        size = (960, 600)
+
+        def __init__(self) -> None:
+            self.recapture = recapture
+            self.result = SimpleNamespace(
+                plans=[], tasks=[], said=[], errors=[], commands=[], labels=[], other=[], steps=[], done_titles=[], states=[]
+            )
+
+        async def pump(self, *, seconds: float, stop_when: Any = None) -> Any:
+            await asyncio.sleep(0.05)
+            return self.result
+
+        async def frame(self, jpeg: bytes, changed_rect: Any = None) -> int:
+            sent.append(jpeg)
+            return len(sent)
+
+        async def approve_plan(self, *, approved: bool = True) -> None:
+            return None
+
+    return ci, FakeHarness(), sent
+
+
+def test_the_stand_in_keeps_the_screen_fresh_while_it_waits(monkeypatch: Any) -> None:
+    """A frame after each line is not continuous capture, and a stale frame is refused.
+
+    Run 50691555938, our-engine (typing-into) job 156419785718: the engine refused the
+    type line with "the frame this line was read from is 2.9 s old, so the target may
+    have moved". That refusal is right on a client that has sent nothing since the line,
+    and the shipped client sends frames continuously - so the stand-in does too now.
+    """
+    import asyncio
+
+    ci, harness, sent = _a_waiting_stand_in(monkeypatch, recapture=lambda: b"jpeg")
+    seen: dict[str, Any] = {}
+    asyncio.run(ci.pump_and_answer(harness, seen, 1.0, lambda result: False))
+    assert len(sent) >= 2, f"the stand-in sent {len(sent)} frame(s) in a second of waiting"
+    assert seen["frames"] == len(sent), seen
+
+
+def test_a_stand_in_that_cannot_photograph_sends_nothing(monkeypatch: Any) -> None:
+    """No recapture is the older behaviour, and it stays a supported one."""
+    import asyncio
+
+    ci, harness, sent = _a_waiting_stand_in(monkeypatch, recapture=None)
+    seen: dict[str, Any] = {}
+    asyncio.run(ci.pump_and_answer(harness, seen, 1.0, lambda result: False))
+    assert sent == [], sent
+    assert "frames" not in seen, seen
