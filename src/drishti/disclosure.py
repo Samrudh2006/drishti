@@ -216,19 +216,19 @@ def destination(spec: str) -> str:
 
 
 def planner_destination(config: Any, spec: str = "") -> str:
-    """Where a word typed here goes when a model answers: a host, or "this machine".
+    """Where the words go when a model answers: a host, or "this machine".
 
-    The model on this machine answers instead of the planner when one is named, so it is
-    read first. `spec` is the planner this run resolved to when the caller knows it (a
-    `--provider` override), because the config alone would name a different one. The
-    vendor's configured address is then read, because that is the address a person is
-    owed: a company's name is named by its host, and a name pointed at a loopback port
-    is this machine, so a question about a local model never claims to be sending
-    anything anywhere.
+    A model on this machine answers first when one is named, and it does not remove the
+    hosted planner behind it: a local rung that fails hands the same prompt on, so the
+    clipboard's contents can still reach the host. So this answers with the host whenever
+    one is configured, and says "this machine" only when nothing hosted is left to receive
+    it - offline, or no planner at all. A question that said "this machine" while a
+    hosted fallback stood behind it would be the reassurance nobody should give.
     """
-    local = str(getattr(config, "local_llm", "") or "").strip()
-    chosen = local or str(spec or "") or str(getattr(config, "provider", "") or "")
-    vendor = chosen.split(":", 1)[0].strip().lower()
+    hosted = str(spec or "") or str(getattr(config, "provider", "") or "")
+    if getattr(config, "offline", False) or not hosted:
+        return "this machine"
+    vendor = hosted.split(":", 1)[0].strip().lower()
     reader = getattr(config, "base_url_unchecked", None)
     if vendor and callable(reader):
         try:
@@ -236,10 +236,8 @@ def planner_destination(config: Any, spec: str = "") -> str:
         except Exception:
             base = ""
         if base:
-            # The vendor's configured address answers both questions at once: a company's
-            # host is named as the host, and a loopback port is this machine.
             return destination(base)
-    return destination(chosen)
+    return destination(hosted)
 
 
 def clipboard_read_ask(where: str) -> str:

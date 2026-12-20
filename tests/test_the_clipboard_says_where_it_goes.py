@@ -56,12 +56,24 @@ def test_the_question_says_what_leaves_and_how() -> None:
     assert "as part of the prompt" in said
 
 
-def test_a_model_on_this_machine_is_not_a_destination() -> None:
+def test_a_local_model_does_not_hide_the_hosted_planner_behind_it() -> None:
+    """The local rung answers first and hands the same prompt on when it fails.
+
+    So a question that said "this machine" while a hosted planner stood behind the local
+    one would be a reassurance nobody should give: the clipboard's contents can still
+    reach the host, and the sentence has to name it.
+    """
     config = hosted(local_llm="ollama:qwen3-vl:2b")
-    assert disclosure.planner_destination(config) == "this machine"
-    said = ask_for(config)
-    assert "on this machine" in said
-    assert "not this machine" not in said
+    assert disclosure.planner_destination(config) == "api.openai.com"
+    assert "api.openai.com" in ask_for(config)
+
+
+def test_nothing_hosted_is_left_to_receive_it_is_this_machine() -> None:
+    """Offline, or no planner at all: then, and only then, the words stay here."""
+    assert disclosure.planner_destination(Config(provider="", local_llm="ollama:qwen3-vl:2b")) == "this machine"
+    offline = Config(provider="openai:gpt-5", offline=True)
+    assert disclosure.planner_destination(offline) == "this machine"
+    assert "on this machine" in ask_for(offline)
 
 
 def test_a_company_name_pointed_at_loopback_is_this_machine() -> None:
@@ -140,7 +152,16 @@ def test_the_served_session_tells_the_gate_where_the_words_go(tmp_path: Path) ->
         )
     )
     try:
-        assert local.brain(model=Provider([]), planning=True).gate.clipboard_destination == "this machine"
+        # A local model does not remove the hosted planner behind it: the wire carries
+        # the host, because the host can still receive the prompt.
+        assert local.brain(model=Provider([]), planning=True).gate.clipboard_destination == "api.openai.com"
     finally:
         if local.telemetry is not None:
             local.telemetry.close()
+
+    offline = Session(Config(data_dir=str(tmp_path / "offline"), provider="openai:gpt-5", offline=True))
+    try:
+        assert offline.brain(model=Provider([]), planning=True).gate.clipboard_destination == "this machine"
+    finally:
+        if offline.telemetry is not None:
+            offline.telemetry.close()
