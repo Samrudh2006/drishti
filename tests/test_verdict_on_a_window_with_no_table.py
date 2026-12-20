@@ -108,6 +108,14 @@ def test_a_verifier_that_agrees_lands_done_on_a_table_less_session() -> None:
 
 
 def test_a_verifier_that_disagrees_lands_below_the_threshold() -> None:
+    """A rejected done is never a done, and it says which rejection it was.
+
+    The stop reason changed when a line the run had already sent stopped being sent
+    again: a claim whose effect the screen does not show now ends "done with an
+    unverified screen" instead of going back to the planner, because a planner told to
+    redo the work redoes it - the duplicate open in the searching frame. The assertion
+    that matters is unchanged: a done the verifier rejected is not accepted.
+    """
     run = run_with_verdict(0.0)
     assert run.stopped != "done", "a done the verifier rejected was accepted"
-    assert run.stopped == "done below the verifier's threshold", run.stopped
+    assert run.stopped in ("done below the verifier's threshold", "done with an unverified screen"), run.stopped
