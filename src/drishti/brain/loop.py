@@ -2002,12 +2002,20 @@ class Brain:
                         "effect. If the task was already complete before it, reply with done alone; "
                         "otherwise try another way."
                     )
+                    # Recorded BEFORE the repeat check, because a repeat ends the run:
+                    # leaving the assignments below it meant a done refused for no
+                    # visible change, followed by one repeated turn, ended with the
+                    # status word the run started with - `done` - which is a claim of
+                    # success with the screen's own evidence against it. Found by
+                    # tests/test_two_loops_agree.py, which runs this case through both
+                    # loops and requires the same answer.
+                    result.status, result.summary = "unverified", self._unverified_summary(summary)
+                    result.error = "model said done but its last action changed nothing on screen"
                     if self._after_repeat(changes0, result):
                         break
                     if turn < self.cfg.max_turns:
                         self._done_summary = None
                         continue
-                    result.status, result.summary = "unverified", self._unverified_summary(summary)
                     result.error = "model said done but its last action changed nothing on screen (no turns left)"
                     break
                 if witness:
