@@ -83,12 +83,14 @@ def is_local(spec: str, config: Config | None) -> bool:
 
 def refused(spec: str) -> str:
     """The sentence for a hosted model asked for while offline. Names both ways out."""
+    from .engine.model_defaults import DEFAULT_SPEC
+
     vendor, model = split_spec(spec)
     shown = f"{vendor}:{model}" if model else vendor
     return (
         f"{shown} is a hosted model, and this machine is set to offline (offline = true), "
         "so no request was sent and nothing left this machine. Set offline = false to allow it, "
-        'or name a model on this machine: local_llm = "ollama:qwen3-vl:2b".'
+        f'or name a model on this machine: local_llm = "{DEFAULT_SPEC}".'
     )
 
 

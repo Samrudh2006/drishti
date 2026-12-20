@@ -1,0 +1,1 @@
+﻿Not run because check 4 failed (THE PRODUCT READS A WINDOW: NO).

@@ -1,0 +1,2 @@
+﻿Expected exe missing: C:\Users\HP\AppData\Local\Programs\Drishti\drishti\drishti.exe
+Attempted install not performed automatically because installer already exists or must be installed first.

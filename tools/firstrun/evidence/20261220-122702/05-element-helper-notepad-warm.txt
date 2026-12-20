@@ -1,0 +1,1 @@
+﻿FAIL: missing C:\Users\HP\AppData\Local\Programs\Drishti\drishti\drishti.exe

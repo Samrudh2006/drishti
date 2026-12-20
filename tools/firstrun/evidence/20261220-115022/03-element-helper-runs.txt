@@ -1,0 +1,11 @@
+﻿Command:   C:\Users\HP\AppData\Local\Programs\Drishti\drishti\drishti.exe --drishti-elements (empty stdin)
+Exited:    True
+ExitCode:  2
+ElapsedMs: 445
+--- STDOUT ---
+
+--- STDERR (last 20 lines) ---
+usage: drishti [-h] [--version]
+               {run,undo,watch,handoff,doctor,models,replay,journal,recall,bench,serve,tunnel,speech-model,mcp,update,notes,permissions,make,do,free-models,local,status,disclosure,lessons,skills,indicator,elements,first-run,client,record,browser,engine,script,draft,open,media,live,talk,capture-probe} ...
+drishti: error: the following arguments are required: cmd
+

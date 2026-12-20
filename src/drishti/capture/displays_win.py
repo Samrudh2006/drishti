@@ -52,6 +52,26 @@ def _display_number(device: str, fallback: int) -> int:
     return int(match.group(1)) if match else fallback
 
 
+def dpi_to_scale(dpi: int | float) -> float:
+    """Convert Windows effective DPI (96 = 100%) to a display scale factor."""
+    if not dpi or dpi <= 0:
+        return 1.0
+    return round(float(dpi) / 96.0, 2)
+
+
+def _monitor_scale(hmonitor: Any) -> float:
+    """Read per-monitor effective DPI via shcore.GetDpiForMonitor; fall back to 1.0."""
+    try:
+        shcore = ctypes.WinDLL("shcore", use_last_error=True)  # type: ignore[attr-defined]
+        dpi_x = wintypes.UINT(0)
+        dpi_y = wintypes.UINT(0)
+        if shcore.GetDpiForMonitor(hmonitor, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y)) != 0:
+            return 1.0
+        return dpi_to_scale(dpi_x.value)
+    except Exception:
+        return 1.0
+
+
 def list_displays() -> list[DisplayGeometry]:
     ensure_dpi_aware()
     found: list[DisplayGeometry] = []
@@ -81,7 +101,7 @@ def list_displays() -> list[DisplayGeometry]:
                 y=float(rect.top),
                 width_pt=float(rect.right - rect.left),
                 height_pt=float(rect.bottom - rect.top),
-                scale=1.0,
+                scale=_monitor_scale(hmonitor),
                 is_main=bool(info.dwFlags & MONITORINFOF_PRIMARY),
             )
         )

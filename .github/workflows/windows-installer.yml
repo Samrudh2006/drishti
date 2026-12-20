@@ -614,6 +614,14 @@ jobs:
             first-task/
           if-no-files-found: warn
 
+      - name: first-run Check 4 release gate (element helper returns a tree)
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/firstrun/run_firstrun.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            throw "firstrun Check 4 gate failed (exit $LASTEXITCODE): refusing to publish installer"
+          }
+
       - name: uninstall it, and check what it left behind
         id: pack
         timeout-minutes: 10

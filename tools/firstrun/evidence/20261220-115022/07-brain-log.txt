@@ -1,0 +1,4 @@
+﻿Checked: C:\Users\HP\AppData\Roaming\drishti\brain.log -> exists=False
+Checked: C:\Users\HP\AppData\Local\drishti\brain.log -> exists=False
+Checked: C:\Users\HP\.drishti\brain.log -> exists=False
+RESULT: FAIL - brain.log not found in any checked location.

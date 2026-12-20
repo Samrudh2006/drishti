@@ -17,9 +17,13 @@
 # This is not an installer. It writes nothing outside its own temporary folder
 # and it adds no uninstall entry, so it is not called one.
 
+import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
+if str(Path(SPECPATH)) not in sys.path:
+    sys.path.insert(0, str(Path(SPECPATH)))
+from version_info import write_version_file  # noqa: E402
 
 a = Analysis(
     [str(ROOT / "packaging" / "bundle_entry.py")],
@@ -94,6 +98,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,  # windowed: no console window on a double-click
+    version=write_version_file(exe_name="drishti-windows.exe", description="Drishti for Windows"),
     disable_windowed_traceback=True,
     target_arch=None,
     codesign_identity=None,
