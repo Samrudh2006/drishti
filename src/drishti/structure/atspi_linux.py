@@ -42,7 +42,12 @@ NO_EXTENTS = -2147483648
 
 MAX_NODES = 120
 MAX_DEPTH = 6
-MAX_CHILDREN = 12
+# How many children of one node are asked for. The loop stops at the first index the bus
+# says does not exist, so this is a ceiling and not a stride - and 12 was a guess that made
+# the thirteenth control in a row invisible while the table read as complete. A control that
+# exists and cannot be seen is worse than one that is missing: the product then reports it
+# could not find something that is right there. MAX_NODES still bounds the whole walk.
+MAX_CHILDREN = 64
 
 ROLES = {
     "push button": "button",

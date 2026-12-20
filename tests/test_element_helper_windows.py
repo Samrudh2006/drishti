@@ -41,19 +41,31 @@ Add-Type -AssemblyName System.Drawing
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'drishti-element-helper-probe'
 $form.Width = 320
-$form.Height = 180
+$form.Height = 220
 $form.StartPosition = 'Manual'
 $form.Left = 240
 $form.Top = 160
 
+# Four controls are added before the button on purpose: the named control is the SIXTH
+# child of the window. A walk that visits only the first four of a node's children - the
+# claim this file answers - would return a table that reads as complete and does not hold
+# "Save" at all.
+foreach ($index in 1..4) {
+    $earlier = New-Object System.Windows.Forms.Label
+    $earlier.Text = "row $index"
+    $earlier.Location = New-Object System.Drawing.Point(20, (10 * $index))
+    $earlier.Width = 200
+    $form.Controls.Add($earlier)
+}
+
 $button = New-Object System.Windows.Forms.Button
 $button.Text = 'Save'
-$button.Location = New-Object System.Drawing.Point(20, 20)
+$button.Location = New-Object System.Drawing.Point(20, 60)
 $button.Width = 120
 $form.Controls.Add($button)
 
 $field = New-Object System.Windows.Forms.TextBox
-$field.Location = New-Object System.Drawing.Point(20, 70)
+$field.Location = New-Object System.Drawing.Point(20, 100)
 $field.Width = 200
 $form.Controls.Add($field)
 
@@ -224,7 +236,11 @@ def test_the_real_walk_comes_back_through_the_helper(probe_window) -> None:
     try:
         found = read_elements(title_contains=TITLE)
         assert found, "the probe window produced no elements through the helper"
+        # Save is the sixth child of that window, so this line is also the answer to
+        # "does the walk see past the fourth child": a table that stopped at four would
+        # read as complete and hold no Save.
         assert any(element.name == "Save" for element in found), [e.name for e in found]
+        assert [element.name for element in found].count("Save") == 1, [e.name for e in found]
         assert all(element.rect is not None for element in found if element.role == "button")
 
         # The helper's own DPI awareness, which decides whether those rectangles are in the
