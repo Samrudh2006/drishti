@@ -90,10 +90,33 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
           $lines | Out-File -FilePath firstrun-released.txt -Encoding utf8
 
-      # The harness installs the file, runs ten checks and uninstalls it. Its exit code is 1
-      # when the product does not read a window at all; a failing individual check is data
-      # rather than a broken instrument, so this step records the code instead of throwing
-      # and the next step reports what each check said.
+      # THE HARNESS MEASURES AN INSTALLED PRODUCT, IT DOES NOT INSTALL ONE. Its first version
+      # of this workflow ran it straight after the download and every check that needs the
+      # installed binaries failed with "missing ...\drishti.exe" in nine seconds - the file
+      # was verified and never run. `windows-installer` installs first and then measures, so
+      # this does the same, with the same silent flags.
+      - name: install the downloaded file, silently
+        shell: pwsh
+        run: |
+          $setup = Join-Path "Downloads" $env:ASSET
+          $log = Join-Path $PWD "install.log"
+          Write-Host "== install: $setup"
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -PassThru
+          $finished = $p.WaitForExit(600000)
+          Write-Host "== installer exit=$($p.ExitCode) finished=$finished"
+          if (Test-Path $log) {
+            Write-Host "== the installer said (last 40 lines):"
+            Get-Content $log | Select-Object -Last 40 | Write-Host
+          }
+          if (-not $finished) { throw "the installer did not finish in ten minutes" }
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\Drishti\drishti\drishti.exe"
+          if (-not (Test-Path $exe)) { throw "the installer exited $($p.ExitCode) and $exe is not there" }
+          Write-Host "installed: $exe"
+
+      # The harness runs ten checks against the installed product and uninstalls it. Its exit
+      # code is 1 when the product does not read a window at all; a failing individual check
+      # is data rather than a broken instrument, so this step records the code instead of
+      # throwing and the next step reports what each check said.
       - name: run the first-run harness against the downloaded installer
         id: harness
         shell: pwsh
@@ -135,5 +158,6 @@ jobs:
           path: |
             firstrun-released.txt
             harness.log
+            install.log
             tools/firstrun/evidence/**
           if-no-files-found: warn
