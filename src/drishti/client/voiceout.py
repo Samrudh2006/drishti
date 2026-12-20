@@ -60,7 +60,7 @@ class SoundDeviceSink:  # pragma: no cover - needs a device and the voice extra
     """
 
     def __init__(self) -> None:
-        import sounddevice as sd  # type: ignore[import-not-found]
+        import sounddevice as sd
 
         self._stream = sd.RawOutputStream(samplerate=24_000, channels=1, dtype="int16")
         self._stream.start()

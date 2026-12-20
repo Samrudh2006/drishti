@@ -109,7 +109,7 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
         )
     )
     try:
-        import sounddevice  # type: ignore[import-not-found]  # noqa: F401
+        import sounddevice  # noqa: F401
 
         rows.append(("Microphone", "ok", "--voice (optional extra installed)"))
     except Exception:

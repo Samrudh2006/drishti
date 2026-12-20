@@ -234,6 +234,17 @@ ignore_missing_imports = true
 # comment was unused there, which is why mypy went red on four jobs at ca9676d; a
 # checkout without it needs the ignore. The override serves both, the same way the
 # pyobjc one does.
+# sounddevice is a base dependency as of 39ba25a3, so on a runner it is installed and
+# carries no type information, and in a checkout without it the import is simply missing.
+# An inline `# type: ignore[import-not-found]` is right in one of those and an unused ignore
+# - an error under warn-unused-ignores - in the other, which is exactly how mypy went red on
+# four jobs at 720259e1: the dependency change was gated on a machine that did not have the
+# dependency, so the ignore that fails on a runner passed there. The same shape as the
+# pywebview entry below and the pyobjc one above, and it lets the four inline ignores go.
+[[tool.mypy.overrides]]
+module = ["sounddevice.*", "sounddevice"]
+ignore_missing_imports = true
+
 [[tool.mypy.overrides]]
 module = ["webview.*"]
 ignore_missing_imports = true

@@ -104,7 +104,7 @@ class SoundDeviceSource:
 
     def __init__(self, sample_rate: int = SAMPLE_RATE, device: int | None = None) -> None:
         try:
-            import sounddevice  # type: ignore[import-not-found]
+            import sounddevice
         except Exception as exc:
             raise MicUnavailable(f"sounddevice is not installed: {exc}") from exc
         self._stream = sounddevice.RawInputStream(
