@@ -74,6 +74,16 @@ def creation_time(handle: int) -> int:
     return (high << 32) | low
 
 
+def window_label(exe: str, pid: int, klass: str = "") -> str:
+    """How a window is named in an answer: the program, its process, and its class.
+
+    Pure, so the sentence a person reads is testable on any machine. The class is the
+    part that says whether a posted message went to a control or to the frame around it.
+    """
+    label = f"{exe} (pid {pid})" if exe and pid else (f"pid {pid}" if pid else "")
+    return f"{label} [{klass}]" if label and klass else label
+
+
 class WinDesk:
     """The desktop, through ctypes. One per client, built on the desktop thread."""
 
@@ -123,11 +133,23 @@ class WinDesk:
             self._kernel32.CloseHandle(process)
 
     def name(self, handle: int) -> str:  # pragma: no cover - a Windows call
-        """What a person calls the program behind a window: "notepad.exe (pid 4242)"."""
+        """What a person calls the program behind a window: "notepad.exe (pid 4242)".
+
+        The window's class is in it too. A posted click that does nothing is either aimed
+        at the wrong window or at a window that ignores messages, and the class is what
+        tells those apart in a log: `...BUTTON...` is the control, a frame's class is not.
+        """
         if not handle:
             return ""
         pid = wintypes.DWORD()
         self._user32.GetWindowThreadProcessId(wintypes.HWND(handle), ctypes.byref(pid))
+        klass = ""
+        try:
+            buffer = ctypes.create_unicode_buffer(256)
+            if self._user32.GetClassNameW(wintypes.HWND(handle), buffer, len(buffer)):
+                klass = buffer.value
+        except Exception:
+            klass = ""
         exe = ""
         process = self._kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value) if pid.value else 0
         if process:
@@ -138,9 +160,7 @@ class WinDesk:
                     exe = path.value.replace("\\", "/").rsplit("/", 1)[-1]
             finally:
                 self._kernel32.CloseHandle(process)
-        if exe and pid.value:
-            return f"{exe} (pid {pid.value})"
-        return f"pid {pid.value}" if pid.value else ""
+        return window_label(exe, int(pid.value), klass)
 
     def to_client(self, handle: int, x: float, y: float) -> tuple[int, int]:  # pragma: no cover - a Windows call
         point = wintypes.POINT(int(round(x)), int(round(y)))

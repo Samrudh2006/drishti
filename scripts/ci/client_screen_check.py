@@ -274,11 +274,35 @@ $timer.Interval = 100
 $timer.Add_Tick({
     $corner = $button.PointToScreen([System.Drawing.Point]::new(0, 0))
     Set-Content -Path "$state.rect" -Value "$($corner.X) $($corner.Y) $($button.Width) $($button.Height)"
+    # The button's own handle: the check compares it with the window that is actually at
+    # the point, so "the press never reached it" becomes "the point is not on the button"
+    # or "the point is on the button and it did not act" - two different faults.
+    Set-Content -Path "$state.handle" -Value $button.Handle
 })
 $timer.Start()
 
 [System.Windows.Forms.Application]::Run($form)
 '''
+
+
+def window_at_point(x: int, y: int) -> tuple[int, str, int]:
+    """The window at a screen point, its class, and its process.
+
+    This is the measurement the click needed all along: with the point right and the
+    control recording nothing, either the window at that point is not the control, or it
+    is and the messages still do not reach it. The class name tells the two apart - a
+    WinForms button's class starts with `WindowsForms10.BUTTON`, its form's does not.
+    """
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    point = wintypes.POINT(int(x), int(y))
+    handle = int(user32.WindowFromPoint(point) or 0)
+    name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(handle, name, len(name))
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+    return handle, name.value, int(pid.value)
 
 
 def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], frame: tuple[int, int]) -> list[str]:
@@ -303,7 +327,12 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
     probe = folder / "click-probe.ps1"
     probe.write_text(CLICK_APP, encoding="utf-8")
     state = folder / "click-probe"
-    for stale in (state.with_suffix(".rect"), state.with_suffix(".count"), state.with_suffix(".events")):
+    for stale in (
+        state.with_suffix(".rect"),
+        state.with_suffix(".count"),
+        state.with_suffix(".events"),
+        state.with_suffix(".handle"),
+    ):
         stale.unlink(missing_ok=True)
     # Windows PowerShell and WinForms, not Tk: a WinForms button is a real child window
     # with the standard window procedure, which is the kind of control this mode is for,
@@ -341,6 +370,27 @@ def click_effect(folder: Path, exe: str, port: int, screen: tuple[int, int], fra
         plan = folder / "plan-click.txt"
         plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
         print(f"click probe button at screen ({cx},{cy}) is frame ({fx},{fy})", flush=True)
+        # What is actually at that point, and what the probe says its button is. The
+        # point being right is not the same fact as the point being on the control.
+        handle, klass, pid = window_at_point(cx, cy)
+        button = 0
+        handle_path = state.with_suffix(".handle")
+        if handle_path.exists():
+            try:
+                button = int(str(handle_path.read_text(encoding="utf-8")).strip() or "0")
+            except ValueError:
+                button = 0
+        print(
+            f"the window at ({cx},{cy}) is hwnd={handle:#x} class={klass!r} pid={pid}; "
+            f"the probe's button is hwnd={button:#x}",
+            flush=True,
+        )
+        if handle and button and handle != button:
+            print("the point is not over the button, so no press can reach it from there", flush=True)
+            problems.append(
+                f"the point ({cx},{cy}) is over hwnd={handle:#x} ({klass}), not the probe's button "
+                f"hwnd={button:#x}"
+            )
 
         brain, handle = wes.start_brain(port, folder / "brain-click.log", plan, provider=wes.PROVIDER)
         try:
