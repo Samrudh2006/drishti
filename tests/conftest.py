@@ -21,7 +21,15 @@ from typing import Any
 import pytest
 
 from drishti.client import comthread
-from tests import comtypes_probe
+from tests import comtypes_probe, fault_dump
+
+# The fault dump, before anything this session starts can fault. A native fault in a thread
+# leaves no traceback of its own - the Windows lane's `code 0x80000003` printed one line and
+# then carried on - so the handler has to be armed before the code that faults runs, and it
+# has to write to a descriptor of its own because pytest's capture owns fd 2.
+# `DRISHTI_FAULT_DUMP_SECONDS` adds the hang timer; unset, nothing is timed.
+FAULT_DUMP_FD = fault_dump.arm()
+fault_dump.arm_hang_dump(FAULT_DUMP_FD)
 
 # The detailed probe also runs here when pytest was started without -p.
 # Neither finder loads comtypes; an already-loaded module is reported as such.
@@ -99,6 +107,17 @@ _THREAD_AUDIT = pytest.StashKey[ThreadAudit]()
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--thread-audit", action="store_true", help="report Python thread starts and survivors")
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Arm the fault dump after pytest's own configure hook has had its turn.
+
+    pytest enables faulthandler in `_pytest/faulthandler.py`, and its conftest-order call
+    comes after this file is imported, so an arming done at import is replaced. Re-arming
+    here - before collection, and long before anything faults - keeps the descriptor this
+    suite took for itself.
+    """
+    fault_dump.arm()
 
 
 def pytest_configure(config: pytest.Config) -> None:
