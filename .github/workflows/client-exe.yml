@@ -476,6 +476,18 @@ jobs:
           python -u scripts/ci/client_click_by_name_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-click-name.log
           if ($LASTEXITCODE -ne 0) { throw "clicking a control by its name did not do what it says" }
 
+      - name: a plan line presses a control by its number, and the window counts the press
+        # The by-name press is proved by the step above, but that is the client resolving a
+        # name the script handed it. This is the planner's own element lane: a scripted plan
+        # that is one line, `press #N`, for the number the reader gave the probe's button,
+        # with the brain in the loop and the client's --click-name path nowhere near it.
+        # The count is the window's own file, and the check fails when it does not move.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          python -u scripts/ci/client_press_named_control_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-press-named.log
+          if ($LASTEXITCODE -ne 0) { throw "a plan line naming a control did not reach it, or the window counted the wrong number of presses" }
+
       - name: a windowed client with a dead brain shows one box, one sentence, and exits 4
         # The windowed proof we never had: a port with nothing listening, the exe launched
         # against it with no --log (a windowed build has no stdout), exactly one dialog

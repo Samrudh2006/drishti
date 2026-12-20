@@ -1,0 +1,155 @@
+"""Press a control by its element number, from a plan, and let the window count the press.
+
+The by-name press is already proved three ways (`client_click_by_name_check.py`), but that
+path is the client resolving a name the script handed it. What no run has proved is the
+planner's own element lane: a plan line that names a control (`press #N`), carried by the
+packaged client, landing on the control the table named. That is the line the engine tells
+the model to prefer, and nothing has ever watched it work end to end.
+
+So: the probe window from `client_screen_check.py` (a WinForms form titled
+`drishti-click-probe` with one button, `Press me`, which writes its own press count to a
+file beside its state), the packaged client reading that window's element table, and a
+scripted plan that is one line - `press #N` for the number the reader gave the button.
+The brain is in the loop; the client's `--click-name` path is not used anywhere here.
+
+The count is read from the window's own file, not from the client's answer about itself,
+and the check fails when it does not move: a press that lands nowhere cannot pass.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import client_screen_check as csc  # noqa: E402
+
+WINDOW = "drishti-click-probe"
+BUTTON = "Press me"
+
+
+def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
+    """The element table the packaged client's reader gives for `title`."""
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        [exe, "--drishti-elements"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    request = json.dumps({"op": "read", "title": title})
+    try:
+        out, err = process.communicate(request + "\n", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise SystemExit("the element helper did not answer within its deadline") from None
+    line = next((row for row in (out or "").splitlines() if row.strip().startswith("{")), "")
+    if not line:
+        raise SystemExit(f"the element helper answered nothing; stderr: {(err or '')[-600:]}")
+    reply = json.loads(line)
+    if not reply.get("ok"):
+        raise SystemExit(f"the element helper refused the read: {reply.get('message') or reply}")
+    return reply
+
+
+def number_of(reply: dict, name: str) -> int:
+    """The number the reader gave the control called `name`, or 0 when it gave none."""
+    for index, element in enumerate(reply.get("elements") or [], 1):
+        shown = str(element.get("name") or "")
+        if shown.strip().lower() == name.strip().lower():
+            return int(element.get("n") or index)
+    return 0
+
+
+def plan_text(number: int) -> str:
+    """One element line and a done: the plan this check exists for."""
+    return f'press #{number}\ndone "pressed the named control"\n'
+
+
+def count_in(state: Path) -> int:
+    path = state.with_suffix(".count")
+    if not path.exists():
+        return 0
+    try:
+        return int(str(path.read_text(encoding="utf-8")).strip() or "0")
+    except ValueError:
+        return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", default="dist/drishti-client.exe")
+    parser.add_argument("--port", type=int, default=8796)
+    args = parser.parse_args(argv)
+
+    folder = Path(tempfile.mkdtemp(prefix="press-named-"))
+    problems: list[str] = []
+
+    probe = csc.build_click_probe(folder)
+    print(f"press probe built: {probe}", flush=True)
+    state = folder / "press-probe"
+    app = csc._start_probe(probe, state)
+    brain = None
+    try:
+        rect = csc._probe_rect(state)
+        if rect is None:
+            return _fail(["the probe never opened a window, so nothing could be pressed"])
+
+        reply = read_table(args.exe, WINDOW)
+        number = number_of(reply, BUTTON)
+        shown = [(e.get("n"), e.get("role"), e.get("name")) for e in reply.get("elements") or []]
+        print(f"the reader gave {len(shown)} elements: {shown}", flush=True)
+        if not number:
+            return _fail([f"the reader's table carries no control called {BUTTON!r}, so a plan cannot name it"])
+
+        before = count_in(state)
+        plan = folder / "plan-press.txt"
+        plan.write_text(plan_text(number), encoding="utf-8")
+        print(f"the plan is: {plan_text(number).splitlines()}", flush=True)
+
+        brain, _handle = csc.wes.start_brain(args.port, folder / "brain-press.log", plan, provider=csc.wes.PROVIDER)
+        host = csc.wes.wait_for_port(args.port, brain)
+        if host is None:
+            print(csc.tail(folder / "brain-press.log", 3000), flush=True)
+            return _fail(["the brain for the press run never answered"])
+        address = f"ws://{host}:{args.port}/v1/session"
+        run_folder = folder / "press-run"
+        run_folder.mkdir(exist_ok=True)
+        code, _shot = csc.run_exe(args.exe, address, run_folder)
+        print(f"client exited with {code}", flush=True)
+        time.sleep(2.0)
+        after = count_in(state)
+        print(f"the window counted {after} press(es); it had counted {before} before the run", flush=True)
+        if after <= before:
+            problems.append(
+                f"the window's own count did not move ({before} -> {after}): the plan line "
+                f"`press #{number}` did not reach the control it named"
+            )
+        if after != before + 1:
+            problems.append(f"the window counted {after - before} presses for one plan line, not one")
+        if problems:
+            print(csc.tail(folder / "brain-press.log", 3000), flush=True)
+    finally:
+        if brain is not None:
+            brain.terminate()
+        app.terminate()
+    return _fail(problems) if problems else 0
+
+
+def _fail(problems: list[str]) -> int:
+    for problem in problems:
+        print(f"FAIL: {problem}", flush=True)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
