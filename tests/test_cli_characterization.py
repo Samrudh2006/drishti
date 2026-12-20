@@ -614,14 +614,14 @@ def test_a_local_recogniser_reports_what_the_server_said() -> None:
         return "answers with 2 models"
 
     line, fix = cli.voice_check(Cfg(stt="whisper-local:x"), probe=answers)
-    assert line.startswith("whisper-local:x, audio stays on this Mac: answers with 2 models")
+    assert line.startswith("whisper-local:x, audio stays on this machine: answers with 2 models")
     assert fix is None
 
     async def refused(base: str) -> str:
         return "REFUSED: not on this machine"
 
     line, fix = cli.voice_check(Cfg(stt="whisper-local:x"), probe=refused)
-    assert fix is not None and fix.startswith("The local speech-to-text URL is not on this Mac")
+    assert fix is not None and fix.startswith("The local speech-to-text URL is not on this machine")
 
     async def silent(base: str) -> str:
         return "no answer"

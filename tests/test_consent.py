@@ -65,7 +65,7 @@ def test_the_question_is_the_disclosure_itself(tmp_path: Path) -> None:
     cfg = cfg_for(tmp_path)
     lines = consent.lines(cfg)
     assert lines[0] == "What leaves this machine while Drishti works:"
-    assert any("planner -> openai:gpt-4.1" in line for line in lines)
+    assert any("planner -> api.openai.com" in line for line in lines)
     assert any("microphone" in line for line in lines)
 
 
@@ -96,7 +96,7 @@ def test_the_file_names_what_was_agreed_to(tmp_path: Path) -> None:
     consent.record(cfg)
     held = json.loads(consent.path(cfg).read_text(encoding="utf-8"))
     entry = held["accepted"][consent.key(cfg)]
-    assert "planner -> openai:gpt-4.1" in entry["recipients"]
+    assert "planner -> api.openai.com" in entry["recipients"]
 
 
 # ----------------------------------------------------------------- the session

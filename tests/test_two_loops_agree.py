@@ -10,10 +10,15 @@ Two halves:
 1. A FIXED CASE LIST, run through both loops, requiring the same answer. A case is a
    script, whether the screen moved, and what a verifier said. A divergence that is not
    declared below fails here.
-2. A REGISTER of the differences that are known and deliberate, each with the date it was
-   written down and the reason. The register is checked against the source, so an entry
-   that stops being true fails too: it can only be added by writing down why, and it must
-   be removed when the two loops converge.
+2. A NOTE, not a check: the register of differences that were known and deliberate. It is
+   empty as of 20 December 2026, because the two loops now agree on every case this file
+   can build. The check that walked the register compared words in the two files' source,
+   which is a check on text rather than on behaviour - the function it looked for could
+   have ignored its argument entirely and the check would still have passed. So it is
+   gone, and what carries the weight is the case list in part 1, where both loops are
+   actually run. If a difference is ever declared again, declare it here with its date and
+   reason, and give it a case in part 1: a source-word check must not come back in its
+   place.
 
 NOTHING NEW LANDS IN brain/loop.py. No feature, no refusal word, no decision. Only changes
 that keep it in step until it is retired.
@@ -44,8 +49,6 @@ Brain = vendored.Brain
 BrainConfig = vendored.BrainConfig
 
 ROOT = Path(__file__).resolve().parents[1]
-OURS_SOURCE = (ROOT / "src" / "drishti" / "engine" / "loop.py").read_text(encoding="utf-8")
-THEIRS_SOURCE = (ROOT / "src" / "drishti" / "brain" / "loop.py").read_text(encoding="utf-8")
 
 # --------------------------------------------------------------------------- fixtures
 JPEG = b"\xff\xd8\xff\xd9"
@@ -219,9 +222,11 @@ CASES = [
 DECLARED_DIFFERENCES: dict[str, tuple[str, str, tuple[str, str]]] = {}
 
 
-# The register the docstring describes: (word, dated, why, which side has it). Empty today
-# because the two loops converged on every case this file can build, and a register entry
-# that outlives its difference is a lie that hides drift.
+# The register is empty as of 20 December 2026. It is kept as a note rather than a check:
+# an entry here says a difference between the two loops is known and deliberate, with the
+# date and the reason, and part 1 gives it a case that runs both loops and asserts the two
+# answers exactly. The source-word check that used to walk this list is gone - see the
+# module docstring for why.
 REGISTER: list[tuple[str, str, str, str]] = []
 
 
@@ -255,15 +260,3 @@ def test_both_loops_accept_a_done_the_control_itself_confirmed() -> None:
     # the end of the turn that produced it until this commit; both are why this asserts the
     # answer rather than the presence of a name in a file.
     assert run_theirs(False, None, witness="the control changed afterwards") == "done"
-
-
-@pytest.mark.parametrize("word,dated,why,side", REGISTER, ids=[entry[0] for entry in REGISTER])
-def test_the_register_is_still_true(word: str, dated: str, why: str, side: str) -> None:
-    """A declared difference must still be one, or the register is a lie that hides drift."""
-    assert dated and why, f"{word} was declared without a date or a reason"
-    if side == "ours":
-        assert word in OURS_SOURCE, f"{word} is no longer in ours; remove it from the register"
-        assert word not in THEIRS_SOURCE, f"{word} is now in the vendored loop too; remove it from the register"
-    else:
-        assert word in THEIRS_SOURCE, f"{word} is no longer in the vendored loop; remove it from the register"
-        assert word not in OURS_SOURCE, f"{word} is now in ours too; remove it from the register"

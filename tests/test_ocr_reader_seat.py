@@ -163,4 +163,8 @@ def test_no_frame_yet_is_not_a_blank_screen(monkeypatch: pytest.MonkeyPatch) -> 
     read = ocr_read.read_screen(Reader([]), frame(picture=b""), platform="win32")
 
     assert read.elements == []
-    assert read.note == ""
+    # An empty table is not a blank screen. The note says the walk ran and found no
+    # controls, which is what happened here; what the test refuses is a picture being
+    # read with no frame, which the refusing reader above would have raised.
+    assert read.note.startswith("The element table is empty")
+    assert "could not read it" in read.note

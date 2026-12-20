@@ -39,7 +39,7 @@ from dataclasses import dataclass
 import httpx
 
 from drishti.config import DEFAULT_BASE_URLS, Config, key_vendor, split_spec
-from drishti.engine.model_defaults import DEFAULT_MODEL, UPGRADE_MODEL
+from drishti.engine.model_defaults import UPGRADE_MODEL
 from drishti.engine.provider import get_provider, llamacpp, ollama
 from drishti.engine.provider.base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
 from .token_budget import OutputBudgetExhausted, TaskOutputBudget
@@ -154,7 +154,7 @@ TIERS: tuple[Tier, ...] = (
     # table recommends to every laptop with no discrete GPU a model that cannot see the
     # screen, which is the one thing this product is for. A 2B vision model of the same
     # family as the 8B the page offers is the smallest thing that can still do the job.
-    Tier("cpu", "2B-4B vision, at CPU speed", (DEFAULT_MODEL, "qwen3-vl:4b"), 3.0, "no usable GPU memory"),
+    Tier("cpu", "2B-4B vision, at CPU speed", ("qwen3-vl:2b", "qwen3-vl:4b"), 3.0, "no usable GPU memory"),
 )
 TIER_KEYS: tuple[str, ...] = tuple(tier.key for tier in TIERS)
 
