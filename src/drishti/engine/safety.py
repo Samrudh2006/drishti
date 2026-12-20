@@ -97,6 +97,12 @@ def has_line_break(text: str) -> bool:
     return any(char in LINE_BREAKS for char in text)
 
 
+# The verbs that press a point on the screen rather than a named control: a click, and a
+# double click. With nothing reported about what is at that point, the gate is pressing
+# something it cannot see.
+BLIND_POINTER_VERBS = frozenset({"click", "double"})
+
+
 def presses_focus(cmd: Command) -> bool:
     """Anything that ends up pressing whatever has focus: the key itself, or a typed
     space or line break, which a focused button takes as a click."""
@@ -870,7 +876,7 @@ class SafetyGate:
                 # cannot tell a search box from a chat box from a password field, and the
                 # run only finds out afterwards. So text asks here too, not only when it
                 # carries a space or a line break that would press a button.
-                and (presses_focus(cmd) or cmd.verb in TEXT_VERBS)
+                and (presses_focus(cmd) or cmd.verb in TEXT_VERBS or cmd.verb in BLIND_POINTER_VERBS)
                 and not command_element(cmd)
                 and not targets
                 and not under
@@ -882,6 +888,11 @@ class SafetyGate:
                     # which, because a trace that reads as evidence the focus was
                     # established would be worse than no trace.
                     assumed_focus = True
+                elif cmd.verb in BLIND_POINTER_VERBS:
+                    floor_code, floor = FOCUS, (
+                        "nothing here says what is under that point, so a click there presses something I cannot see, "
+                        "so I am asking first"
+                    )
                 else:
                     floor_code, floor = FOCUS, "the focused element is unknown"
             if not floor and cmd.verb == "type" and presses_focus(cmd) and any(
