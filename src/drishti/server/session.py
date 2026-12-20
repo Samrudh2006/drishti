@@ -3893,7 +3893,31 @@ class Session:
         if not found:
             log("elements: nothing on this screen could be read")
             return
-        log(f"elements: the reader found {len(found)}")
+        # The one number a person cannot get from the length: how many of those controls
+        # carry no words at all. A window whose toolkit publishes no names (Tk 8.6, a
+        # canvas, an Electron window that publishes nothing) comes back as a table of
+        # boxes, and a line that names one of them cannot be resolved by name - worth
+        # having in the log rather than inferred from a client that pressed nothing.
+        #
+        # Three cases, and they are three different facts, which is why none of them is
+        # silent: a reader that counts and found none says so in words, a reader that
+        # counts and found some says how many, and a reader with no counter at all
+        # (AT-SPI has none) says nothing about it rather than claim a zero it never
+        # measured. A zero that is not stated reads the same as a field nobody collected.
+        #
+        # No new line and no new read: this rides the line that was already written once
+        # per refresh, and a refresh is one per task, per act and per stale table - not
+        # per frame.
+        counted = getattr(getattr(self, "_element_reader", None), "unnamed", None)
+        if counted is None:
+            log(f"elements: the reader found {len(found)}")
+        elif counted:
+            log(
+                f"elements: the reader found {len(found)}; {int(counted)} of them carry no words at all, "
+                "so a line that names one cannot be resolved by name"
+            )
+        else:
+            log(f"elements: the reader found {len(found)}, and every one of them carries words")
         payload = table_payload(
             actionable(found),
             frame=frame,

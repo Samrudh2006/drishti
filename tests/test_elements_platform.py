@@ -22,6 +22,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from drishti.client.app import Client
 from drishti.client.ax import actionable
 from drishti.elements import NO_TABLE_REMOTE, ElementStore
@@ -70,6 +72,52 @@ def session_stub(*, platform: str = "linux", same_machine: bool = True) -> Any:
     stub._element_cache = None
     stub._element_window_key = None
     return stub
+
+
+def test_the_log_says_how_many_controls_carry_no_words(capsys: pytest.CaptureFixture[str]) -> None:
+    """The count the helper computes, in the line that already explains a read.
+
+    A window that publishes no names is a table of boxes, and a client that pressed
+    nothing looks the same afterwards whether the window had no controls or had thirty
+    it could not name. The number is the one thing that tells those apart.
+    """
+    stub = session_stub()
+    reader = FakeReader([button("Save", 200, 10), button("Cancel", 300, 10), button("", 400, 10)])
+    reader.unnamed = 1
+    stub._element_reader = reader
+
+    Session.refresh_elements(stub)
+
+    err = capsys.readouterr().err
+    assert "elements: the reader found 3; 1 of them carry no words at all" in err, err
+    assert "cannot be resolved by name" in err, err
+
+
+def test_a_count_of_none_is_stated_and_not_left_out(capsys: pytest.CaptureFixture[str]) -> None:
+    """Zero and "not collected" read the same in a log, so zero is said in words."""
+    stub = session_stub()
+    reader = FakeReader([button("Save", 200, 10), button("Cancel", 300, 10)])
+    reader.unnamed = 0
+    stub._element_reader = reader
+
+    Session.refresh_elements(stub)
+
+    err = capsys.readouterr().err
+    assert "elements: the reader found 2, and every one of them carries words" in err, err
+
+
+def test_a_reader_with_no_counter_says_nothing_about_the_count(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """AT-SPI counts no unnamed controls, so claiming a zero for it would be a made-up fact."""
+    stub = session_stub()
+    stub._element_reader = FakeReader([button("Save", 200, 10)])
+
+    Session.refresh_elements(stub)
+
+    err = capsys.readouterr().err
+    assert "elements: the reader found 1" in err, err
+    assert "no words" not in err and "carries words" not in err, err
 
 
 def test_a_linux_session_reads_its_own_screen() -> None:
