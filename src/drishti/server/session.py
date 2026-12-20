@@ -42,7 +42,14 @@ from drishti.engine.provider import get_provider
 from drishti.redact import error_text, redact
 from drishti.engine import consent
 from drishti.engine.routines import Recording
-from drishti.elements import NO_TABLE_REMOTE, STALE_AFTER_S, ActionList, ElementStore, no_reader_note
+from drishti.elements import (
+    EMPTY_TREE_NOTE,
+    NO_TABLE_REMOTE,
+    STALE_AFTER_S,
+    ActionList,
+    ElementStore,
+    no_reader_note,
+)
 from drishti.pill.feed import PillFeed
 from drishti.engine.types import Frame
 from drishti.server.dispatch import ConsentNeeded, DryRunOnly, MissingKey, scripted
@@ -1335,7 +1342,15 @@ class Session:
                 # The element count rides a message the brain already sends, so a
                 # check can see whether the model was offered names at all. Additive:
                 # anything in `data` wins, and a client that ignores it is unaffected.
-                await self.emit("task.updated", **{"elements": self.elements.count, **data})
+                # The count rides with the reason it is zero. A bare `"elements": 0` in
+                # the record is the failure that reads as a stupid model: it does not say
+                # whether the reader was missing, refused, died, timed out, or ran and
+                # found nothing. Additive, and a client that ignores it is unaffected.
+                reason = self.elements.note if self.elements.count == 0 else ""
+                await self.emit(
+                    "task.updated",
+                    **{"elements": self.elements.count, "elements_note": reason, **data},
+                )
                 self._published_tasks[t.id] = version
 
     @property
@@ -3970,6 +3985,10 @@ class Session:
             return
         if not found:
             log("elements: the reader ran and found nothing")
+            # Recorded, not just logged: `elements: 0` on its own is the failure that
+            # looks like bad model behaviour three layers away, and the sentence is what
+            # makes it a failure with a cause.
+            self.elements.note = EMPTY_TREE_NOTE
         display = (self.displays or {}).get(frame.meta.get("display", 0))
         # The reader that made this table, named. A screen with no tree at all - a
         # canvas, a game, a remote desktop, an Electron window that publishes nothing -
@@ -3991,6 +4010,7 @@ class Session:
                 )
         if not found:
             log("elements: nothing on this screen could be read")
+            self.elements.note = EMPTY_TREE_NOTE
             return
         # The one number a person cannot get from the length: how many of those controls
         # carry no words at all. A window whose toolkit publishes no names (Tk 8.6, a

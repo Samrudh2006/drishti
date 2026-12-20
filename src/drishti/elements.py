@@ -45,6 +45,19 @@ NO_TABLE_REMOTE = (
 )
 
 
+# Why the table is empty when a reader DID run: the walk found no controls in the window
+# in front. That is a claim about a screen nobody could read, not a screen with nothing on
+# it, and it must never be handed to a model or to a person as "there is nothing here".
+# `elements: 0` with no sentence is the worst shape this failure has: it looks like the
+# model being stupid three layers away, when the walk never saw the window at all.
+EMPTY_TREE_NOTE = (
+    "The element table is empty: the accessibility walk ran and found no controls in the window "
+    "in front. That is not a window with nothing on it - it means the walk could not read it, so "
+    "anything said about this window's controls is a guess. Act by coordinates, or say that the "
+    "window cannot be read."
+)
+
+
 def no_reader_note(platform: str) -> str:
     """Why there is no table on a desktop this build has no reader for."""
     return (

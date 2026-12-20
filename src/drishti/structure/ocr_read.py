@@ -206,19 +206,28 @@ def read_screen(
     tag = tree_tag(platform)
     language = ocr.language_of(asked) or requested
     tree: list[Element] = list(reader.read()) if reader is not None else []
+    # A reader that ran and found nothing is not a window with nothing on it. Carried as a
+    # sentence from here on, so no caller can report an empty table as a read that
+    # succeeded - `elements: 0` with no reason is the failure that looks like a model that
+    # could not work the window.
+    empty_note = ""
+    if reader is not None and not tree:
+        from drishti.elements import EMPTY_TREE_NOTE
+
+        empty_note = EMPTY_TREE_NOTE
     if not force and not needs_ocr(tree, asked=asked):
-        return Read(tree, tag if reader is not None else "", len(tree), 0)
+        return Read(tree, tag if reader is not None else "", len(tree), 0, note=empty_note)
     image = getattr(frame, "jpeg", b"") if frame is not None else b""
     if not image:
         # Nothing to read: no frame has arrived yet. The tree is the whole answer, and
         # the absence of a picture is not a claim that the screen is blank.
-        return Read(tree, tag if reader is not None else "", len(tree), 0)
+        return Read(tree, tag if reader is not None else "", len(tree), 0, note=empty_note)
     try:
         rows = ocr.read_frame(image, frame=frame, display=display, lang=lang, requested=language, limit=limit)
     except ocr.OcrUnavailable as exc:
         return Read(tree, tag if reader is not None else "", len(tree), 0, note=exc.sentence)
     if not rows:
-        return Read(tree, tag if reader is not None else "", len(tree), 0)
+        return Read(tree, tag if reader is not None else "", len(tree), 0, note=empty_note)
     merged = merge(tree, rows, limit=limit)
     source = f"{tag}+ocr" if reader is not None and tree else "ocr"
     return Read(merged, source, len(tree), len(merged) - len(tree), pack=ocr.language(language) if not lang else lang)
