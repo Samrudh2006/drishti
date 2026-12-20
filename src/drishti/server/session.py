@@ -1522,6 +1522,7 @@ class Session:
         from drishti.disclosure import planner_destination
 
         gate.clipboard_destination = planner_destination(cfg, spec)
+        gate.open_resolver = self._resolve_open
         b = brain_cls(
             provider=chosen,
             decider=decision,
@@ -3106,6 +3107,27 @@ class Session:
         else:
             log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
         return apps
+
+    async def _resolve_open(self, target: str) -> str | None:
+        """What `open <target>` would open, when this brain can see that machine.
+
+        `same_machine` is read here, at the moment of the decision, and not when the gate
+        was built: a stale True is the fail-open direction, and it is the one answer this
+        must never give about a client that is somewhere else. A resolver that fails
+        answers None, and the gate then asks - "I cannot tell what this is" and "this
+        could run" are the same answer when the difference cannot be seen.
+        """
+        if not self.same_machine:
+            return None
+        try:
+            from drishti import opening
+
+            resolved = opening.resolve(target, apps=await self.app_index_built())
+        except Exception:
+            return None
+        if not resolved.ok or resolved.target is None:
+            return None
+        return str(resolved.target)
 
     async def app_index_built(self) -> Any:
         """Wait only in paths that need to resolve a named installed app."""

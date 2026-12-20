@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import pathlib
 import re
 import time
 import unicodedata
@@ -95,6 +96,24 @@ def is_focus_key(cmd: Command) -> bool:
 
 def has_line_break(text: str) -> bool:
     return any(char in LINE_BREAKS for char in text)
+
+
+# The types that run when they are opened. Applied to the target an `open` line resolves
+# to, never to the word that was typed: `open setup` and `open setup.exe` are the same act
+# and have to get the same answer, which is the lesson the delete spellings and the
+# clipboard chord taught twice today.
+EXECUTABLE_TYPES = frozenset({
+    ".exe", ".msi", ".msix", ".appinstaller", ".pkg", ".dmg",
+    ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".com", ".pif", ".hta", ".reg",
+    # A shortcut is a pointer to something else, and resolving one more step is not
+    # something this gate can see, so it is treated as the thing it might point at.
+    ".lnk", ".sh", ".command",
+})
+
+
+def runs_when_opened(resolved: str) -> bool:
+    """Whether opening this path runs a program rather than showing a document."""
+    return pathlib.Path(resolved).suffix.lower() in EXECUTABLE_TYPES
 
 
 # The verbs that press a point on the screen rather than a named control: a click, and a
@@ -303,6 +322,11 @@ class SafetyGate:
         # "api.openai.com", or "this machine". Empty means nobody said, and the question
         # for reading the clipboard then names no destination rather than guessing one.
         self.clipboard_destination = ""
+        # What an `open` line would actually open, when the caller can see the machine
+        # that will open it. None means nobody can say, and an `open` then asks: "I cannot
+        # tell what this is" and "this could run" get the same answer, because the
+        # difference between them is not something this gate can see.
+        self.open_resolver: Callable[[str], Awaitable[str | None]] | None = None
         self.audit_preference: Callable[[str], None] | None = None
         self.held: set[str] = set()
         not_mac = self.platform != "macos"
@@ -497,6 +521,39 @@ class SafetyGate:
         return None
 
     # -- rules 1 and 2 ------------------------------------------------------
+    async def _open_verdict(self, cmd: Command) -> Verdict | None:
+        """What `open` is about to open, asked before it opens it.
+
+        The brain hands `open` to the client, so the only honest answer comes from a
+        resolver that describes the client's machine. When there is none - a client on
+        another machine, a resolver that failed - the line asks: a name nobody can check
+        is a name that could run. When there is one, the answer is the resolved path, and
+        the executable types are matched against that rather than against the typed word.
+        """
+        if not self.live:
+            return None
+        target = str(cmd.args.get("target") or cmd.args.get("text") or "")
+        resolved: str | None = None
+        if self.open_resolver is not None:
+            try:
+                resolved = await self.open_resolver(target)
+            except Exception:
+                resolved = None
+        if not resolved:
+            return Verdict(
+                "confirm",
+                f"nothing here can say what {quote(target)} opens, and a name that cannot be checked is a name "
+                "that could run a program, so I am asking first",
+                code=FOCUS,
+            )
+        if runs_when_opened(resolved):
+            return Verdict(
+                "confirm",
+                f"opening {quote(resolved)} runs a program rather than showing a document, so I am asking first",
+                code=FOCUS,
+            )
+        return None
+
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
         if cmd.verb in SHELL_VERBS:
             # `run` and `write` act with no screen to read afterwards and nothing to
@@ -825,6 +882,8 @@ class SafetyGate:
         blocked = command_refusal(cmd, self.desktop_app(), self._elements(cmd, targets))
         if blocked:
             return Verdict("deny", blocked)
+        if cmd.verb == "open" and (opened := await self._open_verdict(cmd)) is not None:
+            return opened
         verdict = self.rule_check(cmd, held)
         if verdict is not None and verdict.action == "deny":
             return verdict

@@ -957,6 +957,20 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from .disclosure import planner_destination
 
     gate.clipboard_destination = planner_destination(cfg, getattr(provider, "name", "") or "")
+
+    async def _resolve_open(target: str) -> str | None:
+        """What `open <target>` would open. A terminal run is always this machine."""
+        from . import opening
+
+        try:
+            resolved = opening.resolve(target, apps=opening.app_index())
+        except Exception:
+            return None
+        if not resolved.ok or resolved.target is None:
+            return None
+        return str(resolved.target)
+
+    gate.open_resolver = _resolve_open
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain

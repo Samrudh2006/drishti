@@ -43,6 +43,12 @@ def gate(strict: bool = True, approve: bool = True) -> tuple[SafetyGate, Asked]:
     asked = Asked(approve)
     built = SafetyGate(decider=None, live=True, confirmations=False, confirm=asked, platform="windows", threshold=1.0)
     built.strict_action_provenance = strict
+
+    async def resolve(target: str) -> str | None:
+        """This machine's answer for a name: an installed program, no extension."""
+        return f"/usr/bin/{target}" if target else None
+
+    built.open_resolver = resolve
     return built, asked
 
 
