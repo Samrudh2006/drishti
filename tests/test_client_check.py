@@ -90,9 +90,12 @@ def run_check(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str
     return code, out
 
 
-def test_a_transcript_and_a_count_pass(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_transcript_and_a_count_pass_when_a_line_that_acts_was_carried(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     said = '{"type": "say", "data": {"text": "typed the line"}}'
-    code, out = run_check(monkeypatch, capsys, [CREATED, said, updated("done", elements=26)])
+    typed = '{"type": "computer.commands", "data": {"cmds": [{"cmd_id": "1", "line": "press enter"}]}}'
+    code, out = run_check(monkeypatch, capsys, [CREATED, typed, said, updated("done", elements=26)])
     assert code == trouble.EXIT_OK, out
     assert "transcript: typed the line" in out
     assert "elements: 26" in out
@@ -147,8 +150,9 @@ def test_an_instruction_that_asks_for_typing_must_carry_a_type_line(
     pass, which is exactly what happened on the runner at 19:00.
     """
     said = '{"type": "say", "data": {"text": "Notepad is open"}}'
+    acted = '{"type": "computer.commands", "data": {"cmds": [{"cmd_id": "1", "line": "press enter"}]}}'
     code, out = run_check(
-        monkeypatch, capsys, [CREATED, said, updated("done", elements=26)], "--require", "type"
+        monkeypatch, capsys, [CREATED, acted, said, updated("done", elements=26)], "--require", "type"
     )
     assert code == trouble.EXIT_NO_ACTION == 10, out
     assert "asked for a 'type' line and none was carried" in out
@@ -216,7 +220,25 @@ def test_an_error_beside_a_transcript_is_printed_and_does_not_change_the_verdict
     """A run that said something and also errored keeps its own statuses; the error is
     still printed, because a person reading the check needs both facts."""
     said = '{"type": "say", "data": {"text": "typed the line"}}'
+    acted = '{"type": "computer.commands", "data": {"cmds": [{"cmd_id": "1", "line": "press enter"}]}}'
     refusal = '{"type": "error", "data": {"code": "stuck", "message": "the model did not answer in time"}}'
-    code, out = run_check(monkeypatch, capsys, [CREATED, said, refusal, updated("done", elements=26)])
+    code, out = run_check(monkeypatch, capsys, [CREATED, acted, said, refusal, updated("done", elements=26)])
     assert code == trouble.EXIT_OK, out
     assert "error: stuck: the model did not answer in time" in out
+
+
+def test_a_run_that_carried_no_action_is_not_a_pass(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Measured on the benchmark window: two runs passed with an empty fixture log.
+
+    The run carried `move` lines and no click, so there was nothing in the click list to
+    fail on, and the check reported a pass over a window that never saw a press. A run
+    in which no line that changes the screen was carried out has no result.
+    """
+    said = '{"type": "say", "data": {"text": "the screen settled"}}'
+    moved = '{"type": "computer.commands", "data": {"cmds": [{"cmd_id": "1", "line": "move 375 367"}]}}'
+    code, out = run_check(monkeypatch, capsys, [CREATED, moved, said, updated("done", elements=26)])
+    assert code == trouble.EXIT_NO_ACTION == 10, out
+    assert "nothing was carried out" in out
+    assert "no line that changes the screen ran" in out

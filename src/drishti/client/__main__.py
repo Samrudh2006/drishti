@@ -975,6 +975,25 @@ def check_instruction(args: argparse.Namespace) -> int:
             # pointer that never moved is the failure this catches.
             print(f"check: fail, the click aimed at {aimed} and the pointer was at {landed}", flush=True)
             return trouble.EXIT_CLICK_MISSED
+    # A transcript and a count are not the same as doing the work, and neither is a
+    # pointer that moved. Measured on the benchmark window: two runs exited 0 with
+    # a pass against a fixture whose own log was empty, because the run carried
+    # `move` lines and no click, so the click list was empty and the loop had nothing to
+    # fail on. A run in which no line that changes the screen was carried out has no
+    # result to report, and a pass is the one thing it must not be.
+    from drishti.engine.commands import MUTATING
+
+    # Whether a line ran is a separate question, answered by the click and `--require`
+    # checks below: this gate is about a run that carried nothing that could change the
+    # screen at all.
+    acted = [c for c in report.commands if str(c.get("line", "")).split()[:1][:1] and str(c.get("line", "")).split()[0] in MUTATING]
+    if not acted:
+        print(
+            "check: fail, nothing was carried out: no line that changes the screen ran, "
+            f"so this run has no result ({len(report.commands)} line(s) were carried in all)",
+            flush=True,
+        )
+        return trouble.EXIT_NO_ACTION
     # A transcript and a count are not the same as doing the work. An instruction with
     # two halves - open this, then type that - can come back with a clean transcript, a
     # real element count and no click, while the model only ever reports the first half.
