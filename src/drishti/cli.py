@@ -866,6 +866,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     # to build the hosted provider directly, so `drishti run` with a local model in
     # config and no key failed on the key while the app's session worked.
     from drishti import offline
+    from drishti.engine import local_llm as local_llm_module
     from drishti.engine.local_llm import pair
 
     async def tell(sentence: str) -> None:
@@ -1013,6 +1014,9 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             artifact_dir=cfg.artifact_dir,
             dry_run=not live,
             show_events=not args.quiet,
+            # A small local model with nothing behind it reads the compact prompt;
+            # every other turn keeps the full one (local_llm.answers_alone).
+            compact_prompt=local_llm_module.answers_alone(cfg),
         ),
     )
 

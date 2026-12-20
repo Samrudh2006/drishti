@@ -276,6 +276,35 @@ def _hosted_key(config: Config, spec: str) -> bool:
     return vendor is None or vendor not in config.key_envs or bool(config.api_key(vendor))
 
 
+def answers_alone(config: Config | None = None) -> bool:
+    """Whether the planner that answers this turn is the local model with nothing behind it.
+
+    `pair()` puts a local model in front of a hosted provider, and a slow local model
+    hands the turn over. Two setups have nothing behind the local one: offline, where
+    the local model is the only provider, and a hosted provider with no key, which
+    raises at its first call. There the local model plans the whole turn, and that is
+    the case the compact prompt was measured for: `qwen2.5:1.5b` on a CPU laptop went
+    from 2,619 prompt tokens and an 88 s cold `prompt_eval` to 319 tokens and 7 s.
+    A machine set to a mid or large local model keeps the full prompt, because it has
+    the speed to read it and the compact prompt names four verbs instead of all of them.
+    """
+    config = config or Config()
+    tier = str(getattr(config, "local_tier", "") or "").strip()
+    if tier in ("mid", "large"):
+        return False
+    from drishti import offline
+
+    if offline.on(config):
+        return True
+    if _hosted_key(config, str(getattr(config, "provider", "") or "")):
+        return False
+    # No usable hosted provider: the only thing that can answer is the local model,
+    # named in config or the one already running here (`local_when_no_key`).
+    return bool(str(getattr(config, "local_llm", "") or "").strip()) or bool(
+        getattr(config, "local_when_no_key", True)
+    )
+
+
 def model_on_machine(config: Config, state: LocalState, spec: str = "") -> str:
     """The model a running server has that can see a screen, named as a spec.
 

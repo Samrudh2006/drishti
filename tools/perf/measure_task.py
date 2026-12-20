@@ -32,7 +32,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from drishti.brain.prompt import system_prompt  # noqa: E402
+from drishti.brain.prompt import compact_system_prompt, system_prompt  # noqa: E402
+from drishti.elements import parse_table  # noqa: E402
+from drishti.structure.elements import Element, Rect, Snapshot  # noqa: E402
 
 DRISHTI_EXE = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Drishti" / "drishti" / "drishti.exe"
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
@@ -78,41 +80,49 @@ SAMPLE_NOTEPAD_ELEMENTS = [
     {"depth": 2, "type": "Button", "name": "Close", "automation_id": "", "rect": (806, 154, 854, 184)},
 ]
 
-COMPACT_SYSTEM = (
-    "You are Drishti, a Windows agent. Reply with command lines ONLY (no prose, no markdown).\n"
-    "Commands:\n"
-    'click X Y | type "text" | press KEY[+KEY] | done "summary"\n'
-    "Use the element table below. Focus the target control if needed, then act."
-)
+COMPACT_SYSTEM = compact_system_prompt("windows")
 
 
 def est_tokens(text: str) -> int:
     return max(1, (len(text) + 3) // 4) if text else 0
 
 
+def _table(elements: list[dict[str, Any]]) -> Any:
+    """The captured rows as the client's own `ax.elements` payload."""
+    rows = []
+    for n, el in enumerate(elements, 1):
+        left, top, right, bottom = el["rect"]
+        rows.append({
+            "n": n,
+            "role": str(el["type"]).lower(),
+            "name": el["name"] or None,
+            "x": left,
+            "y": top,
+            "w": right - left,
+            "h": bottom - top,
+        })
+    return parse_table({"table": "perf", "frame_seq": 1, "frame": [1920, 1080], "elements": rows})
+
+
 def format_elements(elements: list[dict[str, Any]], *, compact: bool) -> str:
-    if not compact:
-        lines = []
-        for idx, el in enumerate(elements, 1):
-            lines.append(
-                f"#{idx} depth={el['depth']} type={el['type']} name={el['name']!r} "
-                f"automation_id={el['automation_id']!r} rect={el['rect']}"
-            )
-        return "\n".join(lines)
-    # Compact: actionable, named, non-empty rect, no rect/automation_id unless needed
-    lines = []
-    idx = 0
-    for el in elements:
-        l, t, r, b = el["rect"]
-        if r <= l or b <= t:
-            continue
-        if el["type"] not in {"Button", "Document", "Edit", "MenuItem", "Tab", "ComboBox"}:
-            continue
-        if not el["name"]:
-            continue
-        idx += 1
-        lines.append(f"#{idx} {el['type'].lower()} \"{el['name']}\"")
-    return "\n".join(lines)
+    """The element lines the engine would send, from the shipped renderers.
+
+    This used to be its own two formats - a verbose one for the "full" column and a
+    third one for the compact column - so the token counts in docs/real-laptop-evidence.md
+    were about strings no model was ever sent. Both columns now come from the code the
+    product runs: `ElementTable.lines()` for the full lane, `Snapshot.render_compact()`
+    for the small-model one.
+    """
+    if compact:
+        snapshot = Snapshot([
+            Element(eid=str(el.get("automation_id") or ""), role=str(el["type"]).lower(),
+                    name=el["name"], rect=Rect(el["rect"][0], el["rect"][1],
+                                               el["rect"][2] - el["rect"][0], el["rect"][3] - el["rect"][1]),
+                    depth=int(el.get("depth", 1)))
+            for el in elements
+        ])
+        return snapshot.render_compact()
+    return "\n".join(_table(elements).lines(space="pixels"))
 
 
 def measure_process_start() -> float:
@@ -267,7 +277,7 @@ def main() -> int:
     print(f"  prompt tokens      : {med['prompt_eval_count']:.0f} (exact Ollama prompt_eval_count)")
     print(f"  model first token  : {med['first_token_ms']:.1f} ms")
     print(f"  model total        : {med['model_total_ms']:.1f} ms")
-    print(f"  turns              : 1 (single-turn probe)")
+    print("  turns              : 1 (single-turn probe)")
     print(f"  TOTAL wall clock   : {med['wall_ms']:.1f} ms")
 
     stages = [

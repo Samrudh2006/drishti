@@ -52,8 +52,10 @@ Cells marked **Not measured** were not run on this laptop and are not estimated.
 | `qwen3-vl:2b`, full prompt | `2621` | `77,282 ms` | `15,695.4 ms` | `15,695.4 ms` | `''` (all 64 tokens in `message.thinking`) |
 | `qwen3-vl:2b`, compact + `think: false` | `234` | `771 ms` | `7,899.1 ms` | `7,899.1 ms` | `''` (Ollama `0.40.25` still emitted `<think>`) |
 | `qwen2.5:1.5b`, full prompt | `2619` | `88,357 ms` | `459.4 ms` | `1,515.3 ms` | `'type "Hello, world!"'` |
-| `qwen2.5:1.5b`, `compact_system_prompt()` + `render_compact()` | `319` | `7,020 ms` | `173.1 ms` | `2,639.4 ms` | `'click 509 470\ntype "hello"\npress KEY "Enter"'` |
+| `qwen2.5:1.5b`, compact prompt + compact elements (harness-built) | `319` | `7,020 ms` | `173.1 ms` | `2,639.4 ms` | `'click 509 470\ntype "hello"\npress KEY "Enter"'` |
 | `qwen2.5:1.5b`, concrete `press enter` + no-pipe rule | `240` | `5,971 ms` | — | `5,971 ms` (1 non-streaming call) | `'click 509 470\ntype "hello"\npress enter\nclick 830 169'` |
+
+The compact rows were measured with `tools/perf/measure_task.py` as it was on 20 December, which built its own compact prompt and element lines: the counts are exact Ollama token counts of those strings, not of `compact_system_prompt()` and `Snapshot.render_compact()`. The harness now renders both columns with the shipped functions, so a re-run on this laptop is what puts exact counts on the code the product sends.
 
 ## What Is Not Measured Here
 

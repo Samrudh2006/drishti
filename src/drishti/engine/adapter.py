@@ -36,6 +36,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, S
 from drishti.failures import row as failure_row
 from drishti.redact import redact
 from drishti.brain.loop import BrainConfig
+from drishti.brain.prompt import compact_system_prompt
 from drishti.engine.types import Message
 
 from . import aim
@@ -1122,32 +1123,39 @@ class OurBrain:
         app = str(frame.meta.get("app") or "") or self._front_app()
         if app:
             hints.append(untrusted_text(Source.WINDOW, app))
-        system = context_module.system_prompt(
-            space=space,
-            # Our engine takes no pointer lane - the session drops that argument -
-            # so this is False by construction rather than a read of a field the
-            # object does not have, which used to answer "" and say the same thing
-            # by accident.
-            pointer=False,
-            # The table is read whether or not anything can act on it: the safety gate
-            # and the element count need it. The prompt section is a different
-            # question - it tells the model to prefer `press #N` - so it is only sent
-            # when the client says it carries those lines. Otherwise the planner is
-            # pointed at a lane that answers "this client cannot act on element #3
-            # yet", and a task that a coordinate click would have finished fails on
-            # our own gap.
-            elements=bool(elements) and bool(getattr(self.cfg, "elements_actionable", True)),
-            # `language` is the field on this object. It was read as `stt_language`,
-            # which is Config's name for it, so the read answered "" and the
-            # planner prompt never carried the language hint: the model was told
-            # nothing about the language the person speaks, whatever the detector
-            # found. It now gets the sentence the vendored prompt has always had.
-            language=str(getattr(self.config, "language", "") or ""),
-            # The client's OS, not the brain's: a Linux brain driving a Windows
-            # client was writing the macOS prompt, so the planner was told cmd+space
-            # on a machine that has no cmd key. One function answers that question.
-            platform=context_module.client_platform(self.config),
-        )
+        platform = context_module.client_platform(self.config)
+        if bool(getattr(self.cfg, "compact_prompt", False)):
+            # A small local model answering on its own gets the static prompt it was
+            # measured with; every other turn keeps the full one, because the compact
+            # prompt names four verbs and the full one names the rest.
+            system = compact_system_prompt(platform)
+        else:
+            system = context_module.system_prompt(
+                space=space,
+                # Our engine takes no pointer lane - the session drops that argument -
+                # so this is False by construction rather than a read of a field the
+                # object does not have, which used to answer "" and say the same thing
+                # by accident.
+                pointer=False,
+                # The table is read whether or not anything can act on it: the safety gate
+                # and the element count need it. The prompt section is a different
+                # question - it tells the model to prefer `press #N` - so it is only sent
+                # when the client says it carries those lines. Otherwise the planner is
+                # pointed at a lane that answers "this client cannot act on element #3
+                # yet", and a task that a coordinate click would have finished fails on
+                # our own gap.
+                elements=bool(elements) and bool(getattr(self.cfg, "elements_actionable", True)),
+                # `language` is the field on this object. It was read as `stt_language`,
+                # which is Config's name for it, so the read answered "" and the
+                # planner prompt never carried the language hint: the model was told
+                # nothing about the language the person speaks, whatever the detector
+                # found. It now gets the sentence the vendored prompt has always had.
+                language=str(getattr(self.config, "language", "") or ""),
+                # The client's OS, not the brain's: a Linux brain driving a Windows
+                # client was writing the macOS prompt, so the planner was told cmd+space
+                # on a machine that has no cmd key. One function answers that question.
+                platform=platform,
+            )
         screen = VendoredFrame(
             jpeg=frame.jpeg,
             width=frame.width,

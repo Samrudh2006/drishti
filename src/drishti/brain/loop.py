@@ -55,7 +55,7 @@ from drishti.telemetry import Telemetry
 from drishti.engine.token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
-from drishti.brain.prompt import build_context, system_prompt
+from drishti.brain.prompt import build_context, compact_system_prompt, system_prompt
 from drishti.intelligence import brief
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
@@ -173,6 +173,13 @@ class BrainConfig:
     # refused here with feedback, and the rest of that turn is skipped: its
     # typing would land in the target app instead.
     background: bool = False
+    # The planner is a small local model with nothing behind it: offline, or a
+    # hosted provider with no key (local_llm.answers_alone). The prompt is then
+    # the static compact one (brain.prompt.compact_system_prompt), measured on
+    # `qwen2.5:1.5b` at 2,619 prompt tokens down to 319 with the compact element
+    # list. A caller that says nothing keeps the full prompt, so a hosted turn
+    # is never handed a prompt that names fewer verbs than it has.
+    compact_prompt: bool = False
     runs_dir: str = ""  # where the served action journal is kept; "" = no journal
     # Where this machine keeps what it remembers (the work memory, beside the lessons
     # and the notes). "" is a brain with nowhere to keep one - a test, a bench - and
@@ -1400,17 +1407,23 @@ class Brain:
             self._log("no-vision", model=self.provider.name, dropped=len(frames) + len(self.extra_images))
         images = images_for(self.provider, frames, self.extra_images)
         self.extra_images = []
-        prompt = system_prompt(
-            self.space,
-            pointer=self.pointer is not None and not self.cfg.guide,
-            elements=bool(table),
-            guide=self.cfg.guide,
-            platform=self.cfg.platform,
-            language=self.cfg.language,
-            app_client=self.cfg.app_client,
-            draw=self.cfg.draw,
-            draw_visible=self.cfg.draw_visible,
-        )
+        if self.cfg.compact_prompt:
+            # A small local model answering on its own: the static prompt it was
+            # measured with, which names the four verbs that lane uses and nothing
+            # else. Everything below the prompt is unchanged.
+            prompt = compact_system_prompt(self.cfg.platform)
+        else:
+            prompt = system_prompt(
+                self.space,
+                pointer=self.pointer is not None and not self.cfg.guide,
+                elements=bool(table),
+                guide=self.cfg.guide,
+                platform=self.cfg.platform,
+                language=self.cfg.language,
+                app_client=self.cfg.app_client,
+                draw=self.cfg.draw,
+                draw_visible=self.cfg.draw_visible,
+            )
         messages = [Message("system", prompt), Message("user", context)]
         self.print(
             f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "

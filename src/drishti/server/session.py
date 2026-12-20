@@ -1457,6 +1457,7 @@ class Session:
         # the sentence above is what a person hears when it hands the turn over.
         # No local model in config, or a provider the client asked for by name:
         # the provider is exactly what it was before this existed.
+        from drishti.engine import local_llm as local_llm_module
         from drishti.engine.local_llm import pair
 
         # The first run's demo, when a person pressed that row: a scripted model with no
@@ -1591,6 +1592,9 @@ class Session:
                 # Element lines are carried out by whoever is on the other end, so the
                 # planner is only offered them when that side says it can.
                 elements_actionable=self.elements_actionable(),
+                # A small local model with nothing behind it reads the compact prompt;
+                # every other turn keeps the full one (local_llm.answers_alone).
+                compact_prompt=local_llm_module.answers_alone(cfg),
             ),
             **look,
             **reread,
