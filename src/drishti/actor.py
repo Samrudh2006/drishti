@@ -323,6 +323,11 @@ class WaitTimedOut(RuntimeError):
         self.words = words
 
 
+# What Windows starts through the shell rather than as a program image. A shortcut is
+# the common one: the Start Menu is full of them, and the app index resolves a name to
+# one whenever the machine has a shortcut and no App Paths entry for it.
+SHELL_STARTED = (".lnk", ".url", ".appref-ms")
+
 EXECUTABLES = {
     "notepad": "notepad.exe",
     "calculator": "calc.exe",
@@ -757,6 +762,10 @@ class DesktopActor:
             opening.open_uri(target)
             self.notes.append(f"opened {target}")
             return
+        if os.path.isfile(target) and target.lower().endswith(SHELL_STARTED):
+            target = self._through_the_shortcut(target)
+            if not target:
+                return
         if os.path.isfile(target):
             name, argument = target, ""
         else:
@@ -808,6 +817,27 @@ class DesktopActor:
                 time.sleep(0.3)  # let the window paint before the next frame
                 return
         self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
+
+    def _through_the_shortcut(self, shortcut: str) -> str:
+        """The program a shortcut names, or "" when the shell has already started it.
+
+        A `.lnk` is not a program image: CreateProcess refuses it with WinError 193, "not
+        a valid Win32 application", which is what `open Notepad` got on the runner when
+        the app index resolved the name to its Start Menu shortcut (run 50691555938,
+        our-engine (typing) job 156419785716 - the line was refused and the frame had no
+        window to photograph). The names this build already knows are started as the
+        program itself, so its window is still found, focused and captured. Anything
+        else goes to the shell, the way Explorer starts it; there is then no window of
+        ours to wait for, and the note says which of the two happened.
+        """
+        stem = os.path.splitext(os.path.basename(shortcut))[0]
+        known = EXECUTABLES.get(stem.lower(), "")
+        if known:
+            self.notes.append(f"{shortcut} is a shortcut to {known}")
+            return resolve_executable(known)
+        opening.open_uri(shortcut)
+        self.notes.append(f"opened the shortcut {shortcut} through the shell")
+        return ""
 
     def _type(self, text: str, *, preserve_focus: bool = False) -> int:  # pragma: no cover - calls SendInput/user32, needs a Windows desktop
 

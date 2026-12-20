@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import ntpath
 import time
 from pathlib import Path
 from typing import Any
@@ -565,3 +566,61 @@ def test_a_focus_wait_keeps_waiting_when_windows_does_not_answer() -> None:
     actor._user32 = lambda: user32  # type: ignore[method-assign]
     actor._wait_foreground(4242, seconds=5)
     assert user32.asked == 2, "an error from Windows ended the wait or was read as success"
+
+
+def _an_actor(monkeypatch: Any, files: dict[str, bool]) -> Any:
+    """A DesktopActor with the Windows calls it makes replaced by recorders.
+
+    `_open` reaches the desktop in four places: the shell, the process launch, the
+    window lookup and the window wait. On a build box only the first three can be
+    answered, and answering them is what lets this test say which program was started.
+    """
+    from drishti import actor as actor_module
+
+    started: list[list[str]] = []
+    shelled: list[str] = []
+    # These paths are Windows paths, and this file runs wherever the suite runs: without
+    # ntpath, `os.path.basename` does not split on a backslash and the shortcut's own
+    # name - the thing this whole fix turns on - comes back as the whole path.
+    monkeypatch.setattr(actor_module.os.path, "basename", ntpath.basename)
+    monkeypatch.setattr(actor_module.os.path, "isfile", lambda path: bool(files.get(path)))
+    monkeypatch.setattr(actor_module.os.path, "isdir", lambda path: False)
+    monkeypatch.setattr(actor_module.subprocess, "Popen", lambda argv, **kw: started.append(list(argv)))
+    monkeypatch.setattr(actor_module.opening, "open_uri", shelled.append)
+    actor = DesktopActor.__new__(DesktopActor)
+    actor.notes = []
+    actor.window = None
+    actor.title = ""
+    actor.candidates = ()
+    actor.exe = ""
+    actor._window_of = lambda exe: None  # type: ignore[method-assign]
+    actor._focus = lambda window: None  # type: ignore[method-assign]
+    actor.window_wait = lambda exe: 0.0  # type: ignore[method-assign]
+    return actor, started, shelled
+
+
+def test_a_shortcut_is_opened_as_the_program_it_names(monkeypatch: Any) -> None:
+    """A `.lnk` is not a program image, and CreateProcess says so in WinError 193.
+
+    Run 50691555938, our-engine (typing) job 156419785716: the app index resolved
+    "Notepad" to its Start Menu shortcut, the client launched the shortcut as a program,
+    and Windows refused it with "not a valid Win32 application" - so the line was
+    refused and the frame had no window to photograph.
+    """
+    shortcut = r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"
+    actor, started, shelled = _an_actor(monkeypatch, {shortcut: True})
+    actor._open(shortcut)
+    assert started == [["notepad.exe"]], f"the shortcut was launched as a program: {started}"
+    assert not any(line.lower().endswith(".lnk") for line in started[0]), started
+    assert shelled == [], "a shortcut to a known program was handed to the shell anyway"
+    assert "shortcut to notepad.exe" in " ".join(actor.notes), actor.notes
+
+
+def test_a_shortcut_to_something_unknown_is_started_by_the_shell(monkeypatch: Any) -> None:
+    """The shell is what Explorer uses, and it is the only thing that knows this one."""
+    shortcut = r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Wibbleflop.lnk"
+    actor, started, shelled = _an_actor(monkeypatch, {shortcut: True})
+    actor._open(shortcut)
+    assert shelled == [shortcut], f"the shell was not asked to start it: {shelled}"
+    assert started == [], f"an unknown shortcut was launched as a program: {started}"
+    assert "through the shell" in " ".join(actor.notes), actor.notes
