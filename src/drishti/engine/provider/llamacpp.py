@@ -46,6 +46,22 @@ class LlamaCppProvider(OpenAICompatibleProvider):
     def __init__(self, model: str = DEFAULT_MODEL, base_url: str = DEFAULT_BASE_URL):
         super().__init__(model or DEFAULT_MODEL, None, base_url.rstrip("/") or DEFAULT_BASE_URL, vendor="llamacpp")
 
+    def payload(self, messages: Any, images: Any, max_tokens: int) -> dict[str, Any]:
+        """The request, with the line grammar attached.
+
+        A GGUF this machine runs is usually small, and a small model asked for a line
+        invents syntax: `click 2 375 right`, `move #2 375`, `press #2 right` - measured on
+        the benchmark window, six of ten attempts. The grammar is generated from the
+        engine's own verb table (`engine/linegrammar.py`), so the decoder cannot produce
+        a line the parser refuses, and `say "..."` is in it so the model can still answer
+        that it cannot see what was asked for.
+        """
+        from drishti.engine.linegrammar import GBNF
+
+        body = super().payload(messages, images, max_tokens)
+        body["grammar"] = GBNF
+        return body
+
 
 @dataclass(frozen=True)
 class Loaded:
