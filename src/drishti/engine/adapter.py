@@ -43,7 +43,7 @@ from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from .provenance import Source, untrusted_text
-from .frameage import STALE_AFTER_MS, age_ms, staleness, verified_s
+from .frameage import STALE_AFTER_MS, age_ms, captured_s, staleness, verified_s
 from .journal import Journal
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError, images_for
@@ -1613,6 +1613,25 @@ class OurBrain:
         found = staleness(self._shown, self.clock.now(), verified=self._verified_for(self._shown))
         return found.detail if found.stale else ""
 
+    def _held_still_s(self, frame: OurFrame | None) -> float | None:
+        """When the screen was last seen holding this frame's pixels, or None.
+
+        The ring keeps the unbroken run of frames the client's own gate says are the
+        same picture (`ring.unchanged_run`). A frame the model was shown inside that run
+        is a frame whose pixels are still the screen, however long the model took to
+        answer - which is the fact that makes a slow local model usable at all. A frame
+        taken before the run began is not: the screen changed after it was captured, and
+        that answer is None.
+        """
+        if frame is None:
+            return None
+        ring = getattr(self, "ring", None)
+        ask = getattr(ring, "held_still_at", None)
+        if not callable(ask):
+            return None
+        found = ask(captured_s(frame))
+        return float(found) if isinstance(found, (int, float)) and not isinstance(found, bool) else None
+
     def _verified_for(self, frame: OurFrame) -> float | None:
         """When the client last checked this frame's pixels, read from the ring.
 
@@ -1621,15 +1640,16 @@ class OurBrain:
         frame, so it is looked up by sequence rather than read from the copy: a copy
         made two seconds ago cannot know about a look made since.
         """
-        ring = getattr(self, "ring", None)
-        latest = getattr(ring, "latest", None)
-        if not callable(latest):
-            return None
-        seq = getattr(frame, "seq", None)
-        for held in latest(8) or []:
-            if seq is not None and getattr(held, "seq", None) == seq:
-                return verified_s(held)
-        return None
+        # The frame's own record first: a look this brain took and stamped on it.
+        held = verified_s(frame)
+        if held is not None:
+            return held
+        # Then the client's own answer, kept by the session as a run of matching frames.
+        # It is asked by the frame's capture time rather than by looking the frame up in
+        # the ring: the ring holds eight frames, and a model turn of forty seconds leaves
+        # the frame it was shown far outside them - which is why this lookup answered
+        # None on every slow machine and the line was refused for the picture's age.
+        return self._held_still_s(frame)
 
     def _look_first(self) -> None:
         """Ask for one fresh look at the screen before a coordinate line goes out.
@@ -1652,6 +1672,29 @@ class OurBrain:
             return None
         found = age_ms(self._shown, self.clock.now(), verified=self._verified_for(self._shown))
         return None if found is None else found / 1000.0
+
+    def _held_still_note(self, decision: Decision) -> str:
+        """The suffix a line carries when the client's gate says the screen held still.
+
+        A coordinate line is allowed past the age bound only by this fact, and a person
+        reading the log must be able to tell a click on a fresh look from a click on a
+        picture that was old but whose pixels the client says have not moved since.
+        """
+        if decision.on_element or self._shown is None or self.clock is None:
+            return ""
+        # The picture's own age, without the run: a line the bound would have refused.
+        raw = age_ms(self._shown, self.clock.now())
+        if raw is None or raw <= STALE_AFTER_MS:
+            return ""
+        held = self._held_still_s(self._shown)
+        if held is None:
+            return ""
+        age = raw / 1000.0
+        _trace(
+            f"line {decision.summary()!r} was written from a frame {age:.1f} s old; the client's own gate says "
+            f"the screen has held those pixels since, last confirmed {max(0.0, self.clock.now() - held):.1f} s ago"
+        )
+        return " (the screen held still since that frame was taken)"
 
     def _element_line_is_old(self, decision: Decision) -> None:
         """Say that an element line was carried past the age bound, and why it may be.
@@ -1755,7 +1798,7 @@ class OurBrain:
             return Outcome(True, verified=False, detail=f"sent {verb} (not an action)")
         if decision.verb in TYPING_VERBS:
             return self._outcome_typed(result, decision, f"sent {verb}")
-        outcome = self._outcome(result, f"sent {verb}")
+        outcome = self._outcome(result, f"sent {verb}{self._held_still_note(decision)}")
         landed = self._landed(decision)
         if landed:
             outcome.detail = f"{outcome.detail}, and it landed on {landed}"

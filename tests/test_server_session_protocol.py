@@ -567,3 +567,47 @@ def test_closing_a_session_that_started_nothing_is_quiet() -> None:
     s = session()
     asyncio.run(s.close())
     assert s.ws.of_kind("error") == []
+
+
+# ---------------------------------- the client's own "these pixels did not change"
+
+
+def test_a_frame_the_client_says_matches_its_predecessor_extends_the_run() -> None:
+    """The session keeps the client's answer as a run the brain can act on.
+
+    Only the client sees the screen as it was captured, so only its answer may say the
+    pixels have not moved. The run is what lets a line be posted on a machine slower
+    than the staleness bound, so a session that dropped the answer would leave every
+    slow machine refusing every line - which is the defect this run exists to fix.
+    """
+    s = session()
+    from drishti.engine.types import Frame
+
+    first = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=10.0))
+    send(s, "media.frame.meta", {"seq": first.seq, "unchanged": True})
+    second = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=11.0))
+    send(s, "media.frame.meta", {"seq": second.seq, "unchanged": True})
+    assert s.ring.held_still_at(10.0) == 11.0, "the client's answer never reached the ring"
+
+
+def test_a_frame_that_changed_breaks_the_run() -> None:
+    s = session()
+    from drishti.engine.types import Frame
+
+    first = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=10.0))
+    send(s, "media.frame.meta", {"seq": first.seq, "unchanged": True})
+    moved = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=11.0))
+    send(s, "media.frame.meta", {"seq": moved.seq, "unchanged": False})
+    assert s.ring.held_still_at(10.0) is None
+
+
+def test_a_frame_that_says_nothing_about_the_pixels_breaks_the_run() -> None:
+    """Nobody saying is not the screen holding still."""
+    s = session()
+    from drishti.engine.types import Frame
+
+    first = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=10.0))
+    send(s, "media.frame.meta", {"seq": first.seq, "unchanged": True})
+    quiet = s.ring.push(Frame(jpeg=b"\xff\xd8\xff\xd9", width=10, height=6, t=11.0))
+    send(s, "media.frame.meta", {"seq": quiet.seq})
+    assert s.ring.held_still_at(10.0) is None, "a silent frame was read as a match"

@@ -440,3 +440,50 @@ def test_a_fresh_element_line_does_not_claim_the_exemption(capsys: pytest.Captur
     run(ours)
     out = capsys.readouterr().out
     assert "the age bound does not apply" not in out, out
+
+
+# -- a slow model on a screen the client says has not moved ------------------
+
+
+def _held_still(ours: OurBrain, since: float = 0.5) -> None:
+    """The client's own gate says the pixels have not changed since `since`."""
+    ring = ours.ring
+    ring.unchanged_run(True, since)
+    ring.unchanged_run(True, ours.clock.now())
+
+
+def test_a_coordinate_line_is_posted_when_the_client_says_the_screen_held_still() -> None:
+    """The fact that makes a slow local model usable: the pixels did not move.
+
+    Measured on the real lane: a 1581-token prompt on one vCPU takes 35-50 s, so every
+    line was refused for the picture's age. The client is the only end that sees the
+    pixels as captured, and its own gate's answer - kept by the session as an unbroken
+    run of matching frames - is what says the screen has not moved since.
+    """
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    _old_picture(ours)
+    _held_still(ours)
+    result = run(ours)
+    assert "click 10 20" in sink.seen, "a still screen was refused for the picture's age"
+    assert result.status == "done", result.status
+
+
+def test_a_coordinate_line_is_refused_when_the_run_began_after_the_frame() -> None:
+    """The screen changed after the model was shown it: the frame is not the screen."""
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    _old_picture(ours)
+    ours.ring.unchanged_run(True, 39.0)  # a run that starts after the shown frame at 0.5
+    ours.ring.unchanged_run(True, 40.0)
+    result = run(ours)
+    assert "click 10 20" not in sink.seen, "a frame the screen had moved past was clicked"
+    assert result.status == "nothing sent", result.status
+
+
+def test_the_outcome_says_the_screen_held_still(capsys: pytest.CaptureFixture[str]) -> None:
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    _old_picture(ours)
+    _held_still(ours)
+    run(ours)
+    out = capsys.readouterr().out
+    assert "the client's own gate says" in out, out
+    assert "the screen held still since that frame was taken" in out, out

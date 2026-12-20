@@ -146,3 +146,40 @@ def test_wait_change_after_ignores_an_unchanged_frame() -> None:
 def test_a_captured_stamp_of_the_wrong_type_falls_back_to_session_time() -> None:
     late = frame(t=11.0, changed=True, meta={"captured": "7.0"})
     assert shows_after(late, t=10.0, client_t=6.0) is True, "a string is not a clock reading"
+
+
+# -- the run of frames the client's own gate says are the same picture -------
+
+
+def test_a_frame_inside_the_run_of_matching_frames_was_held_still() -> None:
+    ring = FrameRing(size=8)
+    ring.unchanged_run(True, 100.0)
+    ring.unchanged_run(True, 101.0)
+    ring.unchanged_run(True, 140.0)
+    assert ring.held_still_at(100.0) == 140.0, "a frame from the start of the run was not covered"
+    assert ring.held_still_at(139.0) == 140.0
+
+
+def test_a_frame_taken_before_the_run_began_was_not_held_still() -> None:
+    ring = FrameRing(size=8)
+    ring.unchanged_run(True, 101.0)
+    ring.unchanged_run(True, 140.0)
+    assert ring.held_still_at(100.0) is None, "a screen that changed after the frame was called still"
+
+
+def test_a_changed_frame_breaks_the_run() -> None:
+    ring = FrameRing(size=8)
+    ring.unchanged_run(True, 100.0)
+    ring.unchanged_run(True, 101.0)
+    ring.unchanged_run(False, 102.0)
+    ring.unchanged_run(True, 103.0)
+    assert ring.held_still_at(100.0) is None
+    assert ring.held_still_at(102.5) is None, "the frame before the break is still covered"
+    assert ring.held_still_at(103.0) == 103.0
+
+
+def test_no_answer_is_not_an_answer() -> None:
+    ring = FrameRing(size=8)
+    ring.unchanged_run(True, 100.0)
+    ring.unchanged_run(False, 101.0)  # what a frame with no answer does
+    assert ring.held_still_at(100.0) is None

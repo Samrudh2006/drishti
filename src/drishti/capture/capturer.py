@@ -11,7 +11,7 @@ from PIL import Image
 
 from drishti.clock import SessionClock
 from drishti.engine.types import DisplayGeometry, Frame
-from .gate import ChangeGate, encode_jpeg
+from .gate import SURE_BELOW, ChangeGate, encode_jpeg
 from .mask import prepare
 from .ring import FrameRing
 
@@ -19,7 +19,6 @@ from .ring import FrameRing
 # A look whose score is within this share of the gate's threshold is not called an
 # unchanged screen. The gate already decided not to keep the frame; what changes here
 # is the claim attached to the frame the model will read coordinates from.
-SURE_BELOW = 0.5
 
 # How long a frame source may go without handing out a frame of its own before a
 # matching look stops counting as a verification. A source that reads the screen when

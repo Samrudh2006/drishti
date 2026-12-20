@@ -28,6 +28,10 @@ THUMB = (96, 60)
 JPEG_QUALITY = 70
 # What "no previous frame" scores. Not a real difference, just past any threshold.
 NO_COMPARISON = 255.0
+# The fraction of the threshold under which a match is called a match with room to
+# spare. A score sitting near the threshold is a change too small for the gate to call,
+# and calling one of those "unchanged" would let a stale map pass a staleness check.
+SURE_BELOW = 0.5
 # The modes `Image.reduce` can average. Palette and bilevel images cannot: Pillow
 # raises "image has wrong mode" for them, so a frame in one of those modes takes
 # the single-step route and still comes out at the right size.

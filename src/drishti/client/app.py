@@ -344,6 +344,12 @@ class Client:
         # cannot answer, so the boxes describe the picture the model was shown rather
         # than one captured a moment later.
         self._last_frame_jpeg = b""
+        # The client's own answer to "are these the same pixels as the last frame it
+        # sent?", kept as the gate's memory. This is the only end that sees the screen
+        # as it was captured, and the brain's staleness bound is a question about
+        # exactly that fact, so the answer starts here rather than being inferred from
+        # a frame's age (`capture/gate.py`, the same gate the brain's own capturer uses).
+        self._pixel_gate: Any = None
         # The last thing the picture reader said it could not do. A canvas on a machine
         # with no tesseract would otherwise write the same sentence to the log once a
         # second; the sentence is worth reading once, and a change in it is worth reading.
@@ -676,7 +682,15 @@ class Client:
             raise ValueError("unknown task action")
         await self.send(f"task.{action}", {"task_id": int(task_id)})
 
-    async def frame(self, jpeg: bytes, *, width: int, height: int, captured: float | None = None) -> None:
+    async def frame(
+        self,
+        jpeg: bytes,
+        *,
+        width: int,
+        height: int,
+        captured: float | None = None,
+        unchanged: bool | None = None,
+    ) -> None:
         """Hand over one captured frame, in the protocol's own framing.
 
         `captured` is when the picture was taken, and it goes in the header and in the
@@ -689,10 +703,21 @@ class Client:
         self._seq += 1
         stamp = time.time() if captured is None else float(captured)
         await self._ws.send(struct.pack(FRAME_HEADER, FRAME_KIND, stamp, self._seq) + jpeg)
-        await self.send(
-            "media.frame.meta",
-            {"seq": self._seq, "width": width, "height": height, "display": 1, "captured": stamp, "windows": 1},
-        )
+        meta: dict[str, Any] = {
+            "seq": self._seq,
+            "width": width,
+            "height": height,
+            "display": 1,
+            "captured": stamp,
+            "windows": 1,
+        }
+        if unchanged is not None:
+            # The client's own verdict on the pixels, sent with the frame it is about.
+            # A brain that does not know the key ignores it; a brain that does may use
+            # it as the one thing that can say "the screen has not moved since the
+            # picture you were shown".
+            meta["unchanged"] = bool(unchanged)
+        await self.send("media.frame.meta", meta)
         # What is in front, which the brain needs to choose between typing into the
         # screen and building a file from it. Reported when it changes, not with
         # every frame: the brain treats a client.state as a fresh focus report, and
@@ -701,6 +726,39 @@ class Client:
         await self.elements(width, height)
         await self.state()
         self.report.frames += 1
+
+    def _pixels_held(self, jpeg: bytes) -> bool:
+        """Whether this picture is the screen the last one showed, by the client's gate.
+
+        `True` only with room to spare: the score must be under half the gate's own
+        threshold, because a score sitting near it is a change too small to call, and
+        calling one of those "unchanged" would let a stale map pass a staleness check.
+        A picture that cannot be decoded is not a match, so a client whose own read
+        fails never claims the screen held still.
+
+        The blind spot this buys, written here because it is the cost of the answer: the
+        claim is about the moment this frame was grabbed. A dialog that appears and is
+        dismissed between two grabs - a second at this cadence - is never in a picture,
+        and a control whose pixels did not change but whose meaning did (a button that
+        now submits a different form) is not something pixels can see.
+        """
+        from io import BytesIO
+
+        from PIL import Image
+
+        from drishti.capture.gate import SURE_BELOW, ChangeGate
+
+        try:
+            with Image.open(BytesIO(jpeg)) as image:
+                image.load()
+                if self._pixel_gate is None:
+                    self._pixel_gate = ChangeGate()
+                gate: Any = self._pixel_gate
+                _keep, _changed, score = gate.check(image.convert("RGB"), time.monotonic())
+        except Exception:  # a picture this client cannot read is not a match
+            self._pixel_gate = None
+            return False
+        return bool(score < gate.threshold * SURE_BELOW)
 
     ELEMENTS_INTERVAL = 1.0
     ELEMENTS_READ_S = 1.0
@@ -1157,7 +1215,13 @@ class Client:
                 self.report.capture_error = f"{type(exc).__name__}: {exc}"
                 print(f"[drishti] screen capture stopped: {type(exc).__name__}: {exc}", flush=True)
                 return
-            await self.frame(jpeg, width=width, height=height, captured=time.time())
+            await self.frame(
+                jpeg,
+                width=width,
+                height=height,
+                captured=time.time(),
+                unchanged=self._pixels_held(jpeg),
+            )
             # The size is printed because "the screen is being sent" is a claim a person
             # can only check by watching the picture change: a still resent at 1 Hz and a
             # live grab read the same in a log that counts frames.

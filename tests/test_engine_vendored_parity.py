@@ -28,6 +28,7 @@ from drishti.engine.loop import EngineLoop, Outcome
 vendored_brain = pytest.importorskip("drishti.brain.loop")
 from drishti.act.events import HeldState  # noqa: E402
 from drishti.act.executor import ExecResult  # noqa: E402
+from drishti.capture.ring import FrameRing  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
 from drishti.engine.safety import SafetyGate  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
@@ -60,10 +61,20 @@ def vendored_frame(seq: int = 1) -> VendoredFrame:
 
 
 class Ring:
-    """The four methods the vendored loop asks a frame source for."""
+    """The four methods the vendored loop asks a frame source for.
+
+    `unchanged_run` and `held_still_at` are the real ring's, borrowed rather than
+    restated: the run of frames the client says are the same picture is the fact the
+    engines now act on, and a stub that answered it differently would test nothing.
+    """
+
+    unchanged_run = FrameRing.unchanged_run
+    held_still_at = FrameRing.held_still_at
 
     def __init__(self) -> None:
         self.frames = [vendored_frame(index) for index in range(1, 8)]
+        self.unchanged_since: float | None = None
+        self.unchanged_until: float | None = None
 
     async def wait_first(self, timeout: float = 5.0) -> VendoredFrame:
         return self.frames[0]

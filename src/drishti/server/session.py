@@ -1060,8 +1060,10 @@ class Session:
                     "display" in d and (type(d["display"]) is not int or not 0 <= d["display"] <= 0xFFFFFFFF)
                 ):
                     raise ValueError("invalid frame metadata")
+                matched_frame = None
                 for f in self.ring.latest(self.cfg.ring_size):
                     if f.seq == d["seq"]:
+                        matched_frame = f
                         f.meta.update(
                             {k: d[k] for k in ("display", "scale", "changed_rect", "region", "windows") if k in d}
                         )
@@ -1078,6 +1080,15 @@ class Session:
                             and cap <= ts
                         ):
                             f.meta["captured"] = float(cap)
+                # The client's own answer to "are these the pixels you sent last time?".
+                # It is the only end that sees the screen as it was captured, so it is
+                # the only thing that may extend the run of frames the screen held
+                # still - and a frame that does not carry the answer breaks it, because
+                # nobody saying is not the screen holding still. The run is what lets a
+                # line be posted on a machine slower than the staleness bound
+                # (`ring.held_still_at`, `adapter._verified_for`).
+                if matched_frame is not None:
+                    self.ring.unchanged_run(d.get("unchanged") is True, matched_frame.t)
                 # Readers wake on a push; this frame may only match now that
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()

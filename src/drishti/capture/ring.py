@@ -43,6 +43,13 @@ class FrameRing:
         # ties with a clock reading taken just before it, which coarse Windows clocks
         # can do.
         self.changes = 0
+        # The unbroken run of frames the CLIENT's own gate says are the same picture as
+        # the one before: the session time of the first frame in the run and of the last
+        # one. Both None when the run broke. A frame the model was shown inside this
+        # window is a frame whose pixels are still the screen, which is the one fact that
+        # can keep a line safe on a machine slower than the staleness bound.
+        self.unchanged_since: float | None = None
+        self.unchanged_until: float | None = None
 
     # -- what capture does ---------------------------------------------------
 
@@ -58,6 +65,33 @@ class FrameRing:
             waiting = self._drain()
         self._wake(waiting)
         return frame
+
+    def unchanged_run(self, matched: bool, t: float) -> None:
+        """Extend or break the run of frames the client says match their predecessor.
+
+        `matched` is the client's own answer, never an inference: a frame that does not
+        carry it breaks the run, because "nobody said" is not "the screen held still".
+        """
+        if not matched:
+            self.unchanged_since = None
+            self.unchanged_until = None
+            return
+        if self.unchanged_since is None:
+            self.unchanged_since = t
+        self.unchanged_until = t
+
+    def held_still_at(self, captured: float | None) -> float | None:
+        """When the screen was last seen holding these pixels, or None.
+
+        `captured` is the time of the frame in question. The answer is the last look
+        that matched, and only when the frame is inside the current unbroken run: a
+        frame taken before the run began was a picture of a screen that has since
+        changed, and it gets None rather than a later time.
+        """
+        since, until = self.unchanged_since, self.unchanged_until
+        if since is None or until is None or captured is None:
+            return None
+        return until if since <= float(captured) <= until else None
 
     def notify(self) -> None:
         """Wake readers after a kept frame changed in place.
