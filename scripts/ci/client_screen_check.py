@@ -838,6 +838,118 @@ def _refusal_control(
     return problems
 
 
+# A Tk window with one entry, for the measurement below. Tk is the case that decides
+# whether "no edit control, so refuse" is safe: a Tk toplevel handles WM_CHAR itself, so it
+# takes the characters in its own window and nowhere else.
+TK_ENTRY = r'''
+import tkinter as tk
+
+root = tk.Tk()
+root.title("drishti-tk-typing")
+root.geometry("420x120+200+200")
+entry = tk.Entry(root, width=40)
+entry.pack(pady=20)
+root.lift()
+root.focus_force()
+entry.focus_force()
+root.after(180000, root.destroy)
+root.mainloop()
+'''
+
+
+def _window_by_title(title: str, timeout: float = 20.0) -> int:
+    """The first visible window whose title contains `title`."""
+    user32 = ctypes.windll.user32
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found: list[int] = []
+        callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def visit(hwnd: int, _param: int, wanted: str = title, hits: list[int] = found) -> bool:
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buffer, length + 1)
+            if wanted in buffer.value:
+                hits.append(int(hwnd))
+                return False
+            return True
+
+        user32.EnumWindows(callback_type(visit), 0)
+        if found:
+            return found[0]
+        time.sleep(0.2)
+    return 0
+
+
+def typing_targets(folder: Path) -> list[str]:
+    """Where typing would go, in a Tk window and in Notepad, printed side by side.
+
+    The measurement that decides one rule: `keys_to` polls for the thread's focus, then
+    searches the app's children for an edit class, then uses the top-level window and says
+    so. Tk needs that last step - its toplevel takes `WM_CHAR` itself - and Notepad needs the
+    children search, because its edit control is a child that only becomes the focus window
+    once the just-opened app has taken focus. Both are printed with the window each step
+    found, so "it worked" and "it found the right window" are not the same sentence.
+
+    Reads `WinDesk`'s own private steps on purpose: this is a measurement of those steps, and
+    a public wrapper that could drift from them would measure the wrapper.
+    """
+    problems: list[str] = []
+    from ctypes import wintypes
+
+    from drishti.act.background import Target
+    from drishti.act.win_post import WinDesk
+
+    desk = WinDesk()
+    runs: list[tuple[str, subprocess.Popen[bytes], str]] = []
+    tk = subprocess.Popen([sys.executable, "-c", TK_ENTRY])  # noqa: S603 - fixed argv
+    runs.append(("tk", tk, "drishti-tk-typing"))
+    notepad = subprocess.Popen(["notepad.exe"])  # noqa: S603 - fixed argv, the app under test
+    runs.append(("notepad", notepad, "Notepad"))
+    try:
+        for label, _proc, title in runs:
+            handle = _window_by_title(title)
+            if not handle:
+                print(f"FAIL: no {title} window opened, so {label} was not measured", flush=True)
+                problems.append(f"the {label} window never opened")
+                continue
+            owner = desk.owner(handle)
+            if owner is None:
+                print(f"FAIL: the {label} window's owner could not be read", flush=True)
+                problems.append(f"the {label} window's owner could not be read")
+                continue
+            target = Target(pid=owner[0], started=owner[1], name=desk.name(handle) or title)
+            top = desk._top_window(target.pid)
+            thread = desk._user32.GetWindowThreadProcessId(wintypes.HWND(top), None)
+            focus = desk._focused_window(thread, target)
+            field = desk._field_under(top, target)
+            chosen, note = desk.keys_to(target)
+            print(
+                f"typing target {label}: top={top:#x} ({desk._class_of(top)}), "
+                f"focus={focus:#x} ({desk._class_of(focus) if focus else 'none'}), "
+                f"field={field:#x} ({desk._class_of(field) if field else 'none'}), "
+                f"chosen={chosen:#x} ({desk._class_of(chosen) if chosen else 'none'})",
+                flush=True,
+            )
+            print(f"typing target {label}: the answer would say {note or 'a field, no note'}", flush=True)
+            if not chosen:
+                problems.append(f"{label}: typing would have no window to go to")
+            elif chosen == top and field:
+                problems.append(f"{label}: the frame was chosen although a field was found under it")
+    finally:
+        for _label, proc, _title in runs:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    return problems
+
+
 def element_dump(folder: Path) -> tuple[str, int]:
     """The live UI tree as the element reader sees it, and how many it found.
 
@@ -1029,6 +1141,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # The click, on a control that records its own effect. Its own run, because the
     # session is limited to one app and the app has to be the one with the counter.
+    # Where typing would go, in a Tk window and in Notepad: the two cases the rule has to
+    # serve at once, measured on the runner that has both.
+    try:
+        problems.extend(typing_targets(folder))
+    except Exception as exc:  # a measurement that cannot run is a failure, not a skip
+        print(f"FAIL: the typing targets could not be measured ({type(exc).__name__}: {exc})", flush=True)
+        problems.append(f"the typing targets could not be measured: {type(exc).__name__}: {exc}")
+
     try:
         problems.extend(click_effect(folder, args.exe, args.port + 1, screen, frame))
     except Exception as exc:  # a probe that cannot start is a failure, not a skip
