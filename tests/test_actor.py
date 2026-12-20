@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import time
 from pathlib import Path
 from typing import Any
 
@@ -498,3 +499,69 @@ def test_the_window_verdict_asks_again_before_it_is_given() -> None:
     verdict = text.index('seen["window"] = getattr(actor, "title", "")')
     refresh = text.index("refresh_window", 0)
     assert refresh < verdict, "the window is judged before it is looked for again"
+
+
+class FakeUser32:
+    """A user32 whose foreground window answers from a list, then repeats its last answer.
+
+    `error` is how many calls raise first: a call that raises is a fact about the desktop,
+    not a reason to stop waiting.
+    """
+
+    def __init__(self, answers: list[int], error: int = 0) -> None:
+        self.answers = answers
+        self.error = error
+        self.asked = 0
+
+    def GetForegroundWindow(self) -> int:
+        self.asked += 1
+        if self.asked <= self.error:
+            raise OSError("the desktop did not answer")
+        return self.answers[min(self.asked - self.error - 1, len(self.answers) - 1)]
+
+
+def test_a_focus_wait_ends_the_moment_the_window_is_in_front() -> None:
+    """The flat 0.2 s sleep this replaced: the ordinary case must not pay for it."""
+    actor = Recorder()
+    user32 = FakeUser32([0, 0, 4242])
+    setattr(actor, "_user32", lambda: user32)  # noqa: B010 - the fake stands in for the loader
+    actor._wait_foreground(4242, seconds=5)
+    assert user32.asked == 3, "it kept asking after the window came forward, so this is a sleep"
+
+
+def test_a_focus_wait_gives_up_at_its_bound() -> None:
+    """A window that never comes forward costs the old sleep, and not a hang."""
+    actor = Recorder()
+    user32 = FakeUser32([0])
+    setattr(actor, "_user32", lambda: user32)
+    started = time.monotonic()
+    actor._wait_foreground(4242, seconds=0.01)
+    assert time.monotonic() - started < 1.0
+    assert user32.asked >= 1, "it never asked Windows whether the window was in front"
+
+
+def test_a_typed_line_waits_until_the_window_holds_it() -> None:
+    """The read that landed before the last characters: it polls instead of reading once."""
+    actor = Recorder()
+    answers: list[str | None] = [None, "hel", "hello"]
+    setattr(actor, "read_text", lambda: answers.pop(0) if answers else "hello")
+    actor._wait_until_shown("hello", seconds=5)
+    assert answers == [], "it stopped polling before the window held the line"
+
+
+def test_the_text_wait_gives_up_at_its_bound() -> None:
+    """A window that never holds the line gives up inside the bound, not on the next line."""
+    actor = Recorder()
+    setattr(actor, "read_text", lambda: None)
+    started = time.monotonic()
+    actor._wait_until_shown("hello", seconds=0.01)
+    assert time.monotonic() - started < 1.0
+
+
+def test_a_focus_wait_keeps_waiting_when_windows_does_not_answer() -> None:
+    """A call that raises is not the window being in front, and not a reason to stop."""
+    actor = Recorder()
+    user32 = FakeUser32([4242], error=1)
+    setattr(actor, "_user32", lambda: user32)
+    actor._wait_foreground(4242, seconds=5)
+    assert user32.asked == 2, "an error from Windows ended the wait or was read as success"

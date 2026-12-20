@@ -1283,7 +1283,7 @@ class DesktopActor:
             raise Unsupported(f"{button!r} is not a mouse button this actor can press")
         self._send_mouse([self._mouse(flags)])
 
-    def _drag(self, points: list[tuple[int, int]], button: str = "left") -> None:  # pragma: no cover
+    def _drag(self, points: list[tuple[int, int]], button: str = "left") -> None:
 
         """Press at the first point, walk through the rest, let go at the last.
 
@@ -1303,7 +1303,7 @@ class DesktopActor:
             self._mouse_up(button)
         time.sleep(CLICK_SETTLE_S)
 
-    def _walk(self, start: tuple[int, int], end: tuple[int, int]) -> None:  # pragma: no cover
+    def _walk(self, start: tuple[int, int], end: tuple[int, int]) -> None:
 
         """Move from one point to another in small steps, as a hand would."""
         x1, y1 = start
@@ -1559,7 +1559,7 @@ class DesktopActor:
         user32.BringWindowToTop(hwnd)
         self._wait_foreground(hwnd)
 
-    def _wait_foreground(self, hwnd: int, seconds: float = 0.2) -> None:  # pragma: no cover
+    def _wait_foreground(self, hwnd: int, seconds: float = 0.2) -> None:
 
         """Wait until Windows says this window is in front, or until `seconds` pass.
 
@@ -1583,7 +1583,7 @@ class DesktopActor:
                 return
             time.sleep(0.005)
 
-    def _wait_until_shown(self, text: str, seconds: float = 0.3) -> None:  # pragma: no cover
+    def _wait_until_shown(self, text: str, seconds: float = 0.3) -> None:
 
         """Wait until the window holds `text`, or until `seconds` pass.
 
