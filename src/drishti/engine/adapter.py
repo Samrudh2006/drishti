@@ -493,6 +493,25 @@ class OurBrain:
         except plan_module.PlanRefused:
             return []
 
+    def _verdict_available(self) -> bool:
+        """Whether a done verdict can be asked at all, from either tier.
+
+        The table tier needs a table and the model tier needs the model. With neither,
+        no verifier is installed at all: one that can only ever answer None turns every
+        done into "no verdict", which is unverified - the very ending this was meant to
+        avoid, and the reason the wiring used to be `live and self._rows()`.
+
+        THE MODEL TIER WAS MISSING FROM THAT TEST. A client with no element table - a
+        canvas, a game, an app that publishes no UIA names, or a window whose walk failed
+        - could not be verified at all, however the config was set: the shipped loop had
+        no verifier, so a done whose pixels had moved landed `done with no verdict`. With
+        the model tier on, such a window CAN be answered, and it is the only thing that
+        can answer there.
+        """
+        if self._rows():
+            return True
+        return bool(getattr(self.config, "done_model_verdict", False))
+
     def _done_verdict(self, task: str) -> Any:
         """The done verdict: the element table first, a model only if asked.
 
@@ -2057,11 +2076,12 @@ class OurBrain:
             # has to be readable afterwards. Redacted like every other line this file
             # prints: a window title can carry a name.
             log=lambda message: print(redact(message), file=sys.stderr, flush=True),
-            # The table tier needs a table: with none, the frame check is the
-            # evidence and the verdict is not installed at all, rather than installed
-            # and always answering None, which would make every table-less client
-            # unable to finish anything.
-            verify=self._done_verdict(task) if (live and self._rows()) else None,
+            # A verdict is installed only where one can be asked - see
+            # `_verdict_available`, which is where the table tier and the model tier are
+            # weighed. Installing one that can only answer None would turn every done on
+            # a table-less client into "no verdict", which is why this was once
+            # `live and self._rows()` and why the model tier was missing from it.
+            verify=self._done_verdict(task) if (live and self._verdict_available()) else None,
             done_threshold=float(getattr(self.config, "done_threshold", 0.5) or 0.5),
             journal=self._journal(),
             # What a handed-back task knows before its first turn: the lines that
