@@ -2280,6 +2280,19 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def _client_command() -> str:
+    """The client command in this install, for the line the brain prints at startup.
+
+    It used to print `drishti-client`, which a source install does not put on PATH - so
+    the one instruction on a person's screen named a command that answers "not found",
+    at the exact second they are looking for what to do next. The exe when this install
+    has one, the module form otherwise; the module form always runs.
+    """
+    if shutil.which("drishti-client") or shutil.which("drishti-client.exe"):
+        return "drishti-client"
+    return "python -m drishti.client"
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     """Run the brain the clients talk to: the v1 websocket and the control channel.
 
@@ -2412,7 +2425,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             f"brain listening on ws://{args.host}:{port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
             flush=True,
         )
-        print(f"start Drishti with: drishti-client --url ws://{args.host}:{port}/v1/session", flush=True)
+        print(f"start Drishti with: {_client_command()} --url ws://{args.host}:{port}/v1/session", flush=True)
 
     try:
         if scripted_no_confirm:

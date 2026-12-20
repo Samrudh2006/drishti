@@ -1225,7 +1225,19 @@ class Client:
             # The size is printed because "the screen is being sent" is a claim a person
             # can only check by watching the picture change: a still resent at 1 Hz and a
             # live grab read the same in a log that counts frames.
-            print(f"[drishti] frame {self._seq} {width}x{height} {len(jpeg)} bytes", flush=True)
+            #
+            # Once, and then once a minute: measured on 20 December 2026, the client
+            # printed one line a second forever and nothing else, so the only sign of
+            # life a person got read as a debug trace. The first line now says what
+            # connected and in which mode; after that the frames are a heartbeat.
+            if self._seq == 1:
+                print(
+                    f"[drishti] connected to {self.url} | mode {self.mode} | "
+                    f"screen {width}x{height} | the brain names the model it uses",
+                    flush=True,
+                )
+            if self._seq == 1 or self._seq % 60 == 0:
+                print(f"[drishti] frame {self._seq} {width}x{height} {len(jpeg)} bytes", flush=True)
             await asyncio.sleep(self.CAPTURE_INTERVAL)
 
     async def _pump(self) -> None:

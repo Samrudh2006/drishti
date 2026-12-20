@@ -322,6 +322,22 @@ def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dic
     return {"answered": False, "error": "the session answered with something that is not an answer"}
 
 
+def _consent_answer(args: argparse.Namespace, setup_page: Any, open_panel: Callable[[], bool]) -> bool:
+    """Whether this session may read the screen.
+
+    A dry run carries nothing out, so there is nothing to consent to - and asking anyway
+    is what left a person in dry run with one sentence about a missing panel and no
+    answer at all. Measured on 20 December 2026: `--utterance "click Save"` in dry run
+    printed "the brain asked to look at the screen and this run has no panel to ask in"
+    and nothing else. Dry run exists so a person can see what WOULD happen; the consent
+    it needs is the sentence printed here.
+    """
+    if getattr(args, "mode", "") in {"dry-run", "guide"}:
+        print("[drishti] dry run: the screen is read and nothing is carried out", flush=True)
+        return True
+    return _show_consent(setup_page, open_panel)
+
+
 def _show_consent(setup_page: Any, open_panel: Callable[[], bool]) -> bool:
     """Open the panel on the screen question. Nothing is answered here.
 
@@ -346,9 +362,26 @@ async def _run_with_setup(client: Any, box: dict[str, Any]) -> "ClientReport":
     return cast("ClientReport", await client.run())
 
 
-def _is_installed() -> bool:
-    """Whether this is the program a person installed, rather than a checkout."""
-    return bool(getattr(sys, "frozen", False))
+def _is_installed(*, frozen: bool | None = None, under_pytest: bool | None = None) -> bool:
+    """Whether this is a person running the program, rather than a test or a check.
+
+    It used to be `sys.frozen` alone, so a source install - `pip install -e .`, which is
+    how the documented Windows route and the Linux checkout route both begin - never
+    opened the first-run page. That page is the on-ramp: the hotkey, whether a model is
+    reachable, and the box for a first task. A packaging detail decided whether a person
+    got it, and the answer was no.
+
+    What must still not open a page is a test, so the test run says so itself rather than
+    the packaging deciding it. `frozen` and `under_pytest` exist so the rule can be
+    tested without freezing anything.
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if frozen:
+        return True
+    if under_pytest is None:
+        under_pytest = "pytest" in sys.modules or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    return not under_pytest
 
 
 def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
@@ -1405,7 +1438,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         report_windows_focus=True,
         frames=args.frames or None,
         target_app=args.target_app,
-        on_consent=lambda asked: _show_consent(setup_page, open_setup),  # False: no surface, so say so
+        on_consent=lambda asked: _consent_answer(args, setup_page, open_setup),
     )
     setup_box["client"] = client
     # The panel's mode tab and the session are now one path: the press asks the session,
