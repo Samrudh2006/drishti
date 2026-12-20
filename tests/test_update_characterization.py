@@ -219,8 +219,32 @@ def test_the_platform_id_names_the_build_a_release_ships() -> None:
     assert update.platform_id("darwin", "aarch64") == "macos-arm64"
     assert update.platform_id("Windows", "AMD64") == "windows-x64"
     assert update.platform_id("Linux", "x86_64") == "linux-x86_64"
-    # Anything else is named, not guessed: a release with no build for it is "no_build".
-    assert update.platform_id("Plan9", "mips") == "plan9-mips"
+
+
+def test_an_unsupported_platform_is_refused_separately_from_a_missing_build(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    with pytest.raises(UpdateError) as refused:
+        update.platform_id("Plan9", "mips")
+    assert str(refused.value) == (
+        "This computer (plan9/mips) is not a supported platform for Drishti updates."
+    )
+
+    # Pin both sentences: an unsupported platform is refused outright (before any
+    # network call), while a supported platform with no release asset says "no_build".
+    feed = Release(github).publish(tmp_path)
+    monkeypatch.setattr("platform.system", lambda: "FreeBSD")
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    with pytest.raises(UpdateError) as check_refused:
+        update.check("1.0.0", feed=feed)
+    assert str(check_refused.value) == (
+        "This computer (freebsd/x86_64) is not a supported platform for Drishti updates."
+    )
+    assert github.requests == []
+
+    no_build = update.check("1.0.0", "windows-x64", feed)
+    assert no_build["status"] == "no_build"
+    assert no_build["message"] == "Drishti 1.3.0 has no build for this computer (windows-x64)."
 
 
 # -- the feed ---------------------------------------------------------------

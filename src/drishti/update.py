@@ -28,8 +28,6 @@ changed. Each one is a decision for its own commit:
 
 TODO: the "older than the running version" refusal is unreachable, so rule 2 above
       holds only through the manifest check, not through that message.
-TODO: `platform_id()` answers `system-machine` for anything it does not recognise,
-      which matches no release asset instead of saying the platform is unsupported.
 """
 
 from __future__ import annotations
@@ -279,7 +277,7 @@ def tag_version(tag: str | None) -> Version | None:
 
 
 def platform_id(system: str | None = None, machine: str | None = None) -> str:
-    """The name a release uses for this build, or `system-machine` when it has none."""
+    """The name a release uses for this build, or an UpdateError when the platform is unsupported."""
     import platform
 
     system = (system or platform.system()).lower()
@@ -290,7 +288,9 @@ def platform_id(system: str | None = None, machine: str | None = None) -> str:
         return "windows-x64"
     if system == "linux" and machine in ("x86_64", "amd64"):
         return "linux-x86_64"
-    return f"{system}-{machine}"
+    raise UpdateError(
+        f"This computer ({system}/{machine}) is not a supported platform for Drishti updates."
+    )
 
 
 # -- the keys a build trusts ------------------------------------------------
@@ -479,9 +479,13 @@ def check(
     """
     feed = feed or default_feed()
     if not feed.configured:
+        try:
+            resolved_platform = platform or platform_id()
+        except UpdateError:
+            resolved_platform = ""
         return {
             "current": current_version,
-            "platform": platform or platform_id(),
+            "platform": resolved_platform,
             "releases_url": "",
             "status": "no_feed",
             "message": "This build has no update feed yet, so it does not check for or download updates.",
