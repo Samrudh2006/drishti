@@ -76,6 +76,56 @@ def start(app: str, page: Path | None) -> subprocess.Popen[bytes] | None:
     return subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+# The paint window's size is the app's decision, and it decides the page's size: two runs
+# of this script on the same 1920x1080 runner found a 1152x648 page in one and a 1520x709
+# page in the other, and a check whose numbers move with the window is a check whose
+# numbers cannot be compared between two runs. So the window is asked for one size before
+# anything is measured. When it cannot be asked, the plan follows whatever page the app
+# opened, which is right, and the report says the size was not pinned.
+PINNED_WINDOW = (1400, 950)
+# Paint's window class. The title changes with the document; the class does not.
+PAINT_WINDOW_CLASS = "MSPaintApp"
+
+
+def pin_window(size: tuple[int, int] = PINNED_WINDOW) -> bool:
+    """Ask the paint window for one size. False when this cannot be done here.
+
+    A False is not a failure: the plan is made on the page that is there, so a run that
+    could not pin still checks the drawing. What it cannot do is produce numbers another
+    run can be compared against, and the report says which happened.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.SetWindowPos.argtypes = (
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    )
+    hwnd = user32.FindWindowW(PAINT_WINDOW_CLASS, None)
+    if not hwnd:
+        return False
+    # A maximised window ignores a resize, so it is restored first.
+    user32.ShowWindow(hwnd, 9)
+    placed = user32.SetWindowPos(hwnd, None, 0, 0, size[0], size[1], 0x0004 | 0x0040)
+    if not placed:
+        return False
+    # The app relayouts its canvas on its own thread: measuring before that is measuring
+    # the size it is leaving.
+    time.sleep(0.5)
+    return True
+
+
 def white_page(path: Path, size: tuple[int, int]) -> Path:
     """A blank page to open, for an app whose own new canvas is not white."""
     from PIL import Image
@@ -190,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.app == "xpaint":
         page = white_page(Path(args.out) / "page.png", (900, 700))
     proc = None if args.dry_run else start(args.app, page)
+    pinned = False if args.dry_run else pin_window()
     before = grab(xdisplay) if args.dry_run else wait_for_page(proc, xdisplay, args.wait)
     rect = paint.canvas(before)
     if rect is None:
@@ -199,6 +250,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     drawing = paint.plan(figure, rect)
     lines = drawing.commands()
+    if pinned:
+        print(f"PASS the paint window is pinned at {PINNED_WINDOW[0]}x{PINNED_WINDOW[1]}")
+    else:
+        print("NOTE the paint window could not be pinned: the page is whatever size the app opened with")
     print(f"PASS page found at {rect.x},{rect.y} {rect.w}x{rect.h} in a {before.width}x{before.height} capture")
     print(f"PASS a {drawing.subject} planned: {drawing.segments} strokes, {len(lines)} lines")
 
@@ -224,7 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{'PASS' if not unchanged.ok else 'FAIL'} the same check refuses an unchanged screen ({unchanged.reason})")
     print(
         f"      {report.drawn}/{report.segments} strokes have ink on them, {report.ink} ink pixels, "
-        f"ink box {report.box.as_tuple() if report.box else None} against a planned {report.wanted.as_tuple()}"
+        f"ink box {report.box.as_tuple() if report.box else None} against a planned {report.wanted.as_tuple()}, "
+        f"{report.stray} pixels of ink outside the figure"
     )
     # The two numbers a wrong-place run needs side by side, in the units the plan
     # and the capture already use: one line, so a failure reads as "planned
@@ -242,6 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         f"paint: {args.app} on {sys.platform}",
         f"subject: {drawing.subject}",
         f"page: {rect.as_tuple()} in a {before.width}x{before.height} capture",
+        "window pinned: " + (f"yes at {PINNED_WINDOW[0]}x{PINNED_WINDOW[1]}" if pinned else "no - the page size is the app's"),
         f"strokes: {drawing.segments} in {len(lines)} lines, posted in {posted:.1f}s",
         f"posted errors: {len(errors)}",
         *(f"  {line}" for line in errors[:20]),
@@ -249,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         f"an unchanged screen is refused: {'yes' if not unchanged.ok else 'NO - the check cannot fail'}",
         f"strokes with ink: {report.drawn}/{report.segments}",
         f"ink pixels: {report.ink}",
+        f"ink outside the figure: {report.stray}",
         f"ink box: {report.box.as_tuple() if report.box else None}",
         f"planned box: {report.wanted.as_tuple()}",
         "captures: " + ", ".join(str(p) for p in paths),

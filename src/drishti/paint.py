@@ -625,6 +625,9 @@ class Painted:
     box: Rect | None
     wanted: Rect
     reason: str
+    # Ink the drawing did not ask for: a tool highlight, a repainted edge, a pointer left
+    # on the page. Counted and reported, and deliberately unable to move `box`.
+    stray: int = 0
 
 
 def verify(before: Any, after: Any, drawing: Drawing, *, tolerance: int = 5, covered: float = 0.9) -> Painted:
@@ -664,11 +667,41 @@ def verify(before: Any, after: Any, drawing: Drawing, *, tolerance: int = 5, cov
     count = int(ink.sum())
     if count == 0:
         return Painted(False, len(drawing.strokes), 0, 0, (), 0, None, drawing.box(), "no ink appeared on the canvas")
-    rows = np.flatnonzero(ink.any(axis=1))
-    cols = np.flatnonzero(ink.any(axis=0))
+    # The box is measured inside the planned figure's own rectangle, not across the whole
+    # page. On 20 December the figure's 36 strokes all had ink and the run still failed,
+    # because the box was taken over every changed pixel in the page and one changed line
+    # at the page's edge - a tool highlight, a repainted border - stretched it from the
+    # figure to the page's corners. What the check is asked is whether the figure is where
+    # the figure was planned, so the region it looks in comes from the plan and from
+    # nothing else: the two rectangles cannot disagree because there is only one.
+    wanted_box = drawing.box()
+    reach = 2 * tolerance
+    local_x0 = max(0, wanted_box.x - canvas_rect.x - reach)
+    local_y0 = max(0, wanted_box.y - canvas_rect.y - reach)
+    local_x1 = min(ink.shape[1], wanted_box.right - canvas_rect.x + reach)
+    local_y1 = min(ink.shape[0], wanted_box.bottom - canvas_rect.y + reach)
+    explained = ink[local_y0:local_y1, local_x0:local_x1]
+    stray = int(count - int(explained.sum()))
+    if not int(explained.sum()):
+        # Ink on the page and none of it on the figure is the same verdict as no ink at
+        # all, and it has to be said rather than indexed into.
+        return Painted(
+            False,
+            len(drawing.strokes),
+            0,
+            0,
+            (),
+            count,
+            None,
+            drawing.box(),
+            f"the ink is not on the planned figure; {stray} of its pixels are elsewhere on the page",
+            stray,
+        )
+    rows = np.flatnonzero(explained.any(axis=1))
+    cols = np.flatnonzero(explained.any(axis=0))
     landed = Rect(
-        canvas_rect.x + int(cols[0]),
-        canvas_rect.y + int(rows[0]),
+        canvas_rect.x + local_x0 + int(cols[0]),
+        canvas_rect.y + local_y0 + int(rows[0]),
         int(cols[-1] - cols[0]) + 1,
         int(rows[-1] - rows[0]) + 1,
     )
@@ -710,6 +743,7 @@ def verify(before: Any, after: Any, drawing: Drawing, *, tolerance: int = 5, cov
             landed,
             drawing.box(),
             "the ink is not on the planned strokes",
+            stray,
         )
     share = drawn / max(1, segments)
     wanted = drawing.box()
@@ -736,6 +770,7 @@ def verify(before: Any, after: Any, drawing: Drawing, *, tolerance: int = 5, cov
             landed,
             wanted,
             "the ink landed away from the planned figure",
+            stray,
         )
     return Painted(
         True,
@@ -747,6 +782,7 @@ def verify(before: Any, after: Any, drawing: Drawing, *, tolerance: int = 5, cov
         landed,
         wanted,
         "the figure is on the canvas",
+        stray,
     )
 
 

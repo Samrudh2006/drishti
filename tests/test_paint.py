@@ -222,6 +222,39 @@ def test_light_ink_on_a_dark_page_is_ink() -> None:
     assert report.ok, report.reason
 
 
+def test_the_check_passes_on_pages_of_different_sizes() -> None:
+    """The plan is made on the page that was found, so the page's size cannot decide the verdict.
+
+    Two runs of the same script on the same 1920x1080 runner opened the paint app at two
+    window sizes, and the page came up 1152x648 in one and 1520x709 in the other. A check
+    whose verdict moves with the window is a check that goes red on a green product.
+    """
+    for page in ((600, 400), (1152, 648), (480, 620)):
+        before = window(page=page, size=(page[0] + 200, page[1] + 200))
+        drawing = paint.plan(paint.DONKEY, page_of(before))
+        report = paint.verify(before, drawn(before, drawing), drawing)
+        assert report.ok, f"{page}: {report.reason}"
+
+
+def test_ink_the_figure_did_not_ask_for_does_not_move_the_verdict() -> None:
+    """The red run: every stroke had ink, and one changed line at the page's edge failed it.
+
+    On 20 December the ink box was taken over every changed pixel on the page, so a tool
+    highlight or a repainted border stretched it from the figure to the page's corners and
+    a drawing that had landed exactly where it was planned was reported as away from it.
+    """
+    before = window(page=(1152, 648), size=(1352, 848))
+    drawing = paint.plan(paint.DONKEY, page_of(before))
+    after = drawn(before, drawing)
+    page = page_of(before)
+    edge = ImageDraw.Draw(after)
+    edge.line((page.x, page.y, page.right - 1, page.y), fill="black", width=1)
+    edge.line((page.x, page.bottom - 1, page.right - 1, page.bottom - 1), fill="black", width=1)
+    report = paint.verify(before, after, drawing)
+    assert report.ok, report.reason
+    assert report.stray > 0, "the ink outside the figure was not counted, so a reader cannot see it"
+
+
 def test_a_capture_that_does_not_contain_the_canvas_is_not_a_pass() -> None:
     before = window()
     drawing = paint.plan(paint.DONKEY, paint.Rect(2000, 2000, 400, 400))
