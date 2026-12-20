@@ -1,0 +1,11 @@
+﻿App process: explorer (hwnd=197770)
+Request:     {"op":"read","title":"File Explorer"}
+Exited:      True
+ExitCode:    0
+ElapsedMs:   610
+--- STDOUT (raw) ---
+{"ok":false,"v":1,"kind":"unavailable","message":"no window title contains 'File Explorer'"}
+
+--- STDERR (raw) ---
+
+RESULT: FAIL - ok=false kind='unavailable' message='no window title contains 'File Explorer''

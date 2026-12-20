@@ -1,0 +1,13 @@
+﻿Running: C:\Users\HP\AppData\Local\Programs\Drishti\unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+Uninstaller exit code: 0
+SURVIVOR DIR: C:\Users\HP\AppData\Local\Programs\Drishti (4 item(s))
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal\PIL
+  C:\Users\HP\AppData\Local\Programs\Drishti\drishti\_internal\websockets
+SURVIVOR DIR: C:\Users\HP\AppData\Local\drishti (3 item(s))
+  C:\Users\HP\AppData\Local\drishti\client.lock
+  C:\Users\HP\AppData\Local\drishti\drishti.log
+  C:\Users\HP\AppData\Local\drishti\installed-at
+SURVIVOR DIR: C:\Users\HP\AppData\Roaming\drishti (1 item(s))
+  C:\Users\HP\AppData\Roaming\drishti\brain.log

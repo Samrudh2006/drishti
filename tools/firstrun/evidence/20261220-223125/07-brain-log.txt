@@ -1,0 +1,6 @@
+﻿Checked: C:\Users\HP\AppData\Roaming\drishti\brain.log -> exists=True
+Checked: C:\Users\HP\AppData\Local\drishti\brain.log -> exists=False
+Checked: C:\Users\HP\.drishti\brain.log -> exists=False
+Found: C:\Users\HP\AppData\Roaming\drishti\brain.log (61 bytes)
+--- LAST 10 LINES ---
+2026-12-20 12:57:11 starting: drishti 0.2.0 argv=['doctor']

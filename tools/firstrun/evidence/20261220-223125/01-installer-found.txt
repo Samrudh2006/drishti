@@ -1,0 +1,6 @@
+﻿Searching: C:\Users\HP\drishti\Downloads
+Searching: C:\Users\HP\Downloads
+Path:    C:\Users\HP\Downloads\Drishti-0.2.0-setup.exe
+Size:    102258154 bytes
+SHA256:  81E5808ECBF0767EC274981ADF2864C4C49C3ADF20725312641FEB36BAAE8A12
+Version: 0.2.0

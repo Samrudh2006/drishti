@@ -1,0 +1,6 @@
+﻿Installer filename version: 0.2.0
+drishti.exe path:           C:\Users\HP\AppData\Local\Programs\Drishti\drishti\drishti.exe
+FileVersion:                
+ProductVersion:             
+--version output:           Drishti 0.2.0
+MISMATCH: mismatch against installer '0.2.0' (cli='Drishti 0.2.0', file='', product='')

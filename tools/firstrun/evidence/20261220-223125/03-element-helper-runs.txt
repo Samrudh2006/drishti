@@ -1,0 +1,8 @@
+﻿Command:   C:\Users\HP\AppData\Local\Programs\Drishti\drishti\drishti.exe --drishti-elements (empty stdin)
+Exited:    True
+ExitCode:  0
+ElapsedMs: 512
+--- STDOUT ---
+
+--- STDERR (last 20 lines) ---
+
