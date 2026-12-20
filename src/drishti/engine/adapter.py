@@ -43,7 +43,7 @@ from .decide import Decision, Refusal, parse, safety
 from .gate import ChangeCheck, Frame as OurFrame
 from .token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from .provenance import Source, untrusted_text
-from .frameage import staleness, verified_s
+from .frameage import STALE_AFTER_MS, age_ms, staleness, verified_s
 from .journal import Journal
 from .loop import TYPING_VERBS, EngineLoop, ModelFailed, ModelTimeout, Outcome
 from .provider.base import ProviderError, images_for
@@ -1642,23 +1642,59 @@ class OurBrain:
             return
         self.look()
 
+    def _shown_age_s(self) -> float | None:
+        """How old the frame the model was shown is, in seconds, or None when unknown.
+
+        The same reading `_stale_line` refuses on, without the sentence: a caller that
+        wants to say how old the picture was rather than refuse it asks here.
+        """
+        if self._shown is None or self.clock is None:
+            return None
+        found = age_ms(self._shown, self.clock.now(), verified=self._verified_for(self._shown))
+        return None if found is None else found / 1000.0
+
+    def _element_line_is_old(self, decision: Decision) -> None:
+        """Say that an element line was carried past the age bound, and why it may be.
+
+        The bound exists because a line read from a picture is a claim about where a
+        pixel is now. An element line is a different claim: it names a control, and the
+        control is read again and compared with the identity it had (`sink._control_moved`
+        -> `session.list_for_action`, which reads the window when the list is past its
+        own bound and refuses when it cannot). So the picture's age is not what decides
+        whether it is safe, and a person reading the log is told which guard was applied.
+        """
+        age = self._shown_age_s()
+        if age is None or age * 1000.0 <= STALE_AFTER_MS:
+            return
+        _trace(
+            f"element line {decision.summary()!r} was written from a frame {age:.1f} s old; it names a control, "
+            "so the age bound does not apply and the control is read again before it acts"
+        )
+
     def _execute_traced(self, decision: Decision) -> Outcome:
         if decision.verb in COORDINATE_VERBS:
             self._look_first()
-        stale = self._stale_line()
-        if stale:
-            # Not a failure of the app and not a refusal by the gate: the plan was
-            # written from a screen that is no longer the screen. The model is told
-            # in those words, which is what makes it look again instead of repeating,
-            # and the result itself says so - the reason belongs to the line that hit
-            # it, not to a rule applied to failures in general.
-            return Outcome(
-                False,
-                detail=stale,
-                refused=True,
-                replan=True,
-                note=f"the screen changed before that line was sent ({stale}). Look at it again and choose another route.",
-            )
+        # The age bound is for lines that aim at a pixel. An element line names a
+        # control and is re-read before it acts, so refusing it for the picture's age
+        # refused a slow model every line while buying nothing: the vendored engine
+        # (`bridge.is_stale`) has always exempted element lines for this reason.
+        if decision.on_element:
+            self._element_line_is_old(decision)
+        else:
+            stale = self._stale_line()
+            if stale:
+                # Not a failure of the app and not a refusal by the gate: the plan was
+                # written from a screen that is no longer the screen. The model is told
+                # in those words, which is what makes it look again instead of repeating,
+                # and the result itself says so - the reason belongs to the line that hit
+                # it, not to a rule applied to failures in general.
+                return Outcome(
+                    False,
+                    detail=stale,
+                    refused=True,
+                    replan=True,
+                    note=f"the screen changed before that line was sent ({stale}). Look at it again and choose another route.",
+                )
         if decision.verb == "ink":
             return self._execute_ink(decision)
         if decision.on_element:
@@ -1821,13 +1857,26 @@ class OurBrain:
         if before is not None:
             # The control's own state, before and after: an effect observed, not the
             # client's word that the line ran.
-            sent = self._outcome(result, f"sent {command.verb} #{decision.element}")
+            sent = self._outcome(result, self._element_detail(result, command, decision))
             return self._after_press(decision, sent, before)
         if decision.verb in TYPING_VERBS:
             # An element line types into a field too, and the field is read back the
             # same way: the client reports the element's value in `observed.text`.
-            return self._outcome_typed(result, decision, f"sent {command.verb} #{decision.element}")
-        return self._outcome(result, f"sent {command.verb} #{decision.element}")
+            return self._outcome_typed(result, decision, self._element_detail(result, command, decision))
+        return self._outcome(result, self._element_detail(result, command, decision))
+
+    def _element_detail(self, result: Any, command: Any, decision: Decision) -> str:
+        """The sentence for an element line, with the read it was checked against.
+
+        The sink compares the control with a list it may have read again just now
+        (`list_for_action`). When it did, the line acted on a read taken at the moment
+        of the action rather than on the one the model was shown, and a person reading
+        the log must be able to tell the two apart.
+        """
+        detail = f"sent {command.verb} #{decision.element}"
+        observed = getattr(result, "observed", None)
+        checked = observed.get("control_check") if isinstance(observed, dict) else None
+        return f"{detail} ({checked})" if isinstance(checked, str) and checked else detail
 
     def _how(self, result: Any, detail: str) -> str:
         """The detail with how the line reached the app, when the client said.

@@ -252,6 +252,17 @@ class ClientSink(Executor):
         table_id = None if getattr(answer, "reread", False) else cmd.args.get("table")
         verdict = controlguard.recheck(before, fresh, table_id=table_id, app=app, windows=windows)
         if verdict.ok:
+            # Which guard checked this line, for the outcome and the log: a control read
+            # again at the moment of the action is a different fact from a control
+            # compared with the list the model was shown, and an element line is allowed
+            # past the frame-age bound precisely because this read happened.
+            checked = (
+                "checked against a read taken now, because the list was past its bound"
+                if getattr(answer, "reread", False)
+                else "checked against the list the model was shown"
+            )
+            if isinstance(getattr(cmd, "args", None), dict):
+                cmd.args["_control_check"] = checked
             return None
         return ExecResult(cmd, error=f"control_changed ({verdict.state}): {verdict.sentence}")
 
@@ -538,5 +549,10 @@ class ClientSink(Executor):
             # The client answered ok for a line it only planned: an acknowledgement
             # of a plan is not an effect, so the caller may not count it.
             result.planned = True
+        check = cmd.args.get("_control_check") if isinstance(getattr(cmd, "args", None), dict) else None
+        if isinstance(check, str) and check:
+            # Carried on the result, not only in the trace: the adapter's sentence for an
+            # element line says which read the control was checked against.
+            result.observed = {**result.observed, "control_check": check}
         self._record(cmd, frame, result)
         return result

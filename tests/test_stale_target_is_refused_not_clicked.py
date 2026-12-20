@@ -223,3 +223,32 @@ def test_the_read_happens_exactly_when_the_bound_is_passed(age: float) -> None:
     result = press(session, command)
     assert result.error is None, result.error
     assert session.read_calls == (1 if age > STALE_AFTER_S else 0)
+
+
+# --------------------------------------- which read the control was checked against
+
+
+def test_a_line_checked_against_a_read_taken_now_says_so() -> None:
+    """An element line is allowed past the frame-age bound because this read happened.
+
+    The outcome has to carry which guard was applied: a control compared with a list
+    read at the moment of the action is a different fact from a control compared with
+    the list the model was shown, and the person reading the log can only tell them
+    apart if the result says which one it was.
+    """
+    session = Screen([table(element(), name="t_now", seq=11)])
+    command = line_for(session)
+    age_past_the_bound(session)
+    result = press(session, command)
+    assert result.error is None, result.error
+    assert result.observed.get("control_check") == (
+        "checked against a read taken now, because the list was past its bound"
+    ), result.observed
+
+
+def test_a_line_checked_against_the_list_it_was_written_from_says_that_instead() -> None:
+    session = Screen([])
+    command = line_for(session)
+    result = press(session, command)
+    assert result.error is None, result.error
+    assert result.observed.get("control_check") == "checked against the list the model was shown", result.observed

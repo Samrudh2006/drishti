@@ -373,3 +373,70 @@ def test_a_refused_line_is_recorded_on_the_result() -> None:
     assert sink.seen == [], "nothing reached the client"
     assert result.refusals, "the refusal is on the result"
     assert "type" in result.refusals[0], result.refusals
+
+
+# -- the age bound, and the one kind of line it does not apply to ------------
+
+
+def _old_picture(ours: OurBrain, seconds: float = 40.0) -> None:
+    """The picture the model was shown is `seconds` old when the line is posted."""
+    for frame in ours.ring.frames:
+        frame.t = 0.5
+    # The frames are captured at 0.5 s of session time, so the clock is moved back by
+    # that much less and the age the engine measures is exactly `seconds`.
+    ours.clock.t0_mono -= seconds - 0.5
+
+
+def test_an_element_line_is_not_refused_for_the_pictures_age() -> None:
+    """It names a control, and the control is re-read before it acts.
+
+    Measured on the real lane: a 1581-token prompt on one vCPU takes 35-50 s, so every
+    line arrived at an age of 40-50 s and was refused by `STALE_AFTER_MS` - element
+    lines included, which the vendored engine has never refused. The line's safety here
+    rests on the read taken at the moment of the action (`sink._control_moved` ->
+    `session.list_for_action`), not on the age of the picture it was written from.
+    """
+    ours, sink = make_ours([["press #7", 'done "pressed it"']])
+    ours.elements = {7: {"id": 7, "role": "AXButton", "name": "Save"}}
+    _old_picture(ours)
+    result = run(ours)
+    assert "press #7" in sink.seen, sink.seen
+    assert result.status == "done", result.status
+
+
+def test_a_coordinate_line_on_the_same_old_picture_is_still_refused() -> None:
+    """The exemption is for element lines only: a pixel is still a claim about now."""
+    ours, sink = make_ours([["click 10 20", 'done "clicked it"']])
+    _old_picture(ours)
+    result = run(ours)
+    assert "click 10 20" not in sink.seen, sink.seen
+    assert result.status == "nothing sent", result.status
+
+
+def test_the_log_says_which_guard_an_old_element_line_used(capsys: pytest.CaptureFixture[str]) -> None:
+    """A person reading the log can tell an aged element press from a fresh one."""
+    ours, _sink = make_ours([["press #7", 'done "pressed it"']])
+    ours.elements = {7: {"id": 7, "role": "AXButton", "name": "Save"}}
+    _old_picture(ours)
+    run(ours)
+    out = capsys.readouterr().out
+    assert "element line 'press #7' was written from a frame" in out, out
+    # The whole sentence, because each half carries a different claim: the reason the
+    # bound was set aside (it names a control) and the guard that replaced it (the
+    # control is read again). A test that pinned only "the age bound does not apply"
+    # passed with the replacement guard cut out of the sentence.
+    assert "it names a control" in out, out
+    assert "so the age bound does not apply and the control is read again before it acts" in out, out
+
+
+def test_a_fresh_element_line_does_not_claim_the_exemption(capsys: pytest.CaptureFixture[str]) -> None:
+    """Nothing is said about a guard that was not needed."""
+    ours, _sink = make_ours([["press #7", 'done "pressed it"']])
+    ours.elements = {7: {"id": 7, "role": "AXButton", "name": "Save"}}
+    # A capture time, so the age is a number and the run is a real fresh one: with no
+    # capture time the age is unknown and this test would pass whatever the guard did.
+    for frame in ours.ring.frames:
+        frame.t = 0.5
+    run(ours)
+    out = capsys.readouterr().out
+    assert "the age bound does not apply" not in out, out
