@@ -26,6 +26,9 @@ class FakeSession(SimpleNamespace):
             platform="windows",
             ring=SimpleNamespace(newest=lambda: object()),
             elements_unread=None,
+            # The real session always has its element store; refresh_elements reads
+            # `count` from it and writes `note` to it when a read does not answer.
+            elements=SimpleNamespace(note="", count=0),
             _element_reader=reader,
         )
         self.reads = reads
