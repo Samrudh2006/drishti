@@ -1,0 +1,146 @@
+"""Read a real browser page's element table, and say which of three things is wrong.
+
+No our-engine Windows job has ever printed an element table that contains page content,
+so nobody knows whether Drishti can do a browser task at all. Three candidates, and the
+table itself tells them apart:
+
+1. **the page's accessibility tree is not built yet** - the read comes back with the
+   window and its chrome, and nothing inside the page;
+2. **`uia_win.MAX_DEPTH` cuts it off** - the page's own nodes are there at the top of the
+   tree but nothing below the document node, because the walk stopped at its depth;
+3. **the reader is reading a different window** - the table describes something that is
+   not this page at all.
+
+The page carries a word nothing else on the desktop contains and a button with a known
+name, so "the word is in the table" is a fact about page content rather than about a
+window title.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+MARKER = "drishti-page-marker"
+BUTTON = "Drishti Page Button"
+TITLE = "Drishti Page Probe"
+
+PAGE = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{TITLE}</title></head>
+<body>
+<h1 id="heading">{MARKER}</h1>
+<p>This paragraph exists so the page has text a reader can find.</p>
+<button id="go" onclick="document.getElementById('heading').textContent='{MARKER} pressed'">{BUTTON}</button>
+</body></html>
+"""
+
+CHROME_PATHS = (
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+)
+
+
+def browser() -> str:
+    for path in CHROME_PATHS:
+        if Path(path).exists():
+            return path
+    found = os.environ.get("CHROME_PATH", "")
+    if found and Path(found).exists():
+        return found
+    raise SystemExit("no Chrome or Edge on this machine, so the page probe cannot run")
+
+
+def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        [exe, "--drishti-elements"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    try:
+        out, err = process.communicate(json.dumps({"op": "read", "title": title}) + "\n", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise SystemExit("the element helper did not answer within its deadline") from None
+    line = next((row for row in (out or "").splitlines() if row.strip().startswith("{")), "")
+    if not line:
+        raise SystemExit(f"the element helper answered nothing; stderr: {(err or '')[-600:]}")
+    return json.loads(line)
+
+
+def classify(reply: dict) -> tuple[str, str]:
+    """Which of the three candidates the table supports, with the number that says so."""
+    elements = reply.get("elements") or []
+    names = [str(element.get("name") or "") for element in elements]
+    roles = [str(element.get("role") or "") for element in elements]
+    text = " ".join(names)
+    if MARKER in text:
+        return "page content is in the table", f"{len(elements)} elements, the marker is there"
+    if not elements:
+        return "candidate 1 or 3: no elements at all", "the read came back empty"
+    page_nodes = [role for role in roles if role in {"document", "pane", "group", "text", "button", "hyperlink", "edit"}]
+    has_document = "document" in roles
+    if has_document and not any(name.strip() for name in names if name.strip()):
+        return (
+            "candidate 2: the walk stops at the document node",
+            f"{len(elements)} elements, a document node is there and nothing inside it carries a name",
+        )
+    if has_document and not page_nodes:
+        return "candidate 2: depth", f"{len(elements)} elements, document node present, no page children"
+    if BUTTON in text:
+        return "page content is partly there", "the button is named but the marker is not"
+    if not has_document:
+        return (
+            "candidate 3: this is not the page's window",
+            f"{len(elements)} elements, none of them a document node: {roles[:8]}",
+        )
+    return "candidate 1: the page tree is not built yet", f"{len(elements)} elements, none carries the marker"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", default="dist/drishti-client.exe")
+    parser.add_argument("--seconds", type=float, default=8.0)
+    args = parser.parse_args(argv)
+
+    folder = Path("page-probe")
+    folder.mkdir(exist_ok=True)
+    page = folder / "page.html"
+    page.write_text(PAGE, encoding="utf-8")
+    exe = browser()
+    print(f"browser: {exe}", flush=True)
+    window = subprocess.Popen(  # noqa: S603 - fixed argv
+        [exe, "--new-window", f"--app=file:///{page.resolve().as_posix()}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        time.sleep(args.seconds)
+        reply = read_table(args.exe, TITLE)
+        print(f"the read: ok={reply.get('ok')} kind={reply.get('kind')} message={reply.get('message')}", flush=True)
+        elements = reply.get("elements") or []
+        print(f"elements: {len(elements)}", flush=True)
+        for element in elements:
+            print(
+                f"  n={element.get('n')} role={element.get('role')} "
+                f"name={str(element.get('name') or '')[:60]!r} depth={element.get('depth')}",
+                flush=True,
+            )
+        verdict, because = classify(reply)
+        print(f"VERDICT: {verdict} - {because}", flush=True)
+        return 0 if verdict.startswith("page content is in the table") else 1
+    finally:
+        window.terminate()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

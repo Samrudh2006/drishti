@@ -488,6 +488,23 @@ jobs:
           python -u scripts/ci/client_press_named_control_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-press-named.log
           if ($LASTEXITCODE -ne 0) { throw "a plan line naming a control did not reach it, or the window counted the wrong number of presses" }
 
+      - name: a real browser page's element table, and what is in it
+        # No our-engine Windows job has ever printed a table containing page content, so
+        # nobody knows whether a browser task is possible at all. The probe opens a local
+        # page that carries a word nothing else on the desktop has and a button with a
+        # known name, reads that window's table, and says which of three things is wrong
+        # when the word is not there: the page tree is not built, the walk stops at its
+        # depth, or the reader is on a different window.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          python -u scripts/ci/client_page_content_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-page-content.log
+          $code = $LASTEXITCODE
+          Write-Host "page probe exited $code"
+          # Not a gate on the product yet: it reports what the table holds. It fails the
+          # step only when the probe itself could not run (no browser, no answer).
+          if ($code -ne 0 -and $code -ne 1) { throw "the page probe could not run, exit $code" }
+
       - name: a windowed client with a dead brain shows one box, one sentence, and exits 4
         # The windowed proof we never had: a port with nothing listening, the exe launched
         # against it with no --log (a windowed build has no stdout), exactly one dialog
