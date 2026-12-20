@@ -98,7 +98,9 @@ These are not new promises; they are the ones a reader will look for next.
 |---|---|
 | Terminals, shells, admin and elevation prompts, installers and uninstallers | Drishti does not act in them at all. A refusal, not a question (`src/drishti/engine/protected.py::app_refusal`). |
 | A dry run | Posts no input. Every line is planned, gated and journalled, and nothing reaches the machine. |
-| The clipboard | Pasting asks first: text on the clipboard is not permission to put it in the field that has focus. |
+| The clipboard | Asks in both directions. Pasting asks first: text on the clipboard is not permission to put it in the field that has focus. Reading it asks too, because it takes whatever was last copied - a password, a message, a code - into the run and on to whichever model answers, and a hosted model cannot give it back. Replacing it asks, because the next paste is then not the person's text. |
+| A shell command, and a file write | Both always ask, in every permission level and with confirmations off, and the question names the command or the path. Until 0.2.0 nothing asked for either: the deny list in the gate was consulted only for typed text, which is not the path a `run` line takes. |
+| A delete, by any spelling | Asks on the consequence rather than the word. `backspace`, `delete`, `del`, `forwarddelete`, `bksp` and `fwddelete` all ask, bare or shifted, because they all delete; before 0.2.0 the ask came from a word list that knew "delete" and not "backspace". |
 | A read-only app | Refuses every acting line before it reaches the client. Showing and reading still work. |
 | The action journal | Every line and every refusal is recorded, chained, so a run can be read back afterwards. |
 | The screen answer | The picture is read by a model on this machine and dropped. A hosted model is refused before the frame is taken; nothing is written to disk. See `docs/SCREEN-ANSWER.md`. |
