@@ -488,6 +488,27 @@ def _csc() -> Path:
     raise FileNotFoundError("no csc.exe at " + ", ".join(str(p) for p in tried))
 
 
+def click_plan(fx: int, fy: int) -> str:
+    """The scripted planner's lines for the click run, one reply per turn.
+
+    The plan used to be ONE reply holding both lines: `click fx fy` and `done`. The fake
+    provider repeats its last reply when a task asks again, and a task DOES ask again -
+    legitimately - when the screen did not change, because the product's rule is to say
+    what it measured and let the model choose another route (tests/test_nothing_changed_
+    sentence.py:128, a second route that works finishes the task). So every one of those
+    turns was answered with the whole reply from line 1, and line 1 is the click. The
+    press landed three times and the verdict blamed the loop.
+
+    The product was right at every step. The harness was wrong twice: it made the press
+    too small for the change check to see (184726cf), and then it answered a legitimate
+    new turn with the plan again. Written as two replies, the planner RESUMES: turn one
+    gets the click, turn two gets the done, and a turn after that repeats the done rather
+    than pressing again. That is the whole fix, and it is in the fixture because the
+    fixture is what replays.
+    """
+    return f'click {fx} {fy}\n---\ndone "clicked the counter"\n'
+
+
 def build_click_probe(folder: Path) -> Path:
     """Compile the click probe into an exe with an image name of its own."""
     source = folder / "click-probe.cs"
@@ -639,7 +660,7 @@ def _click_run(
         # target the table cannot name - a drawn region rather than a button. That is the
         # next change here, not a reason to weaken the sink.
         plan = folder / "plan-click.txt"
-        plan.write_text(f'click {fx} {fy}\ndone "clicked the counter"\n', encoding="utf-8")
+        plan.write_text(click_plan(fx, fy), encoding="utf-8")
         print(f"click probe button at screen ({cx},{cy}) is frame ({fx},{fy})", flush=True)
         # What is actually at that point, and what the probe says its button is. The
         # point being right is not the same fact as the point being on the control.
