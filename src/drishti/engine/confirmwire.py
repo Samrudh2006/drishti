@@ -9,7 +9,7 @@ from typing import Any
 from . import confirmation, confirmtarget
 from .commands import command_element, describe_command, element_name, element_role
 from .framespace import to_screen, to_screen_size
-from .safety import AUDIT_REQUIRED, PROVENANCE_CONFIRM, target_of
+from .safety import AUDIT_REQUIRED, PROVENANCE_CONFIRM, SHELL_CONFIRM, target_of
 
 
 async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
@@ -33,6 +33,12 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
     before: confirmtarget.Target | None = None
     bound_client = confirmtarget.CAPABILITY in capabilities
     required = verdict.code in {AUDIT_REQUIRED, PROVENANCE_CONFIRM}
+    # The sentence a person answers, not only the line: the raw line says what will
+    # run, and the reason says what it costs. A shell command and a file write carry
+    # their sentence here without being `required` - a mandatory approval belongs to
+    # the bound pill, and a line that can only be asked on one surface is a line that
+    # is refused on every other one.
+    painted = required or verdict.code == SHELL_CONFIRM
     if required and not bound_client:
         # A mandatory approval belongs to the bound desktop pill. Neither a
         # legacy client nor a phone can serve as a fallback for that question.
@@ -76,7 +82,7 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
     elif target := target_of(verdict):
         what = f"{cmd.raw} ({target})"
 
-    if required:
+    if painted:
         # Keep the reason in the same summary the pill draws, not in a separate
         # dialog or only in the safety event that a person might never see.
         what = f"{verdict.reason.rstrip('.')}. {what}"

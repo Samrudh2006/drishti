@@ -87,11 +87,13 @@ def test_a_line_that_runs_nothing_asks_nobody() -> None:
     assert verdict_for('say "hello"')[0] == 0
 
 
-def test_the_question_a_person_reads_carries_the_command() -> None:
-    """The summary the pill draws is `cmd.raw` plus the reason, so the line itself is there.
+def test_the_question_a_person_reads_carries_the_command_and_why() -> None:
+    """The summary a person answers says what will run and what it costs.
 
-    This is the string a person answers, not a log: `run "git status"` in the pill is
-    answerable and "run a command?" is not.
+    The raw line alone says what will run; the reason says why anyone should care. Both,
+    and on a surface that is not the bound desktop pill: `required` is what makes a
+    question exclusive to that pill, and a run line must still be askable on a phone or
+    an older client rather than refused there.
     """
     from drishti.engine import confirmwire
 
@@ -122,3 +124,4 @@ def test_the_question_a_person_reads_carries_the_command() -> None:
     asyncio.run(confirmwire.ask(session, cmd, SafetyGate(decider=None, live=True).rule_check(cmd), set()))
     [asked] = session.asked
     assert "git status" in asked["summary"]
+    assert "in a shell" in asked["summary"]  # the sentence, not only the line
