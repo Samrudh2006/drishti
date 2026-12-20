@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 
 from drishti.engine.session import SessionOurBrain
@@ -37,7 +38,42 @@ class WireSinkLike(Sink):
         self.stopping = lambda: session.stopped
 
 
-def brain(turns: list[list[str]], session: FakeSession | None = None) -> tuple[SessionOurBrain, WireSinkLike]:
+def published_control() -> Any:
+    """The control table a client publishes for the 320x200 frames this fixture builds.
+
+    A coordinate click is only an unnamed click when nothing is published under the point;
+    with a table that covers the point the gate has something to answer for, so `click 10
+    20` lands on a named control and the line posts. Six tests below are about command ids,
+    retries and overlay aiming, and they need a click that is not a blind one to test those
+    at all - the blind-click rule has its own test, `test_a_click_with_nothing_published_asks
+    _exactly_once`, so that the rule stays visible in this file instead of being stepped
+    around by the fixture.
+    """
+    from drishti.elements import ElementStore, parse_table
+
+    store = ElementStore()
+    store.put(
+        parse_table(
+            {
+                "table": "t1",
+                "frame_seq": 3,
+                "frame": [320, 200],
+                "elements": [
+                    {"n": 1, "role": "AXButton", "name": "OK", "x": 0, "y": 0, "w": 40, "h": 40},
+                ],
+            }
+        )
+    )
+    return store
+
+
+def brain(
+    turns: list[list[str]],
+    session: FakeSession | None = None,
+    *,
+    control: bool = True,
+    gate: SafetyGate | None = None,
+) -> tuple[SessionOurBrain, WireSinkLike]:
     session = session or FakeSession()
     sink = WireSinkLike(session)
     built = SessionOurBrain(
@@ -45,7 +81,7 @@ def brain(turns: list[list[str]], session: FakeSession | None = None) -> tuple[S
         decider=None,
         ring=Ring(),
         executor=sink,
-        gate=SafetyGate(),
+        gate=gate if gate is not None else SafetyGate(),
         clock=SessionClock(),
         tasks=TaskStore(),
         killswitch=KillSwitch(),
@@ -63,6 +99,8 @@ def brain(turns: list[list[str]], session: FakeSession | None = None) -> tuple[S
         )(),
         printer=lambda message: None,
     )
+    if control:
+        built.elements = published_control()
     return built, sink
 
 
@@ -156,6 +194,26 @@ def test_guide_mode_refuses_an_acting_line_before_the_client_sees_it() -> None:
     assert result.status in ("stuck", "done")
 
 
+def test_a_click_with_nothing_published_asks_exactly_once(capsys: Any) -> None:
+    """The blind-click rule, in the file the fixture above would otherwise hide it from.
+
+    With no table published, `click 10 20` presses a control nobody has read, so the gate
+    asks - once, and the line does not post. The fixture publishes a control for the six
+    tests that need a click to post; this test is the evidence that publishing it was a
+    choice rather than a property of the setup.
+    """
+    built, sink = brain([["click 10 20", 'done "ok"']], control=False)
+    run(built)
+    out = capsys.readouterr().out
+    refused = [
+        line
+        for line in out.splitlines()
+        if "sink returned for 'click 10 20'" in line and "nothing here says what is under that point" in line
+    ]
+    assert len(refused) == 1, out
+    assert sink.seen == []
+
+
 def test_a_normal_session_sends_the_same_line() -> None:
     session = FakeSession()
     session.mode = "act"  # type: ignore[attr-defined]
@@ -201,7 +259,7 @@ def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBra
 
     from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring
 
-    return SessionOurBrain(
+    built = SessionOurBrain(
         provider=Provider(turns),
         decider=None,
         ring=Ring(),
@@ -216,6 +274,8 @@ def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBra
         ),
         printer=lambda message: None,
     )
+    built.elements = published_control()
+    return built
 
 
 def test_a_stale_target_is_retried_once_and_then_succeeds() -> None:
