@@ -176,7 +176,16 @@ addopts = "-q -rf -p tests.ci_gc_probe"
 # Import from the source tree, so a clean checkout runs the suite without an
 # editable install. `tests` is a package, so its modules import siblings by
 # full name under any runner, not only when the working directory is on the path.
-pythonpath = ["src"]
+#
+# The `.` is load-bearing and it was missing: `-p tests.ci_gc_probe` in addopts is
+# imported by pytest BEFORE it collects anything, so the package has to be importable
+# from the console script too. `python -m pytest` puts the working directory on
+# sys.path and worked; bare `pytest`, which is what every workflow step runs, does not,
+# and it died with `ERROR: Error importing plugin "tests.ci_gc_probe": No module named
+# 'tests'`, exit 4, before a single test. On 20 December that took every bare-pytest
+# step on main down at once: windows steps 6 and 7 and the linux intent eval set, with
+# the coverage gate behind them never reached.
+pythonpath = ["src", "."]
 
 # CI gate: the commands are in CONTRIBUTING.md and the workflow that runs them is
 # .github/workflows/ci.yml. Ruff runs on every Python file in the repo; files ignored
