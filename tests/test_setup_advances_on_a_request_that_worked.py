@@ -159,6 +159,42 @@ def test_the_marker_is_written_when_a_request_worked(monkeypatch: pytest.MonkeyP
         page_.stop()
 
 
+def test_a_press_reads_the_model_and_leaves_the_slow_rows_as_they_were(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The close button must not wait on a machine check the page has already shown.
+
+    `api/done` used to answer from `state()`, which takes all four readings, and one of them
+    starts a subprocess with a twelve-second bound - so a person closing the page waited on
+    a measurement they had not asked for. What a press may read is the model, because that
+    reading decides: the first run is complete only when the model step is done, and
+    answering "complete" from a reading taken before the person set a key up would write the
+    seen-marker for a run that is not finished.
+    """
+    monkeypatch.setenv("DRISHTI_TEST_KEY", "sk-or-a-key")
+    page_ = page(task=report({"title": "open Notepad", "state": "done"}), key=True)
+    counted: dict[str, int] = {"model": 0, "machine": 0, "local": 0, "speech": 0}
+    real_model = page_.model
+
+    def counted_model(*a: Any, **k: Any) -> Any:
+        counted["model"] += 1
+        return real_model(*a, **k)
+
+    page_.model = counted_model  # type: ignore[method-assign]
+    for name in ("machine", "local", "speech"):
+        def counted_reading(*a: Any, _n: str = name, **k: Any) -> Any:
+            counted[_n] += 1
+            return {"ready": False}
+        setattr(page_, name, counted_reading)
+
+    state = page_.for_press()
+
+    assert counted["model"] == 1, counted
+    assert counted["machine"] == counted["local"] == counted["speech"] == 0, counted
+    assert state["complete"] is True, "the press must still decide from a fresh model reading"
+    assert state["speech"] == setup.SPEECH_MEASURING, "an unread row says it has not been read"
+
+
 def test_the_marker_is_not_written_when_only_the_page_was_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DRISHTI_TEST_KEY", "sk-or-a-key")
     page_ = page(task=report({"title": "open Notepad", "state": "active"}), key=True)

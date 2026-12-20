@@ -1154,12 +1154,30 @@ class SetupServer:
         """
         return self._speech
 
-    def _state(self, *, measured: bool) -> dict[str, Any]:
+    def for_press(self) -> dict[str, Any]:
+        """The page's answer to a press: the one reading that decides, and the rest as read.
+
+        A press is not a request for a measurement. The close button used to answer from
+        `state()`, which takes all four readings - and one of them starts a subprocess with a
+        twelve-second bound - so a person closing the page waited on a machine check they had
+        already been shown on the page they were closing. That is the same disease `snapshot`
+        exists to cure for the poll, on a button.
+
+        What it does read is the model, because that reading DECIDES something here: the
+        first run is complete only when the model step is done, and a press that answered
+        "complete" from a reading taken before the person set a key up would write the
+        seen-marker for a run that is not finished. So the model is fresh, and the machine,
+        local-server and voice rows come from what has been read, saying so where they have
+        not been.
+        """
+        return self._state(measured=False, press=True)
+
+    def _state(self, *, measured: bool, press: bool = False) -> dict[str, Any]:
         try:
             task = self._task()
         except Exception:
             task = {"status": "unread", "tasks": [], "said": [], "errors": []}
-        model = self.model() if measured else (self._model or MODEL_MEASURING)
+        model = self.model() if (measured or press) else (self._model or MODEL_MEASURING)
         found = steps(model, task, self.mode)
         return {
             "hotkey": list(HOTKEY_KEYS),
@@ -1570,7 +1588,7 @@ class SetupServer:
                     # request that worked, so the marker is written only when the steps
                     # are all done. A first run that is not finished comes back next
                     # launch, at the step it is on, which is what a setup page is for.
-                    now = setup.state()
+                    now = setup.for_press()
                     complete = bool(now["complete"])
                     if complete:
                         mark_seen()
