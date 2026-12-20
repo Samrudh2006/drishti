@@ -5,7 +5,7 @@ a tarball whose own `install.sh` puts it in your home directory, and `docs/LINUX
 is the install page. The Linux column is proved on a real X server with a real
 accessibility bus, and the artifact is installed into a throwaway home and driven
 there before a release is published. macOS has code that a Mac has run: the `macos` job in `ci`
-executes the parts of it that need no grant; it passed at `7028e21` and has been red since `c94b2f5`, where a test hook that reads `session.config` met a stand-in session with no `config`. That is a harness bug, not a macOS one, and it is what patch 0004 in the queue fixes. What no
+executes the parts of it that need no grant; it passed at `7028e21` and has been red since `c94b2f5`, where a test hook that reads `session.config` met a stand-in session with no `config`. That is a harness bug, not a macOS one, and the affected hook is [`pytest_sessionfinish` in `tests/conftest.py`](../tests/conftest.py); [issue #7](https://github.com/Samrudh2006/drishti/issues/7) tracks its fix. What no
 runner has done is drive a real Mac's accessibility tree or post input to it,
 because both need grants a person gives in System Settings and a runner has
 nobody to click them - so nothing below about reading or acting on a Mac is a
