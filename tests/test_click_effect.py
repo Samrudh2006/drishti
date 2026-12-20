@@ -93,22 +93,28 @@ def test_a_control_that_goes_away_is_an_effect(monkeypatch: Any) -> None:
 
 
 def test_a_control_that_looks_the_same_is_not_called_a_success(monkeypatch: Any) -> None:
+    """Posted and unconfirmed is not ok: it is the sentence that lets a run carry on."""
     monkeypatch.setattr(adapter_module, "PRESS_AFTER_WAIT_S", 0.15)
     engine = engine_with(Store([{7: Control()}]))
     outcome = press(engine)
-    assert outcome.ok, "a click that changed nothing is not a failure"
+    assert not outcome.ok, "an unconfirmed press reported itself as ok"
+    assert outcome.sent, "the line did go out, and the outcome must not read as unsent"
     assert not outcome.verified, "an unchanged control was reported as an observed effect"
     assert not outcome.counts, outcome
     assert "looks the same" in outcome.detail, outcome.detail
+    assert "nothing here says the application received it" in outcome.detail, outcome.detail
+    assert outcome.replan and "do not press it again" in outcome.note, outcome.note
 
 
-def test_no_table_at_all_is_silence_and_the_line_stays_sent(monkeypatch: Any) -> None:
+def test_nothing_read_at_all_is_posted_and_unverified(monkeypatch: Any) -> None:
+    """No reading before the press is the same answer, not a free pass."""
     monkeypatch.setattr(adapter_module, "PRESS_AFTER_WAIT_S", 0.15)
     engine = engine_with(None)
     decision = parse("press #7")
     assert decision is not None
     outcome = engine._after_press(decision, Outcome(True, sent=True, detail="sent el_press #7"), None)
-    assert outcome.ok and not outcome.verified, outcome
+    assert not outcome.ok and outcome.sent and not outcome.verified, outcome
+    assert "posted and unverified" in outcome.detail, outcome.detail
 
 
 # -- the wiring ---------------------------------------------------------------
@@ -130,6 +136,39 @@ def test_the_element_press_goes_through_the_control_check(monkeypatch: Any) -> N
     assert decision is not None
     engine._execute_on_element(decision)
     assert called and called[0] is not None, "the press was sent without looking at the control first"
+
+
+def test_a_press_line_reaches_the_control_check(monkeypatch: Any) -> None:
+    """`press #N` is an element line whose verb is "press": it must reach the same check.
+
+    The gate was keyed on the pixel verbs, so this exact line - the one the prompt
+    tells the model to write - skipped the control-state read and reported ok with
+    nothing behind it. Removing "press" from ELEMENT_PRESS_VERBS kills this test.
+    """
+    called: list[Any] = []
+    engine = engine_with(Store([{7: Control()}]))
+    monkeypatch.setattr(engine, "_after_press", lambda decision, outcome, before: called.append(before) or outcome)
+
+    async def execute(cmd: Any, frame: Any = None) -> Any:
+        from drishti.act.executor import ExecResult
+
+        return ExecResult(command=cmd)
+
+    engine.executor = SimpleNamespace(execute=execute)
+    decision = parse("press #7")
+    assert decision is not None and decision.verb == "press", decision
+    engine._execute_on_element(decision)
+    assert called and called[0] is not None, "press #N was sent without reading the control first"
+
+
+def test_a_click_on_a_point_the_table_does_not_name_says_where(monkeypatch: Any) -> None:
+    """The pixel lane's false success: a click on empty screen read as work."""
+    engine = engine_with(Store([{7: Control()}]))
+    decision = parse("click 2 375")
+    assert decision is not None
+    outcome = engine._execute(decision)
+    assert outcome.detail.startswith("sent click at (2,375)"), outcome.detail
+    assert "nothing in the table is there to name" in outcome.detail, outcome.detail
 
 
 def test_an_unread_table_does_not_prove_the_control_went_away(monkeypatch: Any) -> None:

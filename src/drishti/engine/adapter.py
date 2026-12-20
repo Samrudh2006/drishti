@@ -59,6 +59,15 @@ from .undo import typing_evidence
 # would call the work.
 PRESS_VERBS = frozenset({"click", "double"})
 
+# The element lane's press is written `press #N` and parses to verb "press" - the same
+# word a key chord uses, which is why it is not in the set above. That exclusion was a
+# mistake with a measurable cost: `press #2` is the line the prompt tells the model to
+# write, it went to `_execute_on_element`, the control-state check was skipped for it,
+# and every element press this product made reported ok without checking anything. An
+# element line is always about a control, so "press" belongs in the same check the pixel
+# verbs use. Kept as its own name so a caller cannot read it as "press is a pixel verb".
+ELEMENT_PRESS_VERBS = PRESS_VERBS | {"press"}
+
 def _takes_text(role: str) -> bool:
     """Whether this kind of control accepts typed text, by our own role table.
 
@@ -1396,9 +1405,28 @@ class OurBrain:
 
         Nothing read at all is the third answer, and it is the one this lane had
         before: sent, and unverified.
+
+        Only the first answer is ok. An unconfirmed press is not a failure of the
+        product and it is not a success either, and the two that are not a success say so
+        in their own sentence and hand the turn back for a fresh look - a press reported ok
+        with nothing behind it is how a run carries on as if the application had acted.
         """
         if not before:
-            return outcome
+            # Nothing was read before the press, so there is nothing to compare against
+            # afterwards. The line went out; that is all this can say, and saying it as ok
+            # would be the same false success the gate above was fixed for.
+            return Outcome(
+                False,
+                verified=False,
+                sent=outcome.sent,
+                shown=outcome.shown,
+                replan=True,
+                detail=f"{outcome.detail}, and nothing was read before or after it, so it is posted and unverified",
+                note=(
+                    "the press went out and nothing was read to confirm it. Look at the screen "
+                    "before pressing it again."
+                ),
+            )
         end = time.monotonic() + PRESS_AFTER_WAIT_S
         while True:
             after = self._element_state(decision.element)
@@ -1414,13 +1442,23 @@ class OurBrain:
                     detail=f"{outcome.detail}, and the control changed afterwards",
                 )
             if time.monotonic() >= end:
+                seen = ("the control could not be read back" if after is None
+                        else "the control looks the same afterwards")
                 return Outcome(
-                    True,
+                    False,
                     verified=False,
                     sent=outcome.sent,
                     shown=outcome.shown,
-                    detail=(f"{outcome.detail}, but the control could not be read back" if after is None
-                            else f"{outcome.detail}, and the control looks the same afterwards"),
+                    replan=True,
+                    detail=(
+                        f"{outcome.detail}, and {seen}, so nothing here says the application "
+                        "received it"
+                    ),
+                    note=(
+                        f"the press on #{decision.element} was posted and {seen}, so it is not "
+                        "confirmed. Look at the screen and say what changed; do not press it "
+                        "again without looking."
+                    ),
                 )
             time.sleep(PRESS_AFTER_INTERVAL_S)
 
@@ -1939,7 +1977,10 @@ class OurBrain:
             stray = self._landed_elsewhere(decision, self.ring.newest())
             if stray is not None:
                 return stray
-        before = self._element_state(decision.element) if decision.verb in PRESS_VERBS else None
+        # `press #N` is an element line whose verb is "press": the control-state check is
+        # the same one the pixel verbs get, and leaving it out is what made every element
+        # press report ok with nothing behind it.
+        before = self._element_state(decision.element) if decision.verb in ELEMENT_PRESS_VERBS else None
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
