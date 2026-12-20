@@ -190,6 +190,29 @@ _WINDOWS_ROOTS = (
 
 _LAUNCH_SUFFIXES = (".lnk", ".exe", ".url", ".appref-ms")
 
+# Directories that hold no app a person launches by name. `WindowsApps` is the store's
+# own tree: thousands of entries, launched by protocol and never by the name someone
+# says, and on a runner it is the biggest thing under Program Files. The rest are
+# Microsoft's system-only folders, whose executables are reached through App Paths or
+# not at all. Walking them is most of the cost of a cold scan and none of its answers,
+# and on a cold Windows runner that cost is what made the walk stop at its budget.
+_SKIP_DIRS = frozenset(
+    {
+        "common files",
+        "internet explorer",
+        "modifiablewindowsapps",
+        "windows defender",
+        "windows mail",
+        "windows media player",
+        "windows nt",
+        "windows photo viewer",
+        "windows portable devices",
+        "windows sidebar",
+        "windowsapps",
+        "windowspowershell",
+    }
+)
+
 # How long a cold walk of the install trees may take before it returns what it has.
 # A Windows runner's Program Files takes longer than a client's keepalive, and a list
 # that arrives after the socket closed is worth nothing: a short list that says it is
@@ -262,7 +285,9 @@ def _windows_file_entries(
             # os.walk's flag excludes symlinks but not Windows junctions. A
             # junction can send a cold scan back to a tree it already walked.
             base = Path(directory)
-            subdirs[:] = [name for name in subdirs if not _junction(base / name)]
+            subdirs[:] = [
+                name for name in subdirs if name.lower() not in _SKIP_DIRS and not _junction(base / name)
+            ]
             for name in files:
                 suffix = os.path.splitext(name)[1].lower()
                 if suffix in by_suffix:

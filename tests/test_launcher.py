@@ -125,6 +125,36 @@ def test_windows_files_are_walked_once_and_nested_aliases_do_not_duplicate_work(
     assert [Path(entry.target).name for entry in entries] == ["Notes.lnk", "Notes.EXE", "Help.url", "Pack.appref-ms"]
 
 
+def test_the_scan_does_not_walk_the_store_or_the_system_folders(tmp_path) -> None:
+    """A cold Windows walk spends most of its budget in trees that hold no launchable app.
+
+    `WindowsApps` is the store's own tree - thousands of entries, launched by protocol and
+    never by the name a person says - and the rest are Microsoft's system-only folders. On
+    a runner the walk stopped at its 8 s budget inside Program Files and could not say
+    whether an app was installed, which is the red this change answers.
+    """
+    from pathlib import Path
+
+    from drishti import launcher
+
+    for skipped, exe in (
+        ("WindowsApps", "store.exe"),
+        ("Common Files", "shared.exe"),
+        ("WindowsPowerShell", "pwsh.exe"),
+        ("windowsapps", "lower.exe"),
+    ):
+        folder = tmp_path / skipped
+        folder.mkdir()
+        (folder / exe).touch()
+    kept = tmp_path / "RealApp"
+    kept.mkdir()
+    (kept / "RealApp.exe").touch()
+
+    entries, unfinished = launcher._windows_file_entries((str(tmp_path),))
+    assert unfinished == ()
+    assert [Path(entry.target).name for entry in entries] == ["RealApp.exe"]
+
+
 def test_windows_app_scan_does_not_descend_into_a_junction(tmp_path, monkeypatch) -> None:
     from pathlib import Path
 
