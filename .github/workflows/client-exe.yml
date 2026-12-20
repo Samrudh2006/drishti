@@ -273,7 +273,13 @@ jobs:
           # correctly. What is left is `say`, which is the round trip this step is named
           # for: an instruction leaving the client, being planned, and a transcript
           # coming back.
-          @('say "Notepad is open"') |
+          # One click and one sentence: the click is a line the gate carries without a
+          # confirmation (a coordinate click needs no element), and the check refuses a
+          # run in which no line changed the screen ("nothing was carried out ... 0
+          # line(s) were carried in all", exit 10, run 50608973784). (300,300) is inside
+          # the Notepad edit control the job already reads - the window sits at
+          # [78,78,768,519] and its edit control at [86,129,752,437] on the runner.
+          @('click 300 300', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
