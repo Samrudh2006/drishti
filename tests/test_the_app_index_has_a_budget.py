@@ -283,3 +283,25 @@ def test_a_name_the_quick_list_misses_says_the_deep_list_is_still_reading(monkey
     assert "deeper list is still being read" in said, said
     assert "Ask me again in a moment" in said, said
     assert "limit of the lookup" not in said, said
+
+
+def test_the_gate_starts_the_quick_list_not_the_deep_walk(monkeypatch: Any) -> None:
+    """The decision path is where the deep walk was started, and then awaited by `open`.
+
+    Measured on windows-latest (run 50676659407, our-engine (failure) job 156372652825):
+    with the deep walk started here, the log read "cold Windows scan 8.000s, 21 entries,
+    SHORT" while the quick list was never asked for at all.
+    """
+    asked: list[bool] = []
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps = None
+    session.same_machine = True
+
+    def fake_start(quick: bool = False) -> Any:
+        asked.append(quick)
+        return None
+
+    monkeypatch.setattr(session, "_start_app_index", fake_start)
+    asyncio.run(session._resolve_open("nosuchapp.exe"))
+    assert asked == [True], f"the gate started the wrong walk: {asked}"

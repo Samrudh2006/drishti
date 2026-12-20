@@ -3205,7 +3205,12 @@ class Session:
         # An unbuilt index is the third answer: I could not finish looking, so ask. The
         # walk is still started, so the next `open` has it.
         if self._apps is None:
-            self._start_app_index()
+            # The quick list, not the deep walk: this is the gate's decision path, and a
+            # deep walk started here is the one the person's own `open` then waits for.
+            # Measured on windows-latest (run 50676659407, our-engine (failure) job
+            # 156372652825): with the deep walk started here the log still read "cold
+            # Windows scan 8.000s, 21 entries, SHORT" while the quick list was never asked.
+            self._start_app_index(quick=True)
             return None
         try:
             from drishti import opening
