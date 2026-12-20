@@ -137,8 +137,15 @@ def test_the_microphone_says_what_it_needs_when_the_extra_is_missing() -> None:
     except ImportError:
         with pytest.raises(RuntimeError, match="live mic needs the voice extra"):
             asyncio.run(sources.mic_chunks().__anext__())
-    else:  # pragma: no cover - only where the extra is installed
-        pytest.skip("sounddevice is installed here; the refusal cannot be exercised")
+    except OSError:
+        # The package is installed and the system library it loads is not: sounddevice
+        # raises OSError out of its CFFI load at import, which the ImportError handler
+        # above did not catch. A machine without PortAudio is a machine without a
+        # microphone library, and it still has to hear a sentence rather than a traceback.
+        with pytest.raises(RuntimeError, match="live mic needs PortAudio"):
+            asyncio.run(sources.mic_chunks().__anext__())
+    else:  # pragma: no cover - only where the extra and its library are installed
+        pytest.skip("sounddevice and PortAudio are both here; the refusal cannot be exercised")
 
 
 def test_the_chunk_length_constant_is_thirty_milliseconds() -> None:

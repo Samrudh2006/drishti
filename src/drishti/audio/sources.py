@@ -101,6 +101,16 @@ async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterat
         import sounddevice as sd
     except ImportError as exc:  # pragma: no cover - optional
         raise RuntimeError("live mic needs the voice extra: pip install 'drishti[voice]'") from exc
+    except OSError as exc:  # pragma: no cover - the package is here and PortAudio is not
+        # sounddevice loads PortAudio through CFFI at import, so on a machine with the
+        # package and no system PortAudio the import raises OSError - "PortAudio library
+        # not found" - not ImportError. That is a microphone this machine does not have,
+        # and it is a sentence a person can act on rather than a traceback. Measured on
+        # the linux 3.13 runner, job 156015516543, where it arrived as an unhandled
+        # OSError once sounddevice became a base dependency (39ba25a3).
+        raise RuntimeError(
+            "live mic needs PortAudio, which is not installed on this machine"
+        ) from exc
     loop = asyncio.get_running_loop()
     q: asyncio.Queue[bytes] = asyncio.Queue()
 
