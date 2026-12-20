@@ -1120,6 +1120,9 @@ class Client:
     # written here rather than imported so a client does not build a config to take a
     # screenshot.
     CAPTURE_INTERVAL = 1.0
+    # The last frame size printed, so a changing screen logs as it changes and a still
+    # resent at 1 Hz does not.
+    _last_printed_bytes = -1
     CAPTURE_MAX_EDGE = 1280
     CAPTURE_JPEG_QUALITY = 70
 
@@ -1240,7 +1243,14 @@ class Client:
                     f"screen {width}x{height} | the brain names the model it uses",
                     flush=True,
                 )
-            if self._seq == 1 or self._seq % 60 == 0:
+            # A line per frame was a debug trace; a line only once a minute is a client
+            # that cannot say whether it is still looking. So: the first frame, every
+            # frame whose size differs from the last one printed, and a heartbeat once a
+            # minute. A still resent at 1 Hz prints once, which is the truth about it; a
+            # screen that changes prints as it changes, which is what a person watching
+            # and a check counting frames both need.
+            if self._seq == 1 or self._seq % 60 == 0 or len(jpeg) != self._last_printed_bytes:
+                self._last_printed_bytes = len(jpeg)
                 print(f"[drishti] frame {self._seq} {width}x{height} {len(jpeg)} bytes", flush=True)
             await asyncio.sleep(self.CAPTURE_INTERVAL)
 
