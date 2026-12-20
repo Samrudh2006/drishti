@@ -287,7 +287,14 @@ jobs:
           # passing safety, so the check never got to test the round trip it is named for.
           $notepad = Start-Process notepad.exe -PassThru
           Start-Sleep -Seconds 3
-          @('click 300 300', 'say "Notepad is open"') |
+          # A key press, not a click. The check fails a click whose pointer never moved
+          # (exit 9), and in background mode a click that maps to a control is carried as
+          # an element press - "posted to notepad.exe (pid 2420) [Edit]; no pointer moved,
+          # no focus taken" - so the pointer stays where it was and the check is right to
+          # say so (run 50609985879: aimed=(300,300), pointer at (512,384), the screen
+          # centre). F5 is a mutating line, it is not a focus key, and Notepad inserts the
+          # time for it, so the screen changes without a pointer.
+          @('press F5', 'say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
