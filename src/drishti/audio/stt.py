@@ -523,6 +523,18 @@ def choose_spec(config: Config, *, installed_models: tuple[str, ...] | None = No
         return spec, ""
     if vendor not in config.key_envs or config.api_key(vendor):
         return spec, ""
+    # The Indic tier is the recogniser this product ships for Telugu and Hindi, and it is
+    # not in local_speech's catalog, so the loop below cannot see it: a machine with the
+    # 186 MB Telugu model on disk answered "No key for OpenAI speech to text" and never
+    # listened. A FLEURS Telugu clip sent through the client's own audio path
+    # (Client.audio -> the brain, on the default config) is what found it; the same clip
+    # with `stt = swanada:te` came back word for word. The language decides, not the
+    # order: whisper-small was measured wrong on Telugu (evals/stt/RESULTS.md).
+    indic = _indic()
+    language = str(getattr(config, "stt_language", "") or "").strip().lower()[:2]
+    if language in indic.WEIGHTS and indic.installed(language):
+        chosen = f"{INDIC_VENDOR}:{language}"
+        return chosen, f"No key for speech to text {spec}, so the speech model on this machine answers: {chosen}."
     speech = _local_speech()
     if installed_models is None:
         installed_models = tuple(name for name in speech.MODELS if speech.installed(name)) if speech.runtime_available() else ()
@@ -531,6 +543,13 @@ def choose_spec(config: Config, *, installed_models: tuple[str, ...] | None = No
             return name, (
                 f"No key for speech to text {spec}, so the speech model on this machine answers: {name}."
             )
+    # No language was named and nothing else is installed: a fresh install has exactly
+    # the model the brain prefetches (session_build._prefetch, Telugu), and answering
+    # with it beats a sentence saying voice cannot listen. The sentence says which model
+    # answered, so a person speaking something else is told what they are hearing.
+    if not language and indic.installed("te"):
+        chosen = f"{INDIC_VENDOR}:te"
+        return chosen, f"No key for speech to text {spec}, so the speech model on this machine answers: {chosen}."
     return spec, (
         f"No key for speech to text {spec}. Two ways need no key: install a speech model on this machine "
         "(`drishti speech-model install parakeet:v3`), or run a whisper server on this machine and use "
@@ -542,8 +561,12 @@ def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
+    # The recogniser that will answer, which is the one a missing key falls back to.
+    # The Indic tier belongs in it: `stt = swanada:te` is on-device and it answered
+    # False here, so a session that was listening locally was still offered live mode,
+    # which streams the microphone to a cloud model.
     spec = choose_spec(config)[0]
-    return split_spec(spec)[0] == LOCAL_VENDOR or bool(_local_speech().is_local(spec))
+    return split_spec(spec)[0] in {LOCAL_VENDOR, INDIC_VENDOR} or bool(_local_speech().is_local(spec))
 
 
 def make_stt(spec: str, config: Config) -> STT:

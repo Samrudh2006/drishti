@@ -150,7 +150,14 @@ def test_a_name_is_not_trusted_where_an_address_is_required() -> None:
         stt().loopback_url("http://localhost:8178/v1")
 
 
-def test_which_speech_setups_keep_the_audio_on_this_machine() -> None:
+def test_which_speech_setups_keep_the_audio_on_this_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The answer follows the recogniser that will answer, so a machine that has fetched
+    # the 186 MB Telugu model would answer "local" for a keyless config here. That is
+    # the rule (tests/test_voice_without_a_key_indic.py holds it); this test is about
+    # the configured vendor, so it says there is no Indic model on this machine.
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(stt(), "_indic", lambda: SimpleNamespace(WEIGHTS={}, installed=lambda _language: False))
     assert stt().voice_stays_local(config(stt="whisper-local")) is True
     assert stt().voice_stays_local(config(stt="whisper-local:small")) is True
     assert stt().voice_stays_local(config(stt="parakeet:v3")) is True

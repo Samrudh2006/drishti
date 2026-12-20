@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import pytest
 
+from types import SimpleNamespace
+
 from drishti.audio import local_speech, stt
 from drishti.config import Config
 
 
 def _no_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    # A machine with no Indic model either: this file is about the refusal, and the
+    # answer must not change because the developer running it has fetched 186 MB.
+    monkeypatch.setattr(stt, "_indic", lambda: SimpleNamespace(WEIGHTS={}, installed=lambda _language: False))
 
 
 def test_a_keyed_recogniser_with_a_key_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
