@@ -8,8 +8,8 @@ pub mod probe;
 pub mod uia_glue;
 pub mod wic;
 
-use freefall_client_core::backend::Backends;
-use freefall_client_core::privacy::TargetBinding;
+use drishti_client_core::backend::Backends;
+use drishti_client_core::privacy::TargetBinding;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 
 use crate::winlist;

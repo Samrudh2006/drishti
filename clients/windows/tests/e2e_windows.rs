@@ -18,13 +18,13 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use freefall_client_core::backend::{Accessibility, AxAction, Capture, Frame};
-use freefall_client_core::privacy::{self, CapturePlan, CaptureScope, TargetBinding, WindowInfo};
-use freefall_client_core::tree::{self, Node};
-use freefall_client_core::protocol::{AxElement, BrainEvent, DisplayInfo, Mode};
-use freefall_client_core::safety::{Decision, InputArbiter};
-use freefall_client_core::transport::WsTransport;
-use freefall_client_core::{Client, ClientConfig};
+use drishti_client_core::backend::{Accessibility, AxAction, Capture, Frame};
+use drishti_client_core::privacy::{self, CapturePlan, CaptureScope, TargetBinding, WindowInfo};
+use drishti_client_core::tree::{self, Node};
+use drishti_client_core::protocol::{AxElement, BrainEvent, DisplayInfo, Mode};
+use drishti_client_core::safety::{Decision, InputArbiter};
+use drishti_client_core::transport::WsTransport;
+use drishti_client_core::{Client, ClientConfig};
 use drishti_windows::{CLIENT_NAME, win};
 
 const SECRET: &str = "fixture-secret-7f3a";
@@ -373,7 +373,7 @@ fn drive_holds_are_tracked_released_and_kept_on_the_target() {
     if !enabled() {
         return;
     }
-    use freefall_client_core::plan::PlannedEvent;
+    use drishti_client_core::plan::PlannedEvent;
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     win::init().unwrap();
     let fx = fixture();
@@ -412,7 +412,7 @@ fn drive_holds_are_tracked_released_and_kept_on_the_target() {
     let away = [
         PlannedEvent::MouseMove { x: 5.0, y: 5.0 },
         PlannedEvent::MouseDown {
-            button: freefall_client_core::lines::Button::Left,
+            button: drishti_client_core::lines::Button::Left,
         },
     ];
     assert!(

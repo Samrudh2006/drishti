@@ -9,7 +9,7 @@
 
 use std::io::Write;
 
-use freefall_client_core::screen::{self, Image, Rung};
+use drishti_client_core::screen::{self, Image, Rung};
 use drishti_linux::grab_x11::{RootCapture, ladder};
 use x11rb::connection::Connection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -201,8 +201,8 @@ fn private_mode_reads_the_window_itself_and_says_so() {
         eprintln!("skipped: no DISPLAY, so there is no X server to capture");
         return;
     }
-    use freefall_client_core::backend::Seen;
-    use freefall_client_core::privacy::TargetBinding;
+    use drishti_client_core::backend::Seen;
+    use drishti_client_core::privacy::TargetBinding;
     use drishti_linux::grab_x11::{PrivateCapture, Refusal};
 
     let (conn, _) = x11rb::connect(None).unwrap();

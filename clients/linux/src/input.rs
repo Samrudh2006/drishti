@@ -11,11 +11,11 @@
 //! would move the user's real pointer while claiming to stay inside one app, so
 //! it is refused with a message that names the commands that do work.
 
-use freefall_client_core::backend::Input;
-use freefall_client_core::lines::Button;
-use freefall_client_core::plan::PlannedEvent;
-use freefall_client_core::privacy::TargetBinding;
-use freefall_client_core::protocol::Mode;
+use drishti_client_core::backend::Input;
+use drishti_client_core::lines::Button;
+use drishti_client_core::plan::PlannedEvent;
+use drishti_client_core::privacy::TargetBinding;
+use drishti_client_core::protocol::Mode;
 
 use crate::keysyms;
 

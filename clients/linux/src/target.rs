@@ -17,7 +17,7 @@
 //! instances and the user has to say which one; taking the first would be the
 //! client guessing at the only thing in this flow it must not guess.
 
-use freefall_client_core::privacy::TargetBinding;
+use drishti_client_core::privacy::TargetBinding;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {

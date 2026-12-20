@@ -370,10 +370,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "drishti-client-core"
+version = "0.2.0"
+dependencies = [
+ "drishti-protocol",
+ "serde",
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
 name = "drishti-linux"
 version = "0.2.0"
 dependencies = [
- "freefall-client-core",
+ "drishti-client-core",
  "jpeg-encoder",
  "pipewire",
  "serde",
@@ -394,7 +404,7 @@ dependencies = [
 name = "drishti-windows"
 version = "0.2.0"
 dependencies = [
- "freefall-client-core",
+ "drishti-client-core",
  "windows",
 ]
 
@@ -478,16 +488,6 @@ name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
-
-[[package]]
-name = "freefall-client-core"
-version = "0.2.0"
-dependencies = [
- "drishti-protocol",
- "serde",
- "serde_json",
- "tungstenite",
-]
 
 [[package]]
 name = "futures-core"

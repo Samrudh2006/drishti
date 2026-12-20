@@ -13,8 +13,8 @@
 
 use std::collections::HashMap;
 
-use freefall_client_core::privacy::{ProcessProbe, TargetBinding};
-use freefall_client_core::tree::Node;
+use drishti_client_core::privacy::{ProcessProbe, TargetBinding};
+use drishti_client_core::tree::Node;
 
 /// AT-SPI role name (Accessible.GetRoleName) to a normalized role. The second
 /// value is true for protected text, which is never listed.
@@ -354,7 +354,7 @@ pub fn find<'a>(
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use freefall_client_core::tree;
+    use drishti_client_core::tree;
     use std::collections::HashMap;
 
     #[test]

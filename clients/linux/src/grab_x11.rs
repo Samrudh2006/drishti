@@ -12,8 +12,8 @@
 //! where it was placed. A frame of the right size and the wrong contents is the
 //! failure this whole module exists to make impossible to call a success.
 
-use freefall_client_core::privacy::TargetBinding;
-use freefall_client_core::screen::{self, Image, Rung};
+use drishti_client_core::privacy::TargetBinding;
+use drishti_client_core::screen::{self, Image, Rung};
 use x11rb::connection::Connection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, Screen, Window};
@@ -276,7 +276,7 @@ impl Refusal {
 #[derive(Debug, Clone)]
 pub struct Captured {
     pub image: Image,
-    pub seen: freefall_client_core::backend::Seen,
+    pub seen: drishti_client_core::backend::Seen,
 }
 
 pub struct PrivateCapture {
@@ -410,7 +410,7 @@ impl PrivateCapture {
         Ok(Captured {
             image: out,
             // Never `AsSeen`: these pixels came from the windows themselves.
-            seen: freefall_client_core::backend::Seen::WindowContents,
+            seen: drishti_client_core::backend::Seen::WindowContents,
         })
     }
 }

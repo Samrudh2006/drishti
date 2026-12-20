@@ -14,7 +14,7 @@
 //!   the screencast, so absolute pointer positions map to the stream.
 //! - GlobalShortcuts: the stop shortcut, which `monitor` owns.
 
-use freefall_client_core::privacy::{TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{TargetBinding, WindowInfo};
 
 pub const DESTINATION: &str = "org.freedesktop.portal.Desktop";
 pub const OBJECT: &str = "/org/freedesktop/portal/desktop";

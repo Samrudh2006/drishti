@@ -6,7 +6,7 @@
 //! time (GetProcessTimes); a process counts as alive only while a zero-timeout
 //! wait on its handle times out (win/probe.rs), never from its exit time.
 
-use freefall_client_core::privacy::{TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{TargetBinding, WindowInfo};
 
 /// A FILETIME (100 ns ticks since 1601) as one number: the process creation
 /// time that pins a pid to one process instance.

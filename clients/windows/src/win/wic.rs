@@ -5,7 +5,7 @@
 
 use std::mem::ManuallyDrop;
 
-use freefall_client_core::screen::{self, Image};
+use drishti_client_core::screen::{self, Image};
 use windows::Win32::Foundation::HGLOBAL;
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR, IWICBitmapFrameEncode,

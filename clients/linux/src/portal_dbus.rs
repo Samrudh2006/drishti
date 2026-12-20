@@ -11,10 +11,10 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use freefall_client_core::backend::{Capture, Frame, Input};
-use freefall_client_core::plan::PlannedEvent;
-use freefall_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
-use freefall_client_core::protocol::{DisplayInfo, Mode};
+use drishti_client_core::backend::{Capture, Frame, Input};
+use drishti_client_core::plan::PlannedEvent;
+use drishti_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
+use drishti_client_core::protocol::{DisplayInfo, Mode};
 use zbus::blocking::Connection;
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::{ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
@@ -546,7 +546,7 @@ impl Capture for PortalCapture {
             height: canvas.height,
             owner,
             // The ScreenCast portal's monitor source is the screen as composed.
-            seen: freefall_client_core::backend::Seen::AsSeen,
+            seen: drishti_client_core::backend::Seen::AsSeen,
         })
     }
 }

@@ -77,7 +77,7 @@ if (Test-Path -LiteralPath $Scripts) { Remove-Item -LiteralPath $Scripts -Recurs
 Get-ChildItem -LiteralPath $PyDir -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
 & $Python -I -B -m compileall -f -q -j 0 --invalidation-mode unchecked-hash -s $PyDir -p "brain\python" (Join-Path $PyDir "Lib")
 if ($LASTEXITCODE -ne 0) { throw "compileall failed" }
-& $Python -I -B -c "import freefall, sys; print('brain', freefall.__name__, sys.version)"
+& $Python -I -B -c "import drishti, sys; print('brain', drishti.__name__, sys.version)"
 if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
 Copy-Item -LiteralPath (Join-Path $Here "drishti-brain.cmd") -Destination $Stage
 Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination (Join-Path $Stage "LICENSE.txt")
@@ -94,7 +94,7 @@ $Needles = @($Root, $Stage) | ForEach-Object { $_; $_.Replace('\', '/') } | Sele
 $CargoNeedles = @($CargoHome) | ForEach-Object { $_; $_.Replace('\', '/') } | Select-Object -Unique
 $SitePackages = Join-Path $PyDir "Lib\site-packages"
 $Own = @(Get-ChildItem -LiteralPath (Join-Path $Stage "bin") -Recurse -File) +
-  @(Get-ChildItem -LiteralPath $SitePackages -Directory | Where-Object { $_.Name -eq "freefall" -or $_.Name -like "freefall-*.dist-info" } |
+  @(Get-ChildItem -LiteralPath $SitePackages -Directory | Where-Object { $_.Name -eq "drishti" -or $_.Name -like "drishti-*.dist-info" } |
     Get-ChildItem -Recurse -File) +
   @(Get-Item -LiteralPath (Join-Path $Stage "drishti-brain.cmd"))
 if ($Own.Count -lt 3) { throw "the files to check for the cargo home were not found" }

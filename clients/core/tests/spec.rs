@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use freefall_client_core::media::HEADER_BYTES;
-use freefall_client_core::privacy::{CaptureScope, TargetBinding};
-use freefall_client_core::tree::{self, Node};
-use freefall_client_core::protocol::*;
+use drishti_client_core::media::HEADER_BYTES;
+use drishti_client_core::privacy::{CaptureScope, TargetBinding};
+use drishti_client_core::tree::{self, Node};
+use drishti_client_core::protocol::*;
 use serde_json::{Value, json};
 
 fn spec() -> Value {

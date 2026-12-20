@@ -3,14 +3,14 @@
 //! cached read and hands them here, so the mapping, the privacy rules and the
 //! choice of pattern are tested on any OS.
 //!
-//! The element table itself is `freefall_client_core::tree`, which is where a
+//! The element table itself is `drishti_client_core::tree`, which is where a
 //! field's value reaches the table and where a node that is left out is
 //! counted. This module only says what a UIA element is.
 
-use freefall_client_core::backend::AxAction;
-use freefall_client_core::privacy::TargetBinding;
-use freefall_client_core::protocol::AxElement;
-use freefall_client_core::tree::{self, Node};
+use drishti_client_core::backend::AxAction;
+use drishti_client_core::privacy::TargetBinding;
+use drishti_client_core::protocol::AxElement;
+use drishti_client_core::tree::{self, Node};
 
 /// UIA_*ControlTypeId values.
 pub mod control {

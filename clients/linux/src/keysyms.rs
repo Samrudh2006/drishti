@@ -10,7 +10,7 @@
 //! Nothing here talks to X, D-Bus or a portal, so every test below runs on any
 //! OS, including the machines that never build the Linux client.
 
-use freefall_client_core::lines::Button;
+use drishti_client_core::lines::Button;
 
 // X11 keysyms (keysymdef.h), named so a reader does not have to decode hex.
 const XK_BACK_SPACE: u32 = 0xff08;

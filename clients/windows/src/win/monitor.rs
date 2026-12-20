@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use freefall_client_core::safety::UserEvent;
+use drishti_client_core::safety::UserEvent;
 use windows::Win32::Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -43,7 +43,7 @@ fn forward(e: Option<UserEvent>) {
     {
         // A move beyond the cap is dropped, not queued: the next one says the
         // same thing, and the queue is not allowed to grow without limit.
-        if matches!(e.kind, freefall_client_core::safety::UserEventKind::MouseMove)
+        if matches!(e.kind, drishti_client_core::safety::UserEventKind::MouseMove)
             && PENDING.load(Ordering::Relaxed) >= PENDING_CAP
         {
             return;

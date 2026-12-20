@@ -1,11 +1,11 @@
 //! Freefall client for Windows.
 //!
 //! The session, protocol, safety and privacy rules come from
-//! `freefall-client-core`. This crate adds the Windows backends:
+//! `drishti-client-core`. This crate adds the Windows backends:
 //!
 //! - capture: Windows.Graphics.Capture. Full screen (the default): one
 //!   monitor item, cropped, and refused when the frame comes back black
-//!   (`freefall_client_core::screen`, [`winlist`], `win::grab`).
+//!   (`drishti_client_core::screen`, [`winlist`], `win::grab`).
 //!   Private mode (opt-in): one item per top-level window of the bound process
 //!   (pid plus creation time), composited on black; no window, no frame.
 //! - accessibility: UI Automation, one cache request on the target's own
@@ -31,8 +31,8 @@ pub mod winlist;
 #[cfg(windows)]
 pub mod win;
 
-use freefall_client_core::fakes;
-use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
+use drishti_client_core::fakes;
+use drishti_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
 
 pub const CLIENT_NAME: &str = "drishti-windows/0.1";
 
@@ -43,7 +43,7 @@ pub fn disclosure(a: &Args) -> String {
         None => "your full screen (display 1)".into(),
     };
     format!(
-        "Freefall is sharing {what} with the brain at {} until this run ends. \
+        "Drishti is sharing {what} with the brain at {} until this run ends. \
          Windows draws a yellow border around what is shared. Press Esc twice to stop everything. \
          Esc twice may not reach Freefall while a window running as administrator has focus; \
          click another window first, or close this terminal to stop.",

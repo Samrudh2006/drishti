@@ -18,7 +18,7 @@
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::Instant;
 
-use freefall_client_core::safety::{UserEvent, UserEventKind, EVENT_TAG};
+use drishti_client_core::safety::{UserEvent, UserEventKind, EVENT_TAG};
 
 /// XInput2 raw event types (XI2.h). Only these five are watched; anything else
 /// the device sends is dropped rather than guessed at.
@@ -184,7 +184,7 @@ impl ChannelMonitor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use freefall_client_core::safety::{Decision, InputArbiter};
+    use drishti_client_core::safety::{Decision, InputArbiter};
 
     #[test]
     fn raw_events_map_and_xtest_is_tagged() {

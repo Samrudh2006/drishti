@@ -7,8 +7,8 @@
 //! without being told which it is on.
 #![cfg(target_os = "linux")]
 
-use freefall_client_core::backend::Capture;
-use freefall_client_core::privacy::CapturePlan;
+use drishti_client_core::backend::Capture;
+use drishti_client_core::privacy::CapturePlan;
 use drishti_linux::pixels::to_rgb;
 use drishti_linux::x11::{X11, X11Capture};
 use x11rb::connection::Connection;

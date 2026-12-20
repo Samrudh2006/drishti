@@ -11,10 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use freefall_client_core::backend::{Capture, Frame, Input};
-use freefall_client_core::plan::PlannedEvent;
-use freefall_client_core::privacy::{CapturePlan, FrameGuard, ProcessProbe, TargetBinding, WindowInfo};
-use freefall_client_core::protocol::{DisplayInfo, Mode};
+use drishti_client_core::backend::{Capture, Frame, Input};
+use drishti_client_core::plan::PlannedEvent;
+use drishti_client_core::privacy::{CapturePlan, FrameGuard, ProcessProbe, TargetBinding, WindowInfo};
+use drishti_client_core::protocol::{DisplayInfo, Mode};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
 use x11rb::protocol::composite::{self, ConnectionExt as _};
@@ -617,7 +617,7 @@ impl Capture for X11Capture {
             owner,
             // The old path reads window pixmaps through Composite: it is the
             // window's contents, not necessarily what the screen shows.
-            seen: freefall_client_core::backend::Seen::WindowContents,
+            seen: drishti_client_core::backend::Seen::WindowContents,
         })
     }
 }

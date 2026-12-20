@@ -19,10 +19,10 @@
 //! none of those patterns). One action is chosen in `tree_win::plan_act`;
 //! never on a password field.
 
-use freefall_client_core::backend::{Accessibility, AxAction};
-use freefall_client_core::privacy::TargetBinding;
-use freefall_client_core::protocol::AxElement;
-use freefall_client_core::tree;
+use drishti_client_core::backend::{Accessibility, AxAction};
+use drishti_client_core::privacy::TargetBinding;
+use drishti_client_core::protocol::AxElement;
+use drishti_client_core::tree;
 use windows::Win32::System::Com::{
     APTTYPE, APTTYPEQUALIFIER, APTTYPE_NA, APTTYPEQUALIFIER_NONE, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
     CoCreateInstance, CoGetApartmentType, CoInitializeEx, CoUninitialize,

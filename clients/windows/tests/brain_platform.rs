@@ -13,10 +13,10 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use freefall_client_core::fakes;
-use freefall_client_core::protocol::BrainEvent;
-use freefall_client_core::transport::WsTransport;
-use freefall_client_core::{Client, ClientConfig};
+use drishti_client_core::fakes;
+use drishti_client_core::protocol::BrainEvent;
+use drishti_client_core::transport::WsTransport;
+use drishti_client_core::{Client, ClientConfig};
 
 /// Provider keys the child must not inherit: the fake brain answers from a
 /// script, and a run that quietly reached a real provider would be measuring

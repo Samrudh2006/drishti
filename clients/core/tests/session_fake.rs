@@ -3,14 +3,14 @@
 
 use std::time::{Duration, Instant};
 
-use freefall_client_core::fakes::{self, FakeHandles};
-use freefall_client_core::media;
-use freefall_client_core::privacy::{CaptureScope, TargetBinding};
-use freefall_client_core::tree::Node;
-use freefall_client_core::protocol::*;
-use freefall_client_core::safety::{ConfirmPolicy, Decision, UserEvent, UserEventKind};
-use freefall_client_core::transport::{Incoming, MemTransport, Transport, mem_pair};
-use freefall_client_core::{Client, ClientConfig};
+use drishti_client_core::fakes::{self, FakeHandles};
+use drishti_client_core::media;
+use drishti_client_core::privacy::{CaptureScope, TargetBinding};
+use drishti_client_core::tree::Node;
+use drishti_client_core::protocol::*;
+use drishti_client_core::safety::{ConfirmPolicy, Decision, UserEvent, UserEventKind};
+use drishti_client_core::transport::{Incoming, MemTransport, Transport, mem_pair};
+use drishti_client_core::{Client, ClientConfig};
 use serde_json::{Value, json};
 
 const APP: TargetBinding = TargetBinding {
@@ -338,8 +338,8 @@ fn guide_mode_refuses_every_acting_command_and_posts_nothing() {
 
 #[test]
 fn windows_private_session_announces_the_selected_display_before_the_first_frame() {
-    use freefall_client_core::backend::{Capture, Frame};
-    use freefall_client_core::privacy::{CapturePlan, WindowInfo};
+    use drishti_client_core::backend::{Capture, Frame};
+    use drishti_client_core::privacy::{CapturePlan, WindowInfo};
 
     struct Screens(fakes::FakeCapture);
 

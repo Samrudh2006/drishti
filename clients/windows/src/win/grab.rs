@@ -15,10 +15,10 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use freefall_client_core::backend::{Capture, Frame, Seen};
-use freefall_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
-use freefall_client_core::protocol::DisplayInfo;
-use freefall_client_core::screen::{self, Image, Layer};
+use drishti_client_core::backend::{Capture, Frame, Seen};
+use drishti_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
+use drishti_client_core::protocol::DisplayInfo;
+use drishti_client_core::screen::{self, Image, Layer};
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;

@@ -24,8 +24,8 @@
 //! reason when there is no DISPLAY.
 #![cfg(target_os = "linux")]
 
-use freefall_client_core::backend::Capture;
-use freefall_client_core::privacy::CapturePlan;
+use drishti_client_core::backend::Capture;
+use drishti_client_core::privacy::CapturePlan;
 use drishti_linux::x11::{X11, X11Capture};
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::{ConnectionExt as _, MonitorInfo};

@@ -1,6 +1,6 @@
 [package]
 name = "drishti-windows"
-description = "Freefall client for Windows"
+description = "Drishti client for Windows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,7 +18,7 @@ name = "drishti-fixture"
 path = "src/bin/fixture.rs"
 
 [dependencies]
-freefall-client-core.workspace = true
+drishti-client-core.workspace = true
 
 # Microsoft's own projection of the Windows API, pinned exactly (Cargo.lock
 # holds every transitive crate with its checksum). Only the features used.

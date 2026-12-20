@@ -8,7 +8,7 @@
 //! pid are real, only the record the capture was given is old.
 #![cfg(target_os = "linux")]
 
-use freefall_client_core::privacy::{CapturePlan, Liveness, ProcessProbe, TargetBinding};
+use drishti_client_core::privacy::{CapturePlan, Liveness, ProcessProbe, TargetBinding};
 use drishti_linux::proc::{start_time_from_stat, ProcProbe};
 use drishti_linux::x11::{X11, X11Capture};
 

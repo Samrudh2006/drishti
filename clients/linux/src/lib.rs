@@ -1,7 +1,7 @@
 //! Freefall client for Linux.
 //!
 //! The session, protocol, safety and privacy rules come from
-//! `freefall-client-core`. This crate adds the Linux backends:
+//! `drishti-client-core`. This crate adds the Linux backends:
 //!
 //! - X11 ([`x11`]): full screen from the root window (the default); Private
 //!   mode pastes only the bound process's own window pixmaps (Composite,
@@ -52,12 +52,12 @@ pub mod pw;
 #[cfg(target_os = "linux")]
 pub mod x11;
 
-use freefall_client_core::backend::Backends;
-use freefall_client_core::fakes;
-use freefall_client_core::privacy::TargetBinding;
-use freefall_client_core::protocol::Mode;
-use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
-use freefall_client_core::session::UserMonitor;
+use drishti_client_core::backend::Backends;
+use drishti_client_core::fakes;
+use drishti_client_core::privacy::TargetBinding;
+use drishti_client_core::protocol::Mode;
+use drishti_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
+use drishti_client_core::session::UserMonitor;
 
 use crate::monitor::ChannelMonitor;
 
@@ -70,7 +70,7 @@ pub fn disclosure(a: &Args) -> String {
         None => "your full screen (display 1)".into(),
     };
     format!(
-        "Freefall is sharing {what} with the brain at {} until this run ends. \
+        "Drishti is sharing {what} with the brain at {} until this run ends. \
          Press Esc twice to stop everything (on Wayland: the stop shortcut you confirm).",
         a.brain
     )
@@ -152,10 +152,10 @@ pub fn real_backends(mode: Mode, private: Option<&str>) -> Result<Real, String> 
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
-    use freefall_client_core::backend::{Accessibility, AxAction, Input};
-    use freefall_client_core::privacy::ProcessProbe;
-    use freefall_client_core::tree::Node;
-    use freefall_client_core::protocol::AxElement;
+    use drishti_client_core::backend::{Accessibility, AxAction, Input};
+    use drishti_client_core::privacy::ProcessProbe;
+    use drishti_client_core::tree::Node;
+    use drishti_client_core::protocol::AxElement;
 
     use crate::display::{self, DisplayServer};
     use crate::proc::ProcProbe;
@@ -285,7 +285,7 @@ mod linux {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use freefall_client_core::protocol::{Platform, platform_of};
+    use drishti_client_core::protocol::{Platform, platform_of};
 
     #[test]
     fn disclosure_platform_and_the_stop_monitor_rule() {
@@ -314,9 +314,9 @@ mod tests {
 
     #[test]
     fn a_dry_run_without_a_stop_monitor_keeps_running() {
-        use freefall_client_core::safety::Decision;
-        use freefall_client_core::transport::{Transport, mem_pair};
-        use freefall_client_core::{Client, ClientConfig};
+        use drishti_client_core::safety::Decision;
+        use drishti_client_core::transport::{Transport, mem_pair};
+        use drishti_client_core::{Client, ClientConfig};
         use std::time::Duration;
 
         // Wayland without GlobalShortcuts, or a cancelled bind dialog: no monitor.

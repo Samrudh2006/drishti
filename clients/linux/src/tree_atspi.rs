@@ -2,15 +2,15 @@
 //! act on its elements without the pointer (Action, Component.GrabFocus,
 //! EditableText). Generic over the D-Bus seam so it is tested on any OS.
 //!
-//! The nodes it returns are `freefall_client_core::tree::Node`, and the table
-//! the brain is shown is built by `freefall_client_core::tree`, which is where
+//! The nodes it returns are `drishti_client_core::tree::Node`, and the table
+//! the brain is shown is built by `drishti_client_core::tree`, which is where
 //! a field's value reaches the table and where an element that is left out is
 //! counted with its reason.
 
-use freefall_client_core::backend::{Accessibility, AxAction};
-use freefall_client_core::privacy::{ProcessProbe, TargetBinding};
-use freefall_client_core::tree::Node;
-use freefall_client_core::protocol::AxElement;
+use drishti_client_core::backend::{Accessibility, AxAction};
+use drishti_client_core::privacy::{ProcessProbe, TargetBinding};
+use drishti_client_core::tree::Node;
+use drishti_client_core::protocol::AxElement;
 
 use crate::atspi::{self, Listed, PRESS_ACTIONS, Source};
 
@@ -68,7 +68,7 @@ impl<S: Source> Accessibility for AtspiAx<S> {
 mod tests {
     use super::*;
     use crate::atspi::tests::{Alive, FakeBus, obj};
-    use freefall_client_core::tree;
+    use drishti_client_core::tree;
     use std::collections::HashMap;
 
     #[test]

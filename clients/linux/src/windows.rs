@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use freefall_client_core::privacy::{ProcessProbe, TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{ProcessProbe, TargetBinding, WindowInfo};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct X11Window {
@@ -359,10 +359,10 @@ mod tests {
 
     #[test]
     fn no_frame_is_sent_after_a_resize_right_after_tracking() {
-        use freefall_client_core::fakes::{self, FakeCapture};
-        use freefall_client_core::privacy::CaptureScope;
-        use freefall_client_core::transport::{Transport, mem_pair};
-        use freefall_client_core::{Client, ClientConfig};
+        use drishti_client_core::fakes::{self, FakeCapture};
+        use drishti_client_core::privacy::CaptureScope;
+        use drishti_client_core::transport::{Transport, mem_pair};
+        use drishti_client_core::{Client, ClientConfig};
         use std::time::Duration;
 
         let target = TargetBinding {
