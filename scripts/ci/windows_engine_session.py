@@ -683,6 +683,22 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
     return seen
 
 
+def brain_log_lines(log_path: Path) -> list[str]:
+    """Every line the brain wrote, with a header that says how many there were.
+
+    This used to print the last sixty. Sixty is enough to see a stack and not enough
+    to see what the product said before it, and the cost showed up as inference: for a
+    whole night every question about this lane was answered by whether a line was in
+    the printed window, and a line outside it read as a line that never happened. The
+    brain writes its own log; the report carries all of it.
+    """
+    text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+    body = text.splitlines()
+    if not body:
+        return [f"--- brain output, {log_path} ---", "(the brain wrote nothing to its own log)"]
+    return [f"--- brain output, {log_path} ({len(body)} lines, all of them) ---", *body]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="one task through our engine on a real desktop")
     parser.add_argument("--port", type=int, default=8765)
@@ -832,9 +848,7 @@ def main(argv: list[str] | None = None) -> int:
             except subprocess.TimeoutExpired:
                 brain.kill()
         log.close()
-        output = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
-        lines.append(f"--- brain output, {log_path} (last 60 lines) ---")
-        lines.extend(output.splitlines()[-60:] or ["(the brain printed nothing)"])
+        lines.extend(brain_log_lines(log_path))
 
     text = "\n".join(lines)
     print(text)

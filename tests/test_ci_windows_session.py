@@ -118,6 +118,24 @@ def test_the_wait_is_used_instead_of_a_sleep() -> None:
     assert "brain output" in source  # the log is printed on failure
 
 
+def test_the_whole_brain_log_reaches_the_report(tmp_path: Path) -> None:
+    """A window around the fault hides the cause, so the report carries every line.
+
+    The report used to print the last sixty lines of the brain's log. Sixty shows a
+    stack and not what the product said before it, and the night this lane was
+    diagnosed, every "the line never appeared" conclusion was drawn from that window -
+    including one that said a run never reached a code path it did reach.
+    """
+    ci = load()
+    log = tmp_path / "brain.log"
+    body = [f"line {number}: the product said this" for number in range(1, 201)]
+    log.write_text("\n".join(body) + "\n", encoding="utf-8")
+    printed = ci.brain_log_lines(log)
+    assert printed[0].endswith("(200 lines, all of them) ---"), printed[0]
+    assert printed[1:] == body, "the report dropped lines from the brain's own log"
+    assert ci.brain_log_lines(tmp_path / "never-written.log")[-1] == "(the brain wrote nothing to its own log)"
+
+
 def test_the_websocket_url_comes_from_the_brain_not_from_here(tmp_path: Path) -> None:
     """The server closes any path but its own with a policy violation."""
     ci = load()
