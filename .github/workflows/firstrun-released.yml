@@ -25,6 +25,14 @@ on:
         required: true
         default: "Drishti-0.2.0-setup.exe"
 
+# One run per tag and asset. A second dispatch for the same release replaces the first:
+# the run it replaced was measuring the same file, and a superseded verdict is not one
+# anybody can act on. `test_workflows.py` holds every workflow in this repository to
+# having one, and this file was the one that did not (run 50610589430, shard 4).
+concurrency:
+  group: firstrun-released-${{ inputs.tag }}-${{ inputs.asset }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
