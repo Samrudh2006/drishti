@@ -25,12 +25,22 @@ permissions:
 # in the Actions tab and the reason a push no longer waits behind five older ones.
 concurrency:
   group: ci-${{ github.ref }}
-  # A pull request should cancel its own stale run. A push to main must queue instead:
-  # that run is the only thing that says whether the push was sound, and cancelling it
-  # hands the next push an unverified tree. Measured cost of getting this wrong: 21
-  # failures sat unseen on main for 28 minutes because three pushes in a row superseded
-  # the run that would have reported them.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # `true` on main as well as on a pull request. It used to queue on main, on the argument
+  # that the run is the only thing that says whether the push was sound - and on 18 December
+  # 21 failures sat unseen for 28 minutes because three pushes in a row superseded the run
+  # that would have reported them.
+  #
+  # The cost of queueing turned out to be larger and far more frequent. On 20 December a new
+  # head waited behind the full suite of the head it replaced, so a landing's verdict arrived
+  # after the next landing was ready, and twice a run never concluded at all. A superseded
+  # run's verdict is for a head that is no longer main and that nobody is going to act on;
+  # the head that is main gets a run that starts now.
+  #
+  # What is given up, stated plainly: if a push lands and the next arrives before it reports,
+  # the first push's verdict is never produced, so a red in it is found by the run for the
+  # head after it - or not at all, if nothing else lands. That is the trade, and it is worth
+  # it only because landings are read before the next one goes out.
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -175,54 +185,187 @@ jobs:
           done
 
 
-  windows:
+  # The Windows gate is three jobs, not one, because an abort hides every test after it:
+  # a single job that dies at 17 percent reports nothing about the 83 percent it never
+  # reached. The manifest collects the suite once, four shards run it independently, and
+  # the `windows` job that branch protection requires is the aggregate over all five - so
+  # a shard that did not run is a red gate rather than a green one.
+  windows-manifest:
     runs-on: windows-latest
-    # Without this the only backstop is GitHub's six-hour default: a job that
-    # hangs on every push would burn six hours, and one already spent 21 minutes
-    # waiting out browser tests that could not open a port.
-    #
-    # 35, not 20, because 20 was a guess that the suite outgrew: at d460874 the job
-    # was cancelled at 20:40:00 with pytest still running, 18m54s into the step, so
-    # the cap killed the run before it could report. The step's own bound below is
-    # the one that should fire first, and it now does.
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
-          # The provenance tests unpack a pinned commit from this repository's own
-          # history with `git archive`, and a depth-1 clone does not have it. The linux
-          # job got this first; every other job that runs pytest needs it too, or the
-          # same two tests fail there for a reason that has nothing to do with the
-          # platform they are running on.
           fetch-depth: 0
-      # 3.11.9, because 3.11.9 is the interpreter the published v0.1.3 brain was
-      # built on, and this is the only Windows gate. The next published build's brain
-      # is 3.13 (brain-exe.yml, windows-zip.yml, windows-installer.yml), so this gate
-      # is now one release behind the product: it moves when windows-313 below has
-      # been green twice, not before, because moving it first would trade a gate that
-      # has caught things for one that has never run.
-      #
-      # A gating job on an interpreter nobody installs can fail for
-      # reasons that are not in the product, and on 18 December 2026 it did: 3.12.7
-      # aborted at 14% of the suite with "Windows fatal exception: code 0x80000003"
-      # inside a thread start under a live collection, three runs running, while
-      # 3.11 never showed it. 3.12 is still tested, in windows-312 below, without
-      # gating, until that abort is understood.
-      #
-      # Tk is needed here: tests/test_overlay.py opens a real Tk window to read its
-      # display affinity back from Windows. The image's cached 3.12.10 shipped a Tcl
-      # without init.tcl, which is why every pin below is an exact patch release: a
-      # pin makes setup-python fetch a real installer instead of the toolcache build.
       - uses: actions/setup-python@v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
-          # The exact patch, not the range: a range lets setup-python serve the image's
-          # cached build, and that build's Tcl is what could not find tk.tcl inside
-          # pytest on 18 December 2026 - the Tk check at the top of this job passed, the
-          # overlay test could not start Tk twelve minutes later, and the guard turned
-          # that skip into a red. An exact patch makes setup-python fetch a real
-          # installer instead.
+          python-version: "3.11.9"
+      - name: Tk starts, and ttk loads (the overlay test needs both)
+        run: |
+          python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
+          python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
+      # The manifest only collects, but collection imports every test module, so it needs
+      # the same extra the shards do: a module that imports `uiautomation` at module scope
+      # would error at collection here and the manifest would disagree with the shards.
+      - name: install (with the UIA client, so the element walk is real)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]"
+      # Every Windows job gets this, not a shared step: a dump has to be configured in the
+      # job whose process dies, and a reusable step in one job would leave the other three
+      # writing nothing. Deliberate duplication, not an oversight.
+      - name: Windows writes a dump when the interpreter dies
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "$env:RUNNER_TEMP\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 4 -PropertyType DWord -Force | Out-Null
+      - name: the Windows collection manifest
+        env:
+          PYTHONFAULTHANDLER: "1"
+          DRISHTI_FAULT_DUMP: "1"
+        run: python scripts/ci/windows_shard.py manifest --evidence evidence/manifest --chunks 4 --timeout-seconds 1500
+      - name: the manifest, even when the step above failed
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manifest
+          path: evidence/manifest
+          if-no-files-found: warn
+          retention-days: 7
+      - name: any dump Windows wrote
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-311-manifest-dumps
+          path: ${{ runner.temp }}/dumps
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-shard:
+    needs: windows-manifest
+    # `always()` because a red that hides the next red is how a night gets spent. Without
+    # it a manifest that failed at collection skipped all four shards, so the run said
+    # "collection broke" and nothing about the suite behind it. On 20 December that same
+    # disease cost the night three ways: the by-name click step sat behind the coordinate
+    # press, tests/test_practice_page.py sat behind tests/test_client_setup.py, and -rf sat
+    # behind -rs in every job that passed it.
+    #
+    # This does not weaken the gate. A shard's own failure still fails its own job, and the
+    # aggregate below fails when the manifest is not `success`, so green still means the
+    # manifest passed and every shard passed. What changes is only that a red job stops
+    # hiding the results of the steps behind the red one.
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11.9"
+      - name: Tk starts, and ttk loads (the overlay test needs both)
+        run: |
+          python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
+          python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
+      # The manifest only collects, but collection imports every test module, so it needs
+      # the same extra the shards do: a module that imports `uiautomation` at module scope
+      # would error at collection here and the manifest would disagree with the shards.
+      - name: install (with the UIA client, so the element walk is real)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]"
+      # Every Windows job gets this, not a shared step: a dump has to be configured in the
+      # job whose process dies, and a reusable step in one job would leave the other three
+      # writing nothing. Deliberate duplication, not an oversight.
+      - name: Windows writes a dump when the interpreter dies
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "$env:RUNNER_TEMP\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 4 -PropertyType DWord -Force | Out-Null
+      - name: shard ${{ matrix.shard }} of 4
+        env:
+          PYTHONFAULTHANDLER: "1"
+          DRISHTI_FAULT_DUMP: "1"
+        run: python scripts/ci/windows_shard.py run --shard ${{ matrix.shard }} --evidence evidence/shard-${{ matrix.shard }} --chunks 4 --timeout-seconds 1500
+      - name: this shard's evidence, even when it aborted
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shard-${{ matrix.shard }}
+          path: evidence/shard-${{ matrix.shard }}
+          if-no-files-found: warn
+          retention-days: 7
+      - name: any dump Windows wrote
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-311-shard-${{ matrix.shard }}-dumps
+          path: ${{ runner.temp }}/dumps
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The required check. It passes only when the manifest and all four shards succeeded and
+  # the aggregate agrees with them: an incomplete shard is unknown, not zero.
+  windows:
+    needs: [windows-manifest, windows-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest
+          path: evidence/manifest
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shard-*
+          path: evidence
+      - name: a prerequisite that did not succeed fails the gate
+        if: needs.windows-manifest.result != 'success' || needs.windows-shard.result != 'success'
+        run: |
+          echo "manifest: ${{ needs.windows-manifest.result }}"
+          echo "shards: ${{ needs.windows-shard.result }}"
+          exit 1
+      - name: the aggregate, even when a download above failed
+        if: always()
+        run: python scripts/ci/windows_shard.py aggregate --manifest evidence/manifest/summary.json --shards evidence --chunks 4
+
+  windows-desktop:
+    # The client pieces that need a real desktop: `pytest -m windows`, the step that drives
+    # a real window on the platform the product ships on. In the old single Windows job it
+    # was the step after the full suite, so it ran only when the suite was green - and the
+    # suite has not been green on this runner, so this step has never run at all. `always()`
+    # for the same reason the shards carry it: a red above it is not a reason to leave the
+    # one platform that ships untested. Its own failure still fails the job.
+    needs: [windows-manifest]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11.9"
       - name: Tk starts, and ttk loads (the overlay test needs both)
         run: |
@@ -231,32 +374,9 @@ jobs:
       - name: install (with the UIA client, so the element walk is real)
         run: |
           python -m pip install --upgrade pip
-          # `uia` is the Windows UI Automation client. Without it the element tests
-          # skip and every one of them passes by not running - the walk that every
-          # click is addressed from would be untested on the only platform that ships.
           python -m pip install -e ".[dev,uia]"
-      # The setup page starts a real HTTP server, and that server's tests are the
-      # ones that aborted the interpreter. They run in their own step so a future
-      # abort costs this step's verdict and not the other 5,700 tests'.
-      - name: the setup page's server, on its own
-        timeout-minutes: 10
-        run: pytest -q -rs tests/test_client_setup.py
-      # -rs names every skip with its reason, which is how a Windows test that
-      # quietly stopped running gets noticed.
-      - name: pytest (the windows-marked tests run here and only here)
-        timeout-minutes: 30
-        # -v, not -q: on 19 December the suite reached 50 percent, printed 61 more tests,
-        # then said nothing for twenty-two minutes until this cap ended it, and a log of
-        # dots cannot say which test stopped. The name in the last line is the whole point.
-        # The brain the harness starts writes its own stderr into this job's log. With
-        # DRISHTI_FAULT_DUMP set it writes every thread's stack 30 seconds in, repeating,
-        # so a test where the loop stops answering says what it was doing instead of only
-        # that it stopped. Unset, the variable changes nothing.
-        env:
-          DRISHTI_FAULT_DUMP: "1"
-        run: pytest -v -rs --ignore=tests/test_client_setup.py
       - name: the client pieces that need a real desktop
-        run: pytest -q -m windows -v -rs
+        run: pytest -q -m windows -v -rsf
 
   windows-312:
     # Not a gate. This tracks one thing: the stdlib abort seen on 3.12.7 at 14% of
@@ -284,10 +404,17 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          # `uia` as well: without it the element tests skip on the one platform they exist
+          # for, and a skip reads as coverage that is not there.
+          python -m pip install -e ".[dev,uia]"
       - name: pytest on 3.12.7 (tracks the abort, does not gate)
+        # `-rsf`, not `-rs`: `-r` is one option and the last one wins, so `-rs` on the
+        # command line was replacing the `-rf` in pyproject's addopts and these lanes
+        # named no failures at all. A job that cannot name what failed makes the next
+        # comparison impossible, which is exactly what happened to this one on 20
+        # December when its reds had to be found by hand from the tracebacks.
         timeout-minutes: 30
-        run: pytest -q -rs
+        run: pytest -q -rsf
 
   macos:
     # The first job that runs this suite on darwin, and its job is to name what
@@ -350,7 +477,7 @@ jobs:
       # tests are the ones that skip, and the reason is printed rather than assumed.
       - name: pytest, every failure named
         timeout-minutes: 25
-        run: pytest -q -rs
+        run: pytest -q -rsf
 
   windows-313:
     # Not a gate. This is the interpreter the next published build's brain runs on, so
@@ -379,10 +506,12 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          # This job's own description claims UIA coverage, so it installs the client:
+          # without it the walk skips here and the claim is false.
+          python -m pip install -e ".[dev,uia]"
       - name: pytest on 3.13 (tracks the shipped interpreter, does not gate)
         timeout-minutes: 30
-        run: pytest -q -rs
+        run: pytest -q -rsf
 
   wheel:
     runs-on: ubuntu-latest

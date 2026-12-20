@@ -55,8 +55,18 @@ def test_there_is_a_workflow_for_every_gate() -> None:
     assert {"ci.yml", "codeql.yml"} <= names, names
 
 
-# The workflows whose run is the verdict a landing waits for.
-QUEUE_ON_MAIN = {"ci.yml", "windows-engine.yml", "client-exe.yml", "brain-exe.yml", "windows-session.yml"}
+# The workflows whose run is the verdict a landing waits for, and which queue on main
+# rather than cancelling: a landing window that loses the run it was waiting for costs more
+# than the run it saved.
+#
+# `ci.yml` is deliberately not in this set. It queued for that reason until 20 December,
+# when the queue itself became the cost: a new head waited behind the full suite of the
+# head it replaced, so a landing's verdict arrived after the next landing was ready, and
+# twice a run never concluded at all. A superseded run's verdict is for a head that is no
+# longer main and that nobody will act on, so `ci` now cancels and starts the head that is
+# main. The trade is stated in `ci.yml`'s own comment: if the next push arrives before the
+# run reports, that push's verdict is never produced.
+QUEUE_ON_MAIN = {"windows-engine.yml", "client-exe.yml", "brain-exe.yml", "windows-session.yml"}
 
 
 def test_every_workflow_cancels_the_run_it_replaced() -> None:
@@ -82,7 +92,13 @@ def test_every_workflow_asks_for_the_token_it_needs_and_no_more() -> None:
     for path in WORKFLOWS:
         body = path.read_text(encoding="utf-8")
         assert re.search(r"^permissions:", body, re.MULTILINE), f"{path.name} takes the default token"
-        assert "contents: read" in body, f"{path.name} does not declare a read-only checkout"
+        # Exactly one workflow publishes a release, and attaching an asset to one needs
+        # `contents: write`. Every other workflow checks out read-only.
+        if path.name == "windows-installer.yml":
+            assert "contents: write" in body, f"{path.name} publishes a release without the scope to do it"
+        else:
+            assert "contents: read" in body, f"{path.name} does not declare a read-only checkout"
+            assert "contents: write" not in body, f"{path.name} asks for a write it does not use"
         # Two workflows upload a SARIF file, and uploading one needs that scope. Every
         # other workflow asks for nothing it does not use.
         if path.name not in {"codeql.yml", "scorecard.yml"}:
@@ -198,13 +214,63 @@ def test_ci_still_gates_what_it_gated() -> None:
         ("ruff check src/drishti tests", "the linter"),
         ("mypy --strict src/drishti", "the type check"),
         ("pytest -q -rs", "the suite on Windows"),
-        ("pytest -q -m windows -v -rs", "the desktop tests"),
+        # The desktop tests are not a separate step any more: the shards collect the whole
+        # suite and split it, so the windows-marked tests run inside them, and the aggregate
+        # is what fails when a shard did not run at all.
+        ("windows_shard.py run", "the suite on Windows, in shards"),
+        ("windows_shard.py aggregate", "the gate that fails when a shard did not run"),
         ("--cov-fail-under=80", "the coverage floor"),
         ("the coverage report is not empty", "the check that the floor measured something"),
         ('python: ["3.11", "3.12", "3.13"]', "every Python version the product runs on"),
         ("the wheel is not empty of our package", "the wheel check"),
     ):
         assert check in ci, f"ci.yml dropped {why}: {check}"
+
+
+def _job(ci: str, name: str) -> str:
+    """One job's lines, from its `  name:` header to the next header at the same indent."""
+    lines = ci.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("  ") and not line.startswith("    ") and line.strip() == f"{name}:":
+            body: list[str] = []
+            for later in lines[index + 1:]:
+                if later.startswith("  ") and not later.startswith("    ") and later.strip():
+                    break
+                body.append(later)
+            return "\n".join(body)
+    raise AssertionError(f"ci.yml has no job named {name}")
+
+
+def test_a_red_does_not_hide_the_shards_behind_it() -> None:
+    """A step that runs only when the step before it passed is a step that can vanish.
+
+    On 20 December three results were lost to that shape in one night: the by-name click
+    step sat behind a coordinate press that was red on every run, tests/test_practice_page.py
+    sat behind tests/test_client_setup.py, and `-rf` sat behind the `-rs` that replaced it.
+    The shards are the same shape in the job graph: `needs: windows-manifest` alone meant a
+    manifest that failed at collection skipped all four of them, so a run said collection
+    broke and nothing about the suite behind it.
+
+    The gate is not weakened by the fix, and this test holds both halves: the shards run
+    whatever the manifest did, and the aggregate still fails the gate when the manifest is
+    not `success`. Written as text for the reason at the top of this file.
+    """
+    ci = text("ci.yml")
+    shards = _job(ci, "windows-shard")
+    # The job's own key, not a step's: the shard's upload steps already carry `if: always()`,
+    # and those do not make the shard run when the manifest did not.
+    before_steps = shards.split("\n    steps:")[0]
+    assert "\n    if: always()" in before_steps, (
+        "windows-shard runs only after a successful manifest, so a collection failure hides "
+        "every shard's result"
+    )
+    assert "needs: windows-manifest" in before_steps, "the shards no longer declare what they follow"
+    gate = _job(ci, "windows")
+    assert "needs.windows-manifest.result != 'success'" in gate, (
+        "the aggregate no longer fails when the manifest did not succeed, so always() on the "
+        "shards would let a broken collection read green"
+    )
+    assert "exit 1" in gate, "the prerequisite step names a failure and does not fail the gate"
 
 
 def test_no_step_has_two_of_the_same_key() -> None:

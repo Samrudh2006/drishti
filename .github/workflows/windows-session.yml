@@ -165,6 +165,9 @@ jobs:
           path: |
             frames-chrome/frame.png
           if-no-files-found: warn
+      # Not a gate: a runner is free to refuse the mode, and the line after this prints the
+      # resolution actually reached. A desktop that stayed small is a fact about the image,
+      # not about the product, and the frames record which desktop they were taken on.
       - name: a bigger desktop to photograph
         continue-on-error: true
         run: |
@@ -414,7 +417,7 @@ jobs:
         run: |
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-ours.log
-          if ($LASTEXITCODE -ne 0) { throw "our engine through the packaged client did not type and click where the frame said" }
+          if ($LASTEXITCODE -ne 0) { throw "our engine through the packaged client did not press the control the plan named" }
       - name: keep the log and the screenshot
         if: always()
         uses: actions/upload-artifact@v7

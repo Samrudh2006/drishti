@@ -93,19 +93,21 @@ def test_a_document_names_only_paths_that_exist(document: Path) -> None:
     assert not absent, f"{document.relative_to(ROOT)} names paths this tree does not have: {absent}"
 
 
-# Two workflows name files this tree does not have, and both are fixed by editing the
-# workflow rather than the tree - which needs a token scope that cannot write
-# `.github/workflows/`. They are marked rather than deleted so the finding stays visible,
-# and not strict, so the day someone fixes one the suite does not punish them for it.
-WORKFLOW_KNOWN = {
-    "nightly-suite.yml": "runs scripts/ci/nightly_difference.py, which is not on this tree",
-    "platform-desktop.yml": "runs eight macOS files that land with the macOS series",
-}
-
-
+# Two workflows named files this tree does not have. They were xfailed on 19 December 2026
+# so the finding stayed visible without turning the suite red: the macOS files were coming
+# with the macOS series, and the workflow could not be edited without a token scope that
+# could write `.github/workflows/`. The xfail came out on 20 December 2026, in the same
+# commit as the `platform-desktop.yml` steps that named those files and the nightly script
+# that had never existed - a decision, not an accident, and this paragraph is the record of
+# it. A workflow that names a missing file fails once and loudly, while a guard that xfails
+# it hides the finding for as long as it takes someone to read this file, and by then the
+# suite is green over it. So: either the file lands or the step stays out, and if a step
+# names a file that is not in the tree this test is red, and it is meant to be red.
 @pytest.mark.parametrize("workflow", workflows(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_a_workflow_runs_only_files_that_exist(workflow: Path) -> None:
     absent = missing(claimed_in_workflow(workflow.read_text(encoding="utf-8")))
-    if workflow.name in WORKFLOW_KNOWN:
-        pytest.xfail(f"{workflow.name} {WORKFLOW_KNOWN[workflow.name]}")
-    assert not absent, f"{workflow.relative_to(ROOT)} runs files this tree does not have: {absent}"
+    # One line per missing file, each naming the workflow that runs it, because the reader
+    # has to know what to build or what to delete without opening a second file.
+    assert not absent, "\n".join(
+        f"{workflow.relative_to(ROOT)} runs {path}, which is not in this tree" for path in absent
+    )

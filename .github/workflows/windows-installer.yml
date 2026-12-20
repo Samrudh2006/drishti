@@ -25,8 +25,11 @@ on:
   push:
     tags: ["v*"]
 
+# `contents: write` because the publish step below attaches the installer to the release the
+# tag names. It is the only write this workflow needs, and the read-only checkout it used to
+# declare was why a tag built a release copy and then could not publish it.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: windows-installer-${{ github.ref }}
@@ -70,6 +73,35 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/drishti.spec
           python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
 
+      - name: the packaged client can hear (its microphone runtime loads inside the exe)
+        # A build whose microphone is not proved is a build that fails at the first thing a
+        # person does after they have set a model up. sounddevice is a base dependency now, and
+        # that is still not evidence the frozen exe can load it: the package has to be collected
+        # and it has to find PortAudio's DLL inside the bundle
+        # (`_sounddevice_data/portaudio-binaries`). `--check-audio-runtime` loads both inside
+        # the exe and names the version, so "No module named 'sounddevice'" and "PortAudio
+        # library not found" stay two different sentences in this log.
+        #
+        # Two mechanics that are easy to get wrong here. The answer is read from `--log` and
+        # not stdout, because this is a windowed build: sys.stdout is None inside it and a
+        # print is a silent no-op, so the exit code alone cannot tell "loaded" from "printed
+        # nothing". And it is started with Start-Process -Wait, because the client is a
+        # GUI-subsystem exe (packaging/drishti-client.spec sets console=False) and `& $exe`
+        # returns immediately without setting $LASTEXITCODE.
+        #
+        # It asserts a PortAudio version and not a device: a hosted runner has no microphone,
+        # and a device assertion here would fail forever.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $log = Join-Path $PWD "audio-runtime.txt"
+          Remove-Item -Force $log -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath ".\dist\drishti-client.exe" -ArgumentList "--check-audio-runtime", "--log", $log -Wait -PassThru -WindowStyle Hidden
+          $line = if (Test-Path $log) { (Get-Content $log -Raw).Trim() } else { "" }
+          Write-Host "exit $($proc.ExitCode) : $line"
+          if ($proc.ExitCode -ne 0) { throw "the packaged client cannot hear: $line" }
+          if ($line -notmatch "Audio runtime ready") { throw "the packaged client did not name a PortAudio version: '$line'" }
+
       - name: the packaged brain can read a window's elements
         # The release notes make a claim about a shipped product, so the build proves it on
         # the exe a person installs and not on the build graph. `live --check` prints every
@@ -81,12 +113,25 @@ jobs:
         run: |
           $check = & ".\dist\drishti\drishti.exe" live --check
           $check | Write-Host
-          $tree = @($check | Where-Object { $_ -match "element tree \(UIA\)" })
+          # The patterns are the lines `live --check` actually prints. It renders
+          # `readiness.pieces()` through `Piece.line()`, which is "ok  <name>: <detail>" or
+          # "MISS <name>: <detail>", so the two lines are "ok  element tree: uiautomation"
+          # and "ok  element actions: Invoke, SetValue, Select". This step used to look for
+          # "element tree (UIA)" and "element actions (UIA patterns)", which nothing prints:
+          # both matches returned zero on every build, the step threw before it ever looked
+          # at ok or MISS, and it sits ahead of the installer build - so no installer has
+          # been produced since. A check whose pattern never matched its own output.
+          #
+          # It keeps its teeth: a bundle without the module prints "MISS element tree", which
+          # still throws on the second line. What it proves is module presence, not that a
+          # window was read - `_has()` is find_spec() - and the release notes must not claim
+          # more than that until this step drives a real read against a window the job starts.
+          $tree = @($check | Where-Object { $_ -match "^\s*(ok|MISS)\s+element tree:" })
           if ($tree.Count -eq 0) { throw "the packaged brain did not report the element tree at all" }
-          if ($tree[0] -notmatch "^ok") { throw "the packaged brain cannot read a window's elements: $($tree[0])" }
-          $actions = @($check | Where-Object { $_ -match "element actions \(UIA patterns\)" })
+          if ($tree[0] -notmatch "^\s*ok") { throw "the packaged brain cannot read a window's elements: $($tree[0])" }
+          $actions = @($check | Where-Object { $_ -match "^\s*(ok|MISS)\s+element actions:" })
           if ($actions.Count -eq 0) { throw "the packaged brain did not report element actions at all" }
-          if ($actions[0] -notmatch "^ok") { throw "the packaged brain cannot act on elements: $($actions[0])" }
+          if ($actions[0] -notmatch "^\s*ok") { throw "the packaged brain cannot act on elements: $($actions[0])" }
 
       - name: the packaged brain carries the on-device recogniser and can fetch its model
         # The exe, not python: a brain built without the extra starts fine and then
@@ -580,3 +625,68 @@ jobs:
             out/${{ env.ASSET_NAME }}
             packaging/Output/*.exe
           if-no-files-found: warn
+
+      # THE STEP THIS FILE'S OWN HEADER PROMISED AND DID NOT HAVE. Until now a tag push built
+      # the setup exe, silently installed it, checked the installed version against the tag -
+      # and then kept it as a workflow artifact, which only someone with access to the Actions
+      # tab can download. The v0.1.9 release was created by hand for that reason, which is how
+      # the tag and the asset could drift apart in the first place.
+      - name: publish the release the tag names
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^v', ''
+
+          # The exe the steps above built, silently installed and version-checked - not a
+          # rebuild and not a download. It is the copy the earlier step already made into
+          # `out/`, which is the same file that step installed, so the thing published is the
+          # thing that was proved.
+          $built = Get-Item "out/$env:ASSET_NAME" -ErrorAction SilentlyContinue
+          if (-not $built) { throw "the setup exe the earlier step kept is not there, so there is nothing to publish for $tag" }
+
+          # THE TAG AND THE ASSET MUST AGREE, asserted a second time here on purpose. The step
+          # that installs the exe already compares them; a release whose asset is not the tag
+          # is that bug with a download button on it.
+          $info = (Get-Item $built.FullName).VersionInfo
+          if ($info.FileVersion -ne $version) {
+            throw "the exe is version '$($info.FileVersion)' and the tag is '$tag'"
+          }
+
+          $asset = "Drishti-$version-setup.exe"
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item $built.FullName "out/$asset" -Force
+          $sha = (Get-FileHash "out/$asset" -Algorithm SHA256).Hash.ToLower()
+          "$sha  $asset" | Out-File -FilePath "out/$asset.sha256" -Encoding ascii -NoNewline
+          Write-Host "publishing $asset $((Get-Item "out/$asset").Length) bytes sha256 $sha"
+
+          # THE NOTES COME FROM THE TREE WHEN THEY ARE THERE. 572 commits separate this
+          # release from the last one, and GitHub's generated notes would list them as a wall
+          # of commit subjects, which tells a person who just installed the app nothing about
+          # whether it will work for them. `docs/release-notes/<version>.md` is written for that
+          # person; `--generate-notes` is the fallback, not the plan.
+          #
+          # A missing notes file must never fail the release: generated notes are worse than
+          # written ones and far better than no release because a file was not there.
+          $notes = "docs/release-notes/$version.md"
+          $notesArgs = if (Test-Path -Path $notes -PathType Leaf) {
+            Write-Host "notes from $notes"
+            @("--notes-file", $notes)
+          } else {
+            Write-Host "no $notes in the tree, so the notes are generated"
+            @("--generate-notes")
+          }
+
+          # --verify-tag so a release can never exist for a tag that does not. `upload --clobber`
+          # so re-running a tag's build replaces its asset instead of failing; `create` never
+          # gets --clobber, and nothing here deletes a release to make this succeed.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "out/$asset" "out/$asset.sha256" --clobber
+          } else {
+            gh release create $tag "out/$asset" "out/$asset.sha256" --verify-tag --title "Drishti $version" @notesArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release did not publish $asset for $tag" }
+          Write-Host "published https://github.com/${{ github.repository }}/releases/tag/$tag"

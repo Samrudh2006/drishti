@@ -67,6 +67,9 @@ jobs:
           if (-not (Test-Path dist/drishti-client.exe)) { throw "no packaged client was built" }
           Write-Host "drishti-client.exe is $((Get-Item dist/drishti-client.exe).Length) bytes"
         shell: pwsh
+      # Not a gate: a runner is free to refuse the mode, and the line after this prints the
+      # resolution actually reached. A desktop that stayed small is a fact about the image,
+      # not about the product, and the frames record which desktop they were taken on.
       - name: a desktop of a known size
         continue-on-error: true
         shell: pwsh

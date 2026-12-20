@@ -35,10 +35,12 @@ sentence instead of doing nothing.
 | Phone tunnel | yes | yes, portable | untested |
 
 Where the Windows column's evidence comes from, because a green job is not the same as a
-proof: the `windows` job installs the `uia` extra and proves this row when green.
-`windows-312` and `windows-313` install `.[dev]` without it, so on those two the walk skips
-and a green there is not evidence about this row. `tests/test_element_helper.py` proves the
-transport half on any machine; what only Windows can prove is the walk itself.
+proof: the `windows`, `windows-312` and `windows-313` jobs all install the `uia` extra, so a
+green on any of them is evidence about this row. The two version jobs installed `.[dev]`
+without it until 20 December, where the walk skipped - and `tests/conftest.py` fails a
+Windows run that skips a `windows` test, so neither of those two could be green while it
+did. `tests/test_element_helper.py` proves the transport half on any machine; what only
+Windows can prove is the walk itself.
 
 Reading elements is one row to read twice: what comes back is what the window's toolkit
 publishes. A window whose controls Windows names (Win32, WinForms, WPF, Qt, Chromium)

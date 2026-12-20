@@ -54,7 +54,12 @@ jobs:
       - name: install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[local-stt]" "uiautomation==2.0.29" pyinstaller
+          # `voice` is named here because the installer names it, and because a dependency
+          # added to that extra later should reach this build without anyone remembering that
+          # there are two build paths. The extra is empty today - sounddevice is a base
+          # dependency, because the client imports it on its own path - so this line does
+          # nothing now and is here so that the next thing put in `voice` does.
+          python -m pip install -e ".[local-stt,voice]" "uiautomation==2.0.29" pyinstaller
 
       - name: build both programs
         run: |
@@ -120,6 +125,44 @@ jobs:
             "  $count files in total"
           )
           Set-Content -Path "$root/READ-ME-FIRST.txt" -Value ($lines -join "`r`n") -Encoding utf8NoBOM
+
+
+      - name: the packaged client carries an audio runtime, so a zip cannot ship deaf
+        # `--check-audio-runtime` loads the module and PortAudio inside the exe and reports the
+        # version, without opening a device. A hosted runner has no microphone, so "a device is
+        # named" is not something this can honestly assert; what it can assert is the thing that
+        # was missing. Before this step, this job installed a build without sounddevice,
+        # PyInstaller could not collect a package that was not installed, and a client that
+        # installs, opens, takes clicks and cannot hear went green.
+        #
+        # The line it prints carries a NUMBER, not the word: `voice/mic.py` takes the second
+        # element of `get_portaudio_version()`, so a good build says "Audio runtime ready:
+        # 1246720". Tightening the match to look for "PortAudio" would fail on every correct
+        # build.
+        #
+        # Two mechanics that are easy to get wrong here. The answer is read from `--log` and
+        # not stdout, because this is a windowed build: sys.stdout is None inside it and a
+        # print is a silent no-op, so the exit code alone cannot tell "loaded" from "printed
+        # nothing". And it is started with Start-Process -Wait, because the client is a
+        # GUI-subsystem exe (packaging/drishti-client.spec sets console=False) and `& $client`
+        # returns immediately without setting $LASTEXITCODE.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $unpacked = Join-Path $PWD "unpacked"
+          if (-not (Test-Path $unpacked)) { throw "nothing was unpacked by the step above" }
+          $base = Get-ChildItem -Path $unpacked -Directory | Select-Object -First 1
+          if (-not $base) { $base = Get-Item $unpacked }
+          $client = Join-Path $base.FullName "drishti-client.exe"
+          if (-not (Test-Path $client)) { throw "no client exe at $client" }
+          $log = Join-Path $PWD "audio-runtime.txt"
+          Remove-Item -Force $log -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $client -ArgumentList "--check-audio-runtime", "--log", $log -Wait -PassThru -WindowStyle Hidden
+          $line = if (Test-Path $log) { (Get-Content $log -Raw).Trim() } else { "" }
+          Write-Host "exit $($proc.ExitCode) : $line"
+          if ($proc.ExitCode -ne 0) { throw "the packaged client could not load its audio runtime: $line" }
+          if ($line -notmatch "Audio runtime ready") { throw "the packaged client did not name a PortAudio version: '$line'" }
+          Write-Host "the packaged client loaded PortAudio without opening a device"
 
       - name: zip it
         id: pack

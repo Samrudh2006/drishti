@@ -63,7 +63,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e . "uiautomation==2.0.29" pyinstaller
       - name: build the exe
-        run: python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
+        # `--log-level=DEBUG` so the collected data files and binaries are printed by name.
+        # Without it the log says the sounddevice hook was processed and nothing about what it
+        # collected, which is why "does the packaged client carry PortAudio" could not be
+        # answered from a build log for a day - the artifact had to be unpacked instead.
+        run: python -m PyInstaller --noconfirm --clean --log-level=DEBUG packaging/drishti-client.spec
       - name: the exe exists and is windowed
         shell: pwsh
         run: |
@@ -313,10 +317,18 @@ jobs:
           # window's own file, not from the client's answer about itself.
           $env:PYTHONUNBUFFERED = "1"
           python -u scripts/ci/client_screen_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-screen.log
-          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not type into Notepad, or moved the pointer in background mode" }
+          if ($LASTEXITCODE -ne 0) { throw "the packaged client did not press the control the plan named, or moved the pointer in background mode" }
       - name: a control is clicked by its name, and a name that is not there clicks nothing
         # The claim the product rests on, carried out on a real desktop. A window whose
         # controls are known by name goes up first; then the exe runs three times.
+        #
+        # `always()` because the invoke has never had a Windows measurement: the step that
+        # would give it one sits behind the coordinate press, which has been red on every
+        # run, and a step behind a red step does not run. That is how a suite lies without
+        # anyone lying - the result was never reported, so it does not exist. This step's
+        # own failure still fails the job, so a green job still means every step passed;
+        # what changes is that a red one stops hiding the answer behind it.
+        if: always()
         #   1. a name that exists must print the count searched, the element's number,
         #      role, title and coordinates, and the pointer before and after, and click;
         #   2. a name that cannot exist must print the count and the nearest titles, print
@@ -352,6 +364,14 @@ jobs:
           path: dead-brain/report.json
           if-no-files-found: warn
       - name: keep the exe
+        # `always()`, because this step only uploads what the build already produced and
+        # it is the only way to look inside the exe without a build of your own. It sat
+        # behind the desktop checks, so every run that failed one of those uploaded no
+        # exe at all - which is how a question as simple as "how many entries does the
+        # download carry, and does it carry PortAudio" went unanswered for a night. The
+        # `if-no-files-found: error` still fails the step when the build produced
+        # nothing, so a green upload still means an exe existed.
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           retention-days: 7
