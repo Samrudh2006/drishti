@@ -68,8 +68,8 @@ class FakeDesk:
         self.converted.append((handle, x, y))
         return (int(x) - 100, int(y) - 100)
 
-    def keys_to(self, target: Target) -> int:
-        return self.keys_window if target == NOTEPAD else 0
+    def keys_to(self, target: Target) -> tuple[int, str]:
+        return (self.keys_window, "") if target == NOTEPAD else (0, "no window that takes keys")
 
     def post(self, handle: int, msg: Msg) -> str:
         if self.refuse:
@@ -746,3 +746,46 @@ def test_the_answer_says_where_the_click_went_in_the_windows_own_coordinates() -
     report = line.click(110, 120)
     assert report.how == background.POSTED, report
     assert "at (10, 20)" in report.words, report.words
+
+
+# -- which window takes the characters --------------------------------------
+
+
+def test_a_frame_that_took_the_characters_says_so_in_the_answer() -> None:
+    """The frame case, on the answer rather than in a read-back that fails later.
+
+    On 20 December the same check typed into the same Notepad twice: one run said `[Edit]`
+    and read the line back, the other said `[Notepad]` and read nothing, because the window
+    had just been opened and its thread had not taken focus yet. The characters went to the
+    frame, which drops them, and nothing in the answer said which window took them.
+    """
+    desk = FakeDesk()
+    desk.keys_to = lambda target: (WINDOW, "Notepad gave no field to type into, so the characters go to its window itself")
+    line, _desk = poster(desk)
+    report = line.type("hello")
+    assert report.how == background.POSTED, report
+    assert "no field to type into" in report.words, report.words
+    assert report.window == NOTEPAD.name
+
+
+def test_no_window_to_type_into_names_the_app_and_posts_nothing() -> None:
+    desk = FakeDesk()
+    desk.keys_to = lambda target: (0, "Notepad has no window open that takes keys")
+    line, _desk = poster(desk)
+    report = line.type("hello")
+    assert report.how == background.REFUSED, report
+    assert "no window open that takes keys" in report.words, report.words
+    assert desk.posted == []
+
+
+def test_the_classes_that_take_typed_characters() -> None:
+    """A Win32 frame does not take them, and a framework's edit control does."""
+    from drishti.act.win_post import _takes_text
+
+    assert _takes_text("Edit")
+    assert _takes_text("RichEdit20W")
+    assert _takes_text("WindowsForms10.EDIT.app.0.34f5582_r6_ad1")
+    assert _takes_text("Scintilla")
+    assert not _takes_text("Notepad")
+    assert not _takes_text("TkTopLevel")
+    assert not _takes_text("")

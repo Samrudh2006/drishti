@@ -245,8 +245,13 @@ class Desk(Protocol):
         """A screen point in a window's own client coordinates."""
         ...
 
-    def keys_to(self, target: Target) -> int:
-        """The window of `target` that takes keys, or 0 when it has none open."""
+    def keys_to(self, target: Target) -> tuple[int, str]:
+        """The window of `target` that takes keys, and why when there is none.
+
+        The sentence is not decoration: a line that was typed into a window that cannot take
+        text looks exactly like a line that was typed correctly until something reads the
+        field back, and the answer has to say which window took the characters.
+        """
         ...
 
     def post(self, handle: int, msg: Msg) -> str:
@@ -348,10 +353,13 @@ class Poster:
         return handle, ""
 
     def _keys_window(self) -> tuple[int, str]:
-        handle = self.desk.keys_to(self.target)
+        handle, why = self.desk.keys_to(self.target)
         if not handle:
-            return 0, f"{self.target.name} has no window open that takes keys"
-        return handle, ""
+            return 0, why or f"{self.target.name} has no window open that takes keys"
+        # The window is known, and so is what to say about it: a frame that took the
+        # characters instead of a field in it says so, in the report rather than in a
+        # read-back that fails later for a reason nobody can see.
+        return handle, why
 
     def _client_point(self, handle: int, msg: Msg) -> Msg:
         """The same message with the point in the posted window's own coordinates.
@@ -459,9 +467,9 @@ class Poster:
         the basic plane arrives as its two surrogates, which is what the control
         expects. Nothing here presses a key: the text is the message.
         """
-        handle, why = self._keys_window()
+        handle, note = self._keys_window()
         if not handle:
-            return refused(NO_TARGET_WINDOW, why)
+            return refused(NO_TARGET_WINDOW, note)
         self.typing_handle = handle
         units = text.encode("utf-16-le")
         messages = [char_msg(units[i] | (units[i + 1] << 8)) for i in range(0, len(units), 2)]
@@ -469,7 +477,13 @@ class Poster:
         if why:
             return fell_back(self.desk.name(handle), f"{self.desk.name(handle)} refused posted input: {why}")
         self.window = self.desk.name(handle)
-        return posted(self.window, self.posted_count)
+        report = posted(self.window, self.posted_count)
+        # Which window took the characters, when it was not a field. The read-back that
+        # happens next is the one that fails when the answer was the frame, and this is the
+        # only place that can say so before it does.
+        if note:
+            report = replace(report, words=f"{report.words}; {note}" if report.words else note)
+        return report
 
     def press(self, keys: Sequence[str]) -> Report:
         """One key, pressed and released, by its virtual-key code.

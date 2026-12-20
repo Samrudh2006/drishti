@@ -20,12 +20,38 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import time
 from ctypes import wintypes
 from typing import Any, TypeAlias
 
 from drishti._win32 import ensure_dpi_aware
 
 from .background import Msg, Target
+
+# How long to wait for a window's thread to take focus before looking for a field under it.
+# A person would not notice 1.5 seconds; the alternative is what happened on 20 December,
+# when the same check typed into the same Notepad and got two different answers depending on
+# which side of that instant the query landed.
+FOCUS_POLL_SECONDS = 1.5
+FOCUS_POLL_INTERVAL = 0.05
+# The child walk's bounds. Both, because a real application's tree can be wide and deep, and
+# a walk with no limit is a hang inside a line that was supposed to be cheap.
+FIELD_NODES = 200
+FIELD_DEPTH = 3
+# The classes that take typed characters. A Win32 frame does not: it forwards them to a child,
+# and a child that is not one of these drops them. The list is prefixes because the framework
+# ones carry a version suffix - `WindowsForms10.EDIT.app.0.34f5582_r6_ad1`.
+_TEXT_CLASSES = ("edit", "richedit", "scintilla", "windowsforms10.edit", "windowsforms10.richedit")
+# GetWindow's navigation constants, which are not exported as names by ctypes.wintypes.
+GW_CHILD = 5
+GW_HWNDNEXT = 2
+
+
+def _takes_text(klass: str) -> bool:
+    """Whether a window class takes typed characters itself."""
+    folded = klass.casefold()
+    return any(folded.startswith(name) or name in folded for name in _TEXT_CLASSES)
+
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
@@ -168,29 +194,90 @@ class WinDesk:
             return (int(round(x)), int(round(y)))
         return (int(point.x), int(point.y))
 
-    def keys_to(self, target: Target) -> int:  # pragma: no cover - a Windows call
-        """The window of `target` that takes keys when the app is not in front.
+    def keys_to(self, target: Target) -> tuple[int, str]:  # pragma: no cover - a Windows call
+        """The window of `target` that takes keys when the app is not in front, and which.
 
-        The thread's focus window first, then its caret's window, then its active
-        window, then the top-level window itself: each is where a keystroke would
-        have gone if the person had been typing into that app. Every candidate is
-        checked against the target's pid and creation time, because a window that
+        The thread's focus window first, then its caret's window, then its active window:
+        each is where a keystroke would have gone if the person had been typing into that
+        app, and every candidate is checked against the target's pid, because a window that
         changed hands mid-line is not the app this line was planned for.
+
+        The focus is **polled**, because it is a race rather than a fact. On 20 December the
+        same check typed into Notepad twice and got two different answers: `[Edit]` with the
+        line read back, and `[Notepad]` with nothing typed at all. The window had just been
+        opened by a posted `open`, and whether its thread had taken focus by the moment of
+        the query decided which of the two happened. A person typing would have waited; so
+        does this, briefly.
+
+        Then the children: an app whose focus never arrives still has a field in it, and a
+        bounded walk for an edit class finds it. The walk is bounded by both count and
+        depth, because a real application's tree is neither small nor a tree.
+
+        What is left is the top-level window, and the answer says so instead of pretending
+        a frame is a field. It is still returned rather than refused: a toolkit that handles
+        `WM_CHAR` on its own toplevel - Tk does - takes the characters there and nowhere
+        else, and refusing would break the one case that works today.
         """
         top = self._top_window(target.pid)
         if not top:
-            return 0
+            return 0, f"{target.name} has no window open that takes keys"
         thread = self._user32.GetWindowThreadProcessId(wintypes.HWND(top), None)
-        candidates: list[int] = []
-        info = GUITHREADINFO()
-        info.cbSize = ctypes.sizeof(GUITHREADINFO)
-        if thread and self._user32.GetGUIThreadInfo(thread, ctypes.byref(info)):
-            candidates = [int(info.hwndFocus or 0), int(info.hwndCaret or 0), int(info.hwndActive or 0)]
-        candidates.append(top)
-        for handle in candidates:
-            if handle and target.owns(self.owner(handle)):
-                return handle
+        focus = self._focused_window(thread, target)
+        if focus:
+            return focus, ""
+        field = self._field_under(top, target)
+        if field:
+            return field, ""
+        if target.owns(self.owner(top)):
+            return top, (
+                f"{target.name} gave no field to type into, so the characters go to its window "
+                "itself; if the line does not arrive, nothing in that app can take it"
+            )
+        return 0, f"{target.name} has no window open that takes keys"
+
+    def _focused_window(self, thread: int, target: Target) -> int:  # pragma: no cover - a Windows call
+        """The thread's focus or caret window, polled briefly for the one that is coming."""
+        if not thread:
+            return 0
+        deadline = time.monotonic() + FOCUS_POLL_SECONDS
+        while True:
+            info = GUITHREADINFO()
+            info.cbSize = ctypes.sizeof(GUITHREADINFO)
+            if self._user32.GetGUIThreadInfo(thread, ctypes.byref(info)):
+                for handle in (int(info.hwndFocus or 0), int(info.hwndCaret or 0)):
+                    if handle and target.owns(self.owner(handle)):
+                        return handle
+            if time.monotonic() >= deadline:
+                return 0
+            time.sleep(FOCUS_POLL_INTERVAL)
+
+    def _field_under(self, top: int, target: Target) -> int:  # pragma: no cover - a Windows call
+        """The first edit control under `top`, walking at most `FIELD_NODES` windows.
+
+        A count and a depth, not recursion: an application's window tree can be wide, deep,
+        and in one case 3,000 windows wide, and a walk that visits it all is a hang inside a
+        line that was supposed to be cheap.
+        """
+        queue: list[tuple[int, int]] = [(top, 0)]
+        seen = 0
+        while queue and seen < FIELD_NODES:
+            parent, depth = queue.pop(0)
+            child = int(self._user32.GetWindow(wintypes.HWND(parent), GW_CHILD) or 0)
+            while child and seen < FIELD_NODES:
+                seen += 1
+                if target.owns(self.owner(child)):
+                    if _takes_text(self._class_of(child)):
+                        return child
+                    if depth + 1 < FIELD_DEPTH:
+                        queue.append((child, depth + 1))
+                child = int(self._user32.GetWindow(wintypes.HWND(child), GW_HWNDNEXT) or 0)
         return 0
+
+    def _class_of(self, handle: int) -> str:  # pragma: no cover - a Windows call
+        buffer = ctypes.create_unicode_buffer(256)
+        if self._user32.GetClassNameW(wintypes.HWND(handle), buffer, len(buffer)):
+            return buffer.value
+        return ""
 
     def _top_window(self, pid: int) -> int:  # pragma: no cover - a Windows call
         """The first visible, titled top-level window of a process."""
