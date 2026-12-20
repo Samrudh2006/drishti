@@ -177,3 +177,50 @@ def test_an_unread_table_does_not_prove_the_control_went_away(monkeypatch: Any) 
     outcome = press(engine)
     assert outcome.sent and not outcome.verified
     assert "could not be read" in outcome.detail
+
+
+# -- what the decoder is allowed to offer ------------------------------------
+
+
+def test_a_table_with_a_named_control_drops_coordinates() -> None:
+    engine = engine_with(Store([{7: Control(name="Save", role="button")}]))
+    assert engine._elements_only() is True
+
+
+def test_a_table_of_unnamed_panes_keeps_coordinates() -> None:
+    """An Electron window publishes exactly this, and a coordinate click is all there is.
+
+    Forbidding coordinates here would leave the model able to write only a press for a
+    control that is not in the table, which is the fallback this rule exists to avoid.
+    """
+    engine = engine_with(Store([{1: Control(name="", role="pane"), 2: Control(name="", role="document")}]))
+    assert engine._elements_only() is False
+
+
+def test_a_named_label_is_not_a_control() -> None:
+    engine = engine_with(Store([{7: Control(name="Desktop benchmark fixture", role="text")}]))
+    assert engine._elements_only() is False
+
+
+def test_no_table_keeps_coordinates() -> None:
+    engine = engine_with(None)
+    assert engine._elements_only() is False
+
+
+def test_the_engine_tells_the_provider_what_the_table_can_answer(monkeypatch: Any) -> None:
+    """The rule above is worthless unless the call that reads it is told.
+
+    Removing the assignment in `_planner_call` leaves every other test green, which is
+    how a per-turn flag becomes a constant nobody notices.
+    """
+    engine = engine_with(Store([{7: Control(name="Save", role="button")}]))
+
+    class Provider:
+        elements_only = None
+
+    engine.provider = Provider()
+    seen: list[Any] = []
+    engine._output_budget = SimpleNamespace(stream=lambda p, m, **kw: seen.append(p.elements_only) or [])
+    monkeypatch.setattr(adapter_module, "images_for", lambda provider, frame: [])
+    engine._planner_call([])
+    assert seen == [True], "the provider was asked for a grammar without being told the table"

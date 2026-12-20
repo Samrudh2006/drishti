@@ -56,10 +56,14 @@ class LlamaCppProvider(OpenAICompatibleProvider):
         a line the parser refuses, and `say "..."` is in it so the model can still answer
         that it cannot see what was asked for.
         """
-        from drishti.engine.linegrammar import GBNF
+        from drishti.engine.linegrammar import GBNF, GBNF_ELEMENTS
 
         body = super().payload(messages, images, max_tokens)
-        body["grammar"] = GBNF
+        # `elements_only` is set by the engine for each turn, from the table that turn
+        # carries: when the table has a named clickable control, the coordinate press
+        # is not offered at all, because it is the line a small model writes wrong
+        # while the name is right there in front of it.
+        body["grammar"] = GBNF_ELEMENTS if getattr(self, "elements_only", False) else GBNF
         return body
 
 

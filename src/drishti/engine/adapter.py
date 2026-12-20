@@ -838,7 +838,48 @@ class OurBrain:
                 return refusal
         return parsed
 
+    def _elements_only(self) -> bool:
+        """Whether this turn's table can answer for a press, so coordinates are not offered.
+
+        THE LINE, WRITTEN BEFORE THE EXPERIMENT AND NOT AFTER IT. It is not "a table
+        exists". A table with two unnamed panes - which is exactly what an Electron
+        window publishes, measured tonight - would forbid the coordinate click that is
+        the only way to touch the thing the person asked for, and the model would be
+        left able to write only a press for a control that is not there.
+
+        The line is "a row that could be the thing": the role table says it can be
+        pressed, and it carries a name. That is the only case where pressing by name is
+        strictly better - verified against the control's own state, aimed at its own
+        box, surviving a window that moves - and it is the case the model keeps failing.
+
+        A table that is rich but does not contain the person's target (a canvas page
+        under a named toolbar) is still stranded for that turn. That is the cost of the
+        rule, it is accepted for the experiment, and the measurement decides whether it
+        is worth paying: `say "..."` is in the grammar, so the model can refuse in words
+        rather than invent a press.
+        """
+        rows = self._rows()
+        if not rows:
+            return False
+        items = rows.values() if isinstance(rows, Mapping) else rows
+        for item in items:
+            if isinstance(item, Mapping):
+                role = str(item.get("role") or "")
+                name = str(item.get("title") or item.get("name") or item.get("label") or "").strip()
+            else:
+                role = str(getattr(item, "role", "") or "")
+                name = str(getattr(item, "name", "") or getattr(item, "title", "") or "").strip()
+            if name and _clickable(role):
+                return True
+        return False
+
     def _planner_call(self, messages: Sequence[Message]) -> Any:
+        # The decoder may offer only what this turn's table can answer for. Set on the
+        # provider rather than threaded through the budget's stream(): the provider is
+        # per-session and this is per-turn, so it is assigned immediately before the
+        # call that reads it.
+        if hasattr(self.provider, "elements_only"):
+            self.provider.elements_only = self._elements_only()
         return self._output_budget.stream(
             self.provider,
             list(messages),

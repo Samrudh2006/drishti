@@ -23,23 +23,36 @@ from __future__ import annotations
 
 from .commands import INK_VERBS
 
-__all__ = ["GBNF", "forms", "verbs_covered"]
+__all__ = ["COORDINATE_PRESSES", "GBNF", "GBNF_ELEMENTS", "forms", "verbs_covered"]
+
+# The press forms that name a point instead of a control. Dropped from the grammar
+# when the turn's table can answer for a press: a coordinate press is the line a small
+# model keeps writing wrong (18 of 21 failures on the benchmark window wrote
+# `click 2 375`, reading `#2 button "Save" @375,367` and putting the element number in
+# the x slot), and when a named clickable control is in the table, pressing it by name
+# is strictly better - checked against the control's own state, aimed at its own box,
+# and it survives a window that moves.
+COORDINATE_PRESSES = ("click", "double")
 
 
 def _quoted() -> str:
     return '"\\"" ([^"\\n] | "\\n")* "\\""'
 
 
-def forms() -> dict[str, str]:
+def forms(*, element_only: bool = False) -> dict[str, str]:
     """One alternative per verb, keyed by the verb, as the body of a GBNF rule.
 
     Every alternative here is a line `engine.decide.parse` reads as that verb; the test
     walks this table and parses one sample of each, so a form that the parser does not
     accept cannot sit here quietly.
+
+    `element_only`: drop the press forms that name a point. What is left is every line
+    that can press a control by name, plus `say "..."`, so a model that cannot find the
+    control in the table can still refuse in words.
     """
     n = "n"
     q = "quoted"
-    return {
+    table = {
         # A control by number: the line the client resolves in the table the model was
         # shown. `press #N` is the only press form the client's parser takes; `click #N`
         # is refused by name, and the engine used to advise exactly that.
@@ -82,6 +95,10 @@ def forms() -> dict[str, str]:
         "hold": f'"hold " {n} " " {n}',
         "release": f'"release " {n} " " {n}',
     }
+    if element_only:
+        for verb in COORDINATE_PRESSES:
+            table.pop(verb, None)
+    return table
 
 
 # Verbs the engine knows and the model is not offered, each with the reason. This is
@@ -108,8 +125,7 @@ def _ink_rules() -> str:
     return "ink ::= " + " | ".join(f'"ink {shape} " text' for shape in shapes)
 
 
-def _build() -> str:
-    table = forms()
+def _build(table: dict[str, str]) -> str:
     alternatives = " | ".join(f"{verb}-line" for verb in sorted(table))
     lines = [
         "# One line per turn. Generated from engine/commands.py by engine/linegrammar.py.",
@@ -128,4 +144,7 @@ def _build() -> str:
     return "\n".join(lines) + "\n"
 
 
-GBNF = _build()
+GBNF = _build(forms())
+# The same grammar with the coordinate presses removed, for a turn whose table can
+# answer for a press.
+GBNF_ELEMENTS = _build(forms(element_only=True))

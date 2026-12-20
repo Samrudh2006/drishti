@@ -14,7 +14,7 @@ import pytest
 
 from drishti.engine.commands import INK_VERBS, VERBS
 from drishti.engine.decide import Decision, Refusal, parse
-from drishti.engine.linegrammar import ENGINE_ONLY, GBNF, forms, verbs_covered
+from drishti.engine.linegrammar import ENGINE_ONLY, GBNF, GBNF_ELEMENTS, forms, verbs_covered
 from drishti.engine.provider.llamacpp import LlamaCppProvider
 
 # At least one sample of every alternative in every form, as a model held to the grammar
@@ -138,3 +138,28 @@ def test_a_hosted_provider_is_not_constrained() -> None:
 def test_the_forms_table_has_no_duplicate_rule_names() -> None:
     names = [f"{verb}-line" for verb in forms()]
     assert len(names) == len(set(names))
+
+
+def test_a_table_that_can_answer_for_a_press_does_not_offer_coordinates() -> None:
+    """When a named clickable control is in the table, the decoder drops the pixel press.
+
+    Measured on the benchmark window: 18 of 21 failures wrote `click 2 375` - the model
+    reading `#2 button "Save" @375,367` and putting the element number in the x slot -
+    while `press #2` was offered, taught and verified. The decoder is ours, so it stops
+    offering the line the model cannot write correctly.
+    """
+    from drishti.engine.linegrammar import COORDINATE_PRESSES
+
+    full, elements = forms(), forms(element_only=True)
+    for verb in COORDINATE_PRESSES:
+        assert verb in full, f"the full grammar lost {verb}"
+        assert verb not in elements, f"the element-only grammar still offers {verb}"
+    # Everything else stays, including the refusal: a model that cannot find the control
+    # in the table must still be able to say so in words.
+    assert set(full) - set(elements) == set(COORDINATE_PRESSES)
+    assert "say" in elements and "done" in elements and "press" in elements
+    assert "click-line" not in GBNF_ELEMENTS and "click-line" in GBNF
+    # And what it does offer still parses, in both grammars.
+    for sample in ("press #2", 'say "I cannot see Save"', "done"):
+        parsed = parse(sample, elements={2, 3, 4})
+        assert isinstance(parsed, Decision), f"{sample!r} parsed as {parsed!r}"
