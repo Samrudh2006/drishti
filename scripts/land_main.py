@@ -13,6 +13,10 @@ because that rule only stays honest if runs are not cancelling each other all da
 
 What it does not decide: whether the tree is worth pushing. That is the gate on the branch
 head, run by hand.
+
+What it does check beyond ci: that the test tree collects at all. A collection error
+deletes the whole suite and turns one bad import into a red on every job, which is the
+failure that looked like seven faults on 20 December.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 API = "https://api.github.com"
@@ -105,6 +110,40 @@ def strangers_being_pushed() -> list[str]:
     return wrong
 
 
+def _run_collection(cmd: list[str], root: Path) -> subprocess.CompletedProcess[str]:
+    """Run the collection check, from the tree being pushed."""
+    return subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)  # noqa: S603 - a fixed command
+
+
+def collection_error(
+    root: Path,
+    *,
+    run: Callable[[list[str], Path], subprocess.CompletedProcess[str]] | None = None,
+) -> str:
+    """Why the test tree does not collect, or "" when it does.
+
+    A collection error is not one red test, it is the whole suite deleted: pytest stops
+    before it runs anything, so every job reports failure for one import line. On 20
+    December that made SEVEN reds - linux 3.11, 3.12, 3.13, macos, windows, windows-312,
+    windows-313, run 50580229118 - look like seven faults. They were one:
+    `ImportError: cannot import name '_consent_answer'`, a function an hour-earlier commit
+    had deliberately replaced, and a test file that still imported it. The commit that
+    deleted the function ran the two test files its patch named and not the collection.
+
+    So the collection runs before every push, because it is the cheapest check that can
+    see the difference between "a test failed" and "there are no tests".
+    """
+    cmd = [sys.executable, "-m", "pytest", "--co", "-q", "-p", "no:cacheprovider"]
+    try:
+        done = (run or _run_collection)(cmd, root)
+    except OSError as exc:
+        return f"the collection check could not run ({exc}), so this push is not checked"
+    if done.returncode == 0:
+        return ""
+    tail = [line for line in (done.stdout + done.stderr).strip().splitlines() if line.strip()][-6:]
+    return "the test tree does not collect, so every job would go red for one import:\n  " + "\n  ".join(tail)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="push to main, or refuse because ci on main is running")
     parser.add_argument("--repo", default="Samrudh2006/drishti")
@@ -149,6 +188,10 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
+    uncollected = collection_error(Path.cwd())
+    if uncollected:
+        print(f"refusing: {uncollected}", file=sys.stderr)
+        return 5
     if args.dry_run:
         return 0
     url = f"https://Samrudh2006:{token}@github.com/{args.repo}.git"
