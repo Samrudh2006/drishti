@@ -100,7 +100,7 @@ def test_read_back_is_honest_about_not_reading_yet() -> None:
     actor = _actor()
     try:
         assert actor._read_back("anything") is None
-        assert actor.read_text(encoding="utf-8") is None
+        assert actor.read_text() is None  # not a file: a control's own text
     finally:
         actor.close()
 

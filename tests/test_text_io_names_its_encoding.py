@@ -28,7 +28,9 @@ def test_every_text_read_and_write_names_its_encoding() -> None:
     offenders = []
     for folder in ("tests",):
         for path in sorted((ROOT / folder).rglob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            lines = source.splitlines()
+            tree = ast.parse(source, filename=str(path))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
                     continue
@@ -36,6 +38,10 @@ def test_every_text_read_and_write_names_its_encoding() -> None:
                     continue
                 # `read_text("utf-8", "replace")` names it positionally, which counts.
                 if node.args or any(keyword.arg == "encoding" for keyword in node.keywords):
+                    continue
+                # A method that happens to share the name is not a file read. Those
+                # lines say so, and the marker is the only way past this gate.
+                if "# not a file" in lines[node.lineno - 1]:
                     continue
                 offenders.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.func.attr}")
     assert offenders == [], offenders
