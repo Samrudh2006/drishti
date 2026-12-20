@@ -18,8 +18,10 @@ Four kinds and one honest non-answer:
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 KINDS = ("instruction", "question", "aside", "greeting", "dictation", "uncertain")
 
@@ -43,6 +45,24 @@ _IMPERATIVES = (
     "build",
     "generate",
     "fix",
+    # The verbs an edit arrives in. "change <file> so that ..." is the commonest way a
+    # person asks for a change and it was not an imperative here, so the sentence fell
+    # through to the length rule below and came back as text to keep. Measured on the
+    # macos runner: five edit tests refused with "That sounded like text to keep rather
+    # than a task". rename, replace and fix were already here; these are their family.
+    "change",
+    "edit",
+    "update",
+    "modify",
+    "refactor",
+    "rewrite",
+    "swap",
+    "tidy",
+    "clean",
+    "sort",
+    "correct",
+    "adjust",
+    "put",
     "run",
     "install",
     "uninstall",
@@ -548,6 +568,8 @@ _DICTATION_WORDS = (
     "keep this",
     "save this text",
     "record this",
+    "for the record",
+    "keep a note",
 )
 
 _TELUGU_SCRIPT = re.compile(r"[\u0c00-\u0c7f]")
@@ -613,6 +635,66 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text.lower())
 
 
+# One token: a quoted string, or anything with no space in it. A path, a URL and a file
+# name are each one thing named, and this is what a person hears when they say them.
+_TOKEN = re.compile(r'''"[^"]*"|'[^']*'|\S+''')
+
+# The shapes a named thing takes, for the one question that needs to touch the disk.
+_NAMED_PATH = re.compile(
+    r"(?:~?/|\.{1,2}/|[A-Za-z]:[\\/])[^\s\"']*"  # a path with a root
+    r"|\b[\w.-]+\.(?:py|txt|csv|tsv|md|json|ya?ml|toml|ini|cfg|js|ts|jsx|tsx|html|css|sh|rs|go|java|c|cc|cpp|h|hpp|rb|php|sql|log)\b"
+)
+
+
+def _tokens(text: str) -> list[str]:
+    """The text as tokens: a quoted string, a path or a URL is one token each.
+
+    `_words` splits on every non-word character, so one path arrives as ten words - and
+    a length rule fed that count called a nine-word instruction "long". Counting tokens
+    is counting what was said.
+    """
+    return _TOKEN.findall(text)
+
+
+def _paths_named(text: str) -> list[str]:
+    """Every path or file name the text names, as written."""
+    return [match.group(0).strip("\"',;:") for match in _NAMED_PATH.finditer(text)]
+
+
+def _a_named_path_exists(text: str) -> bool:
+    """Whether the text names a path that is on this disk right now.
+
+    The strongest signal available and the cheapest to check: a sentence that names a
+    file that exists is about that file. It is also the one signal that cannot be faked
+    by a long note, which is what the length rule exists to catch.
+    """
+    for candidate in _paths_named(text):
+        try:
+            if Path(os.path.expanduser(candidate)).exists():
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+# What a sentence that asks for something tends to carry, long or short.
+_TASK_CONNECTIVES = (
+    "so that",
+    "so it",
+    "and then",
+    "then run",
+    "instead of",
+    "make it",
+    "have it",
+    "and make",
+    "so the",
+)
+
+
+def _has_task_connective(lowered: str) -> bool:
+    return any(_has_phrase(lowered, (phrase,)) for phrase in _TASK_CONNECTIVES)
+
+
 def _telugu_imperative(word: str) -> bool:
     """A Telugu or Hindi imperative, in script or in Latin letters."""
     return (
@@ -656,6 +738,34 @@ def _starts_imperative(words: list[str], lowered: str) -> bool:
         return True
     # Telugu and Tenglish put the verb last: "chrome open chey", "స్క్రీన్ షాట్ తీసుకో".
     return any(_telugu_imperative(word) or word in _HINDI_IMPERATIVES for word in words)
+
+
+def _imperative_in_first_clause(raw: str) -> str:
+    """The verb this sentence opens a clause with, before its first stop, or "".
+
+    A verb is not always first: "the file app.py, change it so that ..." is a task with
+    the verb second, and a boundary that only looked at the first word sent it to the
+    length rule and out the other side as text to keep.
+
+    It has to OPEN a clause, not merely appear in one. "nobody read past the second
+    page" is a long note about reading, and a rule that took any verb anywhere in the
+    first sentence would call it work - which trades one wrong answer for another.
+    """
+    # A full stop only ends the clause when a space follows it: "app.py" is one word,
+    # and splitting there turned "the file app.py, change it" into "the file app".
+    head = re.split(r"(?:[;!?]|\.(?=\s|$))", raw, maxsplit=1)[0]
+    # Commas only: a colon is part of a path ("C:\\Users\\...").
+    for segment in re.split(r",", head):
+        words = _words(segment)
+        start = 0
+        while start < len(words) and words[start] in _LEADING_FILLERS:
+            start += 1
+        if start >= len(words):
+            continue
+        first = words[start]
+        if first in _IMPERATIVES or _telugu_imperative(first) or first in _HINDI_IMPERATIVES:
+            return first
+    return ""
 
 
 def _has_phrase(text: str, phrases: tuple[str, ...]) -> bool:
@@ -759,13 +869,26 @@ def classify(text: str) -> Intent:
     if _starts_imperative(words, lowered):
         return Intent("instruction", 0.85, language, "it starts with an imperative verb", clarify)
 
-    if len(words) <= 4 and lowered.strip(" .!,") in _ASIDE_WORDS:
+    named_verb = _imperative_in_first_clause(raw)
+    if named_verb:
+        return Intent("instruction", 0.7, language, f"it names an action in its first clause: {named_verb!r}", clarify)
+
+    tokens = _tokens(raw)
+    if len(tokens) <= 4 and lowered.strip(" .!,") in _ASIDE_WORDS:
         return Intent("aside", 0.8, language, "it is a short filler phrase", clarify)
 
-    if _has_phrase(lowered, _ASIDE_WORDS) and len(words) <= 6:
+    if _has_phrase(lowered, _ASIDE_WORDS) and len(tokens) <= 6:
         return Intent("aside", 0.6, language, "it is thinking aloud", clarify)
 
-    if len(words) >= 25:
+    if len(tokens) >= 25:
+        # Length alone is not evidence of anything. A long sentence that names a file
+        # that is on this disk, or that says what the result should be, is the most
+        # task-shaped thing a person says - and the rule that called it text to keep
+        # told them their instruction was not one.
+        if _a_named_path_exists(raw):
+            return Intent("instruction", 0.6, language, "it is long and names a file that exists", clarify)
+        if _has_task_connective(lowered):
+            return Intent("instruction", 0.6, language, "it is long and says what the result should be", clarify)
         return Intent("dictation", 0.6, language, "it is long and has no imperative", clarify)
 
     # Nothing to go on. Saying so is the whole point of this module.
