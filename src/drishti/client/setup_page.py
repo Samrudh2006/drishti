@@ -388,6 +388,10 @@ function renderSteps(steps) {
 function renderMachine(m) {
   const box = $("machine");
   if (!m || m.ready) { box.textContent = ""; return; }
+  // The reading is taken when the page starts, not when this poll is answered, so the
+  // first paint has no answer yet. Saying "checking" is the truth; an empty "missing:"
+  // line would read as a machine with nothing wrong and nothing measured.
+  if (m.measuring) { box.textContent = "Checking what this machine has…"; return; }
   box.textContent = "This machine is missing: " + (m.missing || []).join("; ");
 }
 
@@ -460,6 +464,16 @@ function renderTask(t) {
 
 function renderLocal(l, pull) {
   if (!l) return;
+  // Same as the machine row: the answer arrives on a later poll, and until it does the
+  // page says it is looking rather than offering an install nobody asked for.
+  if (l.measuring) {
+    $("localwhat").textContent = "Checking whether Ollama is on this PC…";
+    $("getollama").classList.add("hidden");
+    $("download").classList.add("hidden");
+    const waiting = $("localupgrade");
+    if (waiting) waiting.textContent = "";
+    return;
+  }
   const name = (l.spec || "").replace(/^ollama:/, "");
   const what = $("localwhat");
   const size = l.gb ? ` (${l.gb} GB)` : "";
@@ -531,7 +545,7 @@ function render(s) {
   renderPractice(pr);
   $("demo").textContent = s.model.kind === "demo" ? "Turn off scripted preview" : "Enable scripted preview";
   renderModel(s.model);
-  text("modelvalue", s.model && s.model.ready ? (s.model.label || "ready") : "not set");
+  text("modelvalue", s.model && s.model.kind === "measuring" ? "checking…" : (s.model && s.model.ready ? (s.model.label || "ready") : "not set"));
   text("pairvalue", s.phone && s.phone.paired ? ("paired: " + (s.phone.label || "your phone"))
     : (s.phone && s.phone.started ? "waiting for your phone" : "not paired"));
   text("hotkeyvalue", (s.hotkey || []).join(" + "));
@@ -550,7 +564,7 @@ function render(s) {
   if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
-  text("chip", s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run"));
+  text("chip", s.model.kind === "measuring" ? "checking…" : (s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run")));
 }
 
 function renderConsent(c) {

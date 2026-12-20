@@ -23,6 +23,8 @@ import os
 import socket
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -138,6 +140,55 @@ def test_the_first_run_page_shows_the_practice_as_an_offer(server: Any) -> None:
         "seconds_in_practice": state["practice"]["seconds_in_practice"],
         "install_source": "first-launch",
     }
+
+
+def test_the_first_answer_does_not_wait_for_the_machine_to_be_read(state_dir: Path) -> None:
+    """The offer is in the first answer, and the readings are not waited for.
+
+    The model, machine, local-server and voice rows are measurements, and on a real
+    machine two of them start a child process: `python -m drishti speech-model status`
+    and, on Windows, powershell asking WMI for the graphics card. Taken inside the
+    request, that is the page a person with no key and no model has going quiet for
+    seconds - on 36e105dd's Windows run, longer than the five seconds this file waits.
+
+    Held behind a gate here, the probe is that slow measurement. The answer must still
+    arrive at once, carrying the one row that is a record read rather than a
+    measurement, and the measured rows must arrive on a later poll.
+    """
+    gate = threading.Event()
+
+    def held(*_args: Any, **_kwargs: Any) -> Any:
+        gate.wait(30)
+        return None
+
+    page = setup.SetupServer(practice=practice.Practice(), token="t", mode="practice", probe=held)
+    url = page.start()
+    try:
+        started = time.monotonic()
+        status, body = get(url + "api/state")
+        took = time.monotonic() - started
+        assert status == 200
+        assert took < 1.0, f"the first answer waited {took:.1f}s for a reading it did not need"
+        first = json.loads(body)
+        assert first["practice"]["available"] is True
+        assert first["practice"]["done"] is False
+        assert first["model"]["kind"] == "measuring"
+        assert first["machine"]["measuring"] is True
+        assert first["local"]["measuring"] is True
+        assert first["speech"]["measuring"] is True
+
+        gate.set()
+        deadline = time.monotonic() + 10
+        shown = first
+        while time.monotonic() < deadline:
+            shown = json.loads(get(url + "api/state")[1])
+            if shown["model"]["kind"] != "measuring":
+                break
+            time.sleep(0.05)
+        assert shown["model"]["kind"] != "measuring", "the reading never reached the page"
+    finally:
+        gate.set()
+        page.stop()
 
 
 # ------------------------------------------------------------------- a whole practice

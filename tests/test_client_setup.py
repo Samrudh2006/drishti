@@ -18,6 +18,8 @@ a way nobody notices until a stranger is staring at it:
 from __future__ import annotations
 
 import json
+import threading
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -838,3 +840,65 @@ def test_the_normal_windows_ollama_install_works_before_path_has_refreshed(
     assert pull._thread is not None
     pull._thread.join(2)
     assert pull.state == "done"
+
+
+def test_the_page_poll_takes_no_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`snapshot` is what a page request gets, and it must measure nothing.
+
+    This is the guarantee the practice page's first answer rests on. Every reading
+    behind the page is a measurement of the machine, and two of them start a child
+    process - `python -m drishti speech-model status`, and powershell asking WMI for
+    the graphics card on Windows. A poll that paid for them is a first-run page that
+    goes quiet on the machine that has just booted, which is the one page a person with
+    no key and no model has. `state()` still measures, for a caller that asked.
+    """
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("a page poll took a reading")
+
+    monkeypatch.setattr(setup, "_probe_local", refuse)
+    monkeypatch.setattr(setup.readiness, "pieces", refuse)
+    monkeypatch.setattr(setup, "speech_status_lines", refuse)
+
+    page = setup.SetupServer(token="t", mode="practice")
+    shown = page.snapshot()
+    assert shown["model"]["kind"] == "measuring"
+    assert shown["machine"]["measuring"] is True
+    assert shown["local"]["measuring"] is True
+    assert shown["speech"]["measuring"] is True
+    # The offer is a record read, not a measurement, so it is in the first answer too.
+    assert shown["practice"] == {"available": False}
+
+
+def test_a_poll_does_not_wait_for_the_voice_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The voice reading holds a lock while it runs, and a poll must not queue behind it.
+
+    `speech()` keeps `_speech_lock` for as long as `speech-model status` takes - twelve
+    seconds of bound, on the machine that has just booted. A snapshot that took that
+    lock would put the request back behind the measurement it exists to keep out of the
+    request, which is the whole point of answering from what has been read.
+    """
+    gate = threading.Event()
+    entered = threading.Event()
+
+    def held(_exe: Path | None) -> list[str]:
+        entered.set()
+        gate.wait(30)
+        return []
+
+    monkeypatch.setattr(setup, "speech_status_lines", held)
+
+    page = setup.SetupServer(token="t", mode="practice")
+    url = page.start()
+    try:
+        # The reading is definitely in progress - it holds the lock - before the poll.
+        assert entered.wait(10), "the voice reading never started"
+        started = time.monotonic()
+        with urllib.request.urlopen(url + "api/state", timeout=5) as answer:
+            shown = json.loads(answer.read())
+        took = time.monotonic() - started
+        assert took < 1.0, f"the poll waited {took:.1f}s behind the voice reading"
+        assert shown["speech"]["measuring"] is True
+    finally:
+        gate.set()
+        page.stop()

@@ -455,6 +455,37 @@ class Model:
         }
 
 
+# The page before its readings are in. Each one is the shape the measured answer has,
+# with the word that says it is still being taken: the page draws from these keys, and a
+# key that is missing is a page that throws instead of a page that fills in on its next
+# poll. `SetupServer.snapshot` is the only reader of them.
+MODEL_MEASURING = Model(
+    "measuring",
+    "checking this machine",
+    "Looking for a model on this PC. Practice needs none.",
+)
+MACHINE_MEASURING: dict[str, Any] = {"ready": False, "missing": [], "count": 0, "measuring": True}
+LOCAL_MEASURING: dict[str, Any] = {
+    "installed": False,
+    "running": False,
+    "offline": False,
+    "error": "",
+    "models": [],
+    "spec": "",
+    "why": "",
+    "has": False,
+    "bytes": 0,
+    "gb": 0.0,
+    "upgrade": None,
+    "measuring": True,
+}
+SPEECH_MEASURING: dict[str, Any] = {
+    "kind": "measuring",
+    "detail": "Checking how voice is set up. You can type now.",
+    "measuring": True,
+}
+
+
 def _probe_local(spec: str, cfg: Any) -> Any:
     from ..engine import local_llm
 
@@ -997,6 +1028,13 @@ class SetupServer:
         self._speech_exe = speech_exe
         self._speech: dict[str, str] | None = None
         self._speech_lock = threading.Lock()
+        # The readings are taken once, in the background, when the server starts: a
+        # request from the page must not wait for them (see `snapshot`). The lock keeps
+        # two callers from starting the same child process twice, and the event is what
+        # `snapshot` reads to know whether there is anything to serve yet.
+        self._measure_lock = threading.Lock()
+        self._measured = threading.Event()
+        self._measuring = False
         self.native_panel_loaded = threading.Event()
         self._task = task or (lambda: {"tasks": [], "said": [], "errors": []})
         # The readiness report, injected so a test does not read the machine it runs on.
@@ -1046,8 +1084,17 @@ class SetupServer:
                 self._found = list(self._pieces() if self._pieces is not None else readiness.pieces())
             except Exception as exc:  # a check that cannot run is not a machine that is ready
                 return {"ready": False, "missing": [f"the readiness check could not run ({exc})"], "count": 0}
-        missing = [piece.line() for piece in self._found if not piece.ok]
-        return {"ready": not missing, "missing": missing[:4], "count": len(self._found)}
+        return self._machine_dict()
+
+    def _machine_dict(self) -> dict[str, Any]:
+        """The readiness report as the page reads it, from the list already taken."""
+        found = self._found or []
+        missing = [piece.line() for piece in found if not piece.ok]
+        return {"ready": not missing, "missing": missing[:4], "count": len(found)}
+
+    def _machine_reading(self) -> dict[str, Any] | None:
+        """The machine reading if it has been taken, without taking it."""
+        return None if self._found is None else self._machine_dict()
 
     def local(self, *, again: bool = False) -> dict[str, Any]:
         """Whether Ollama is here, running, and holding the model this machine can run."""
@@ -1063,22 +1110,57 @@ class SetupServer:
             return self._speech
 
     def state(self) -> dict[str, Any]:
+        """Everything the page shows, measured now.
+
+        A caller that holds this object waits for the readings, and that is right for a
+        test or a check the person asked for. A request from the page does not: see
+        `snapshot`.
+        """
+        return self._state(measured=True)
+
+    def snapshot(self) -> dict[str, Any]:
+        """The same page, answered from what has already been read.
+
+        A request from the page must not take a reading itself. The four readings behind
+        the model, machine, local-server and voice rows are measurements of the machine,
+        and two of them start a child process: `python -m drishti speech-model status`
+        (twelve seconds of a bound) and, on Windows, powershell asking WMI for the
+        graphics card. Inline, that is a first-run page that looks dead on a machine
+        that has just booted - and on 20 December it was a request that took longer than
+        the five seconds its own test allows, twice, on the one page a person with no key
+        and no model has. `start` takes the readings in the background; anything not in
+        yet says so here, and the page's next poll has it.
+        """
+        return self._state(measured=False)
+
+    def _speech_reading(self) -> dict[str, str] | None:
+        """The voice reading if it has been taken, without taking it.
+
+        Read without `_speech_lock` on purpose: `speech()` holds that lock while it runs
+        the status command, so taking it here would put the request back behind the very
+        measurement `snapshot` exists to keep off the request path. A reference read is
+        atomic, and the worst case is the placeholder for one poll.
+        """
+        return self._speech
+
+    def _state(self, *, measured: bool) -> dict[str, Any]:
         try:
             task = self._task()
         except Exception:
             task = {"status": "unread", "tasks": [], "said": [], "errors": []}
-        found = steps(self.model(), task, self.mode)
+        model = self.model() if measured else (self._model or MODEL_MEASURING)
+        found = steps(model, task, self.mode)
         return {
             "hotkey": list(HOTKEY_KEYS),
             "mode": self.mode,
-            "model": self.model().as_dict(),
+            "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": task,
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
-            "machine": self.machine(),
-            "local": self.local(),
-            "speech": self.speech(),
+            "machine": self.machine() if measured else (self._machine_reading() or MACHINE_MEASURING),
+            "local": self.local() if measured else (self._local or LOCAL_MEASURING),
+            "speech": self.speech() if measured else (self._speech_reading() or SPEECH_MEASURING),
             "pull": self.puller.as_dict(),
             "key_env": KEY_ENV,
             "done": self.done,
@@ -1126,7 +1208,32 @@ class SetupServer:
         self.port = int(self._httpd.server_address[1])
         self._thread = threading.Thread(target=self._httpd.serve_forever, name="drishti-setup", daemon=True)
         self._thread.start()
+        self._measure_in_background()
         return self.url()
+
+    def _measure_in_background(self) -> None:
+        """Take the four readings once, off the request path.
+
+        Called when the server starts, so the page's first poll usually finds them ready.
+        It is not a race the page can lose: `snapshot` answers without them and the page
+        polls again in a second and a half, so a slow measurement costs a row that fills
+        in late instead of a page that does not answer at all.
+        """
+        if self._measuring or self._measured.is_set():
+            return
+        self._measuring = True
+        threading.Thread(target=self._measure, name="drishti-setup-measure", daemon=True).start()
+
+    def _measure(self) -> None:
+        with self._measure_lock:
+            try:
+                for read in (self.model, self.machine, self.local, self.speech):
+                    try:
+                        read()
+                    except Exception:  # a reading that fails is one the page shows as unread
+                        pass
+            finally:
+                self._measured.set()
 
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/s/{self.token}/"
@@ -1263,7 +1370,7 @@ class SetupServer:
                     self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
                     return
                 if rest == "api/state":
-                    self._json(HTTPStatus.OK, setup.state())
+                    self._json(HTTPStatus.OK, setup.snapshot())
                     return
                 if rest == "practice" and setup.practice is not None:
                     self._send(HTTPStatus.OK, PRACTICE_PAGE.encode(), "text/html; charset=utf-8")
