@@ -647,13 +647,26 @@ _cache: dict[str, object] = {"apps": None, "built_at": 0.0}
 _INDEX_LOCK = threading.Lock()
 
 
-def app_index(*, data_dir: str | Path | None = None, refresh: bool = False, now: float | None = None) -> list[AppEntry]:
-    """Return the day-cached index; concurrent cold callers share one real scan."""
+def app_index(
+    *,
+    data_dir: str | Path | None = None,
+    refresh: bool = False,
+    now: float | None = None,
+    budget_s: float | None = None,
+) -> list[AppEntry]:
+    """Return the day-cached index; concurrent cold callers share one real scan.
+
+    `budget_s` is how long this walk may take. None means the walk's own default, which
+    is the budget a waiting request can afford; a longer one is for a retry that nobody
+    is waiting on.
+    """
     with _INDEX_LOCK:
-        return _app_index(data_dir=data_dir, refresh=refresh, now=now)
+        return _app_index(data_dir=data_dir, refresh=refresh, now=now, budget_s=budget_s)
 
 
-def _app_index(*, data_dir: str | Path | None, refresh: bool, now: float | None) -> list[AppEntry]:
+def _app_index(
+    *, data_dir: str | Path | None, refresh: bool, now: float | None, budget_s: float | None = None
+) -> list[AppEntry]:
     stamp = time.time() if now is None else now
     cached = _cache.get("apps")
     built_at: object = _cache.get("built_at") or 0
@@ -687,7 +700,7 @@ def _app_index(*, data_dir: str | Path | None, refresh: bool, now: float | None)
 
     from drishti import launcher
 
-    entries = launcher.scan()
+    entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s)
     report = launcher.last_scan()
     short = report is not None and report.short
     _cache["apps"], _cache["built_at"] = entries, stamp
