@@ -304,3 +304,32 @@ def test_a_say_with_a_client_attached_still_goes_out() -> None:
     assert result.error is None
     assert session.emitted == [("say", {"text": "hello"})]
     assert len(session.requests) == 1
+
+
+# -- the application's own answer, on the result ----------------------------
+
+
+def test_a_typed_field_that_was_read_back_gives_the_result_a_witness() -> None:
+    """`ExecResult.witness` is where the vendored loop reads it, so the sink must fill it.
+
+    Until 20 December the field did not exist: `brain/loop.py` read
+    `getattr(res, "witness", "")` from a result that never had one, so `drishti run` could
+    not end a task on a confirmed action however well the action had landed.
+    """
+    reply = {"ok": True, "at": 5.0, "observed": {"text": "hello"}}
+    result, _session = run(ClientSink(FakeSession(reply=reply)), cmd("type", text="hello"), frame())
+    assert result.witness == "the field shows the text", result
+
+
+def test_a_field_holding_something_else_is_not_a_witness() -> None:
+    """A read that came back and disagreed is an answer, and not one that confirms."""
+    reply = {"ok": True, "at": 5.0, "observed": {"text": "something the person typed"}}
+    result, _session = run(ClientSink(FakeSession(reply=reply)), cmd("type", text="hello"), frame())
+    assert result.witness == "", result
+
+
+def test_a_field_that_was_not_read_is_not_a_witness() -> None:
+    """No read is the absence of an answer, which is what `unverified` is for."""
+    reply = {"ok": True, "at": 5.0, "observed": {}}
+    result, _session = run(ClientSink(FakeSession(reply=reply)), cmd("type", text="hello"), frame())
+    assert result.witness == "", result
