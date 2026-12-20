@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from drishti.engine.adapter import _our_frame
+from drishti.engine.adapter import _our_frame, done_window_s
 from drishti.engine.decide import parse
 from drishti.engine.gate import ChangeCheck, Frame
 from drishti.engine.loop import EngineLoop, Outcome
@@ -30,7 +30,13 @@ def test_no_newer_frame_says_no_newer_frame_not_an_unreadable_screen() -> None:
     check = brain._changed_since(start)()
     assert check.verdict is None
     assert check.state == "no-newer-frame", check.state
-    assert "0.3s" in check.detail, check.detail
+    # The sentence names the window it waited, and the window is the configured one
+    # raised to the done gate's floor - the floor itself is proved in
+    # tests/test_done_on_control_witness.py. This assertion used to be the literal
+    # "0.3s" from the fixture's config, which went stale the hour `6c26849f` raised the
+    # floor to two capture intervals and left these two tests red on every job.
+    window = f"{done_window_s(brain.config.app_response_timeout_s):.1f}s"
+    assert window in check.detail, check.detail
     assert "unreadable" not in check.detail.lower(), check.detail
     # The pill's line: the user's words, not our diagnostic one.
     assert check.human == "I did not see the screen change, so I cannot say it worked", check.human
@@ -72,7 +78,8 @@ def test_an_unchanged_screen_names_the_window_it_waited() -> None:
     check = brain._changed_since(start)()
     assert check.verdict is False
     assert check.state == "unchanged", check.state
-    assert "0.3s" in check.detail, check.detail
+    window = f"{done_window_s(brain.config.app_response_timeout_s):.1f}s"
+    assert window in check.detail, check.detail
     assert check.human == "the screen did not change, so I cannot say it worked", check.human
 
 

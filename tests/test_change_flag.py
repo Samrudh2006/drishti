@@ -17,7 +17,7 @@ from typing import Any
 
 from drishti.brain.loop import BrainConfig
 from drishti.clock import SessionClock
-from drishti.engine.adapter import Outcome, OurBrain
+from drishti.engine.adapter import Outcome, OurBrain, done_window_s
 from drishti.engine.safety import SafetyGate
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
@@ -57,7 +57,12 @@ def test_the_planner_refuses_a_done_when_the_setting_is_on() -> None:
     brain = planner(True, Ring([Raw(seq=1, changed=None)]))
     result = asyncio.run(brain.run("open it"))
     assert result.status == "unverified", result
-    assert "0.2s" in (result.error or ""), result
+    # The sentence names the window it waited, and the window is the configured one
+    # raised to the done gate's floor (proved in tests/test_done_on_control_witness.py).
+    # The literal "0.2s" here was the fixture's config, and `6c26849f` raised the floor
+    # to two capture intervals, which left this red on every job.
+    window = f"{done_window_s(brain.config.app_response_timeout_s):.1f}s"
+    assert window in (result.error or ""), result
 
 
 def test_the_planner_takes_the_done_when_the_setting_is_off() -> None:
