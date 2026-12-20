@@ -668,6 +668,26 @@ class SafetyGate:
     ) -> Verdict | None:
         if not self.live:
             return None
+        if cmd.verb == "clipboard":
+            # The clipboard is the person's, in both directions. Reading it puts whatever
+            # they last copied - a password, a private message, a code - into the run and
+            # on to whichever model answers, and a hosted model cannot give it back.
+            # Writing replaces what they had, so their next paste is not their text.
+            # The paste chord was already gated here; the verb form never reached this
+            # check, because the origin is set from the chord and this line has none.
+            operation = str(cmd.args.get("op") or "")
+            if operation == "read":
+                return Verdict(
+                    "confirm",
+                    "reading the clipboard takes whatever you last copied, which may be private, so I am asking first",
+                    code=PROVENANCE_CONFIRM,
+                )
+            if operation == "write":
+                return Verdict(
+                    "confirm",
+                    "writing the clipboard replaces what you had copied, so I am asking first",
+                    code=PROVENANCE_CONFIRM,
+                )
         keys = self.keys_down(cmd, held)
         paste = ("v" in keys and bool(keys & {"cmd", "control"})) or {"shift", "insert"} <= keys
         if paste:
