@@ -33,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,11 @@ from typing import Any, Callable, NoReturn, Sequence
 
 from .elements import Element, tree_from_json
 from .uia_win import UiaTimeout, UiaUnavailable
+
+# How long a death gets to be recorded after a timeout, before the timeout is the answer.
+# The child can be reaped between the timeout and the check, and the pump can be a few
+# milliseconds behind it; on a loaded runner that gap made a death read as a slow window.
+DEATH_GRACE_S = 0.5
 
 __all__ = [
     "COOLDOWN_S",
@@ -388,6 +394,19 @@ class ProcessReader:
                 # distinction this module exists to make, lost. Asked before the timeout is
                 # reported, and never after a successful answer, so a slow window is still
                 # a slow window.
+                if not (process.poll() is not None or len(self._death_times) > deaths_before):
+                    # The child can be reaped between the timeout and this check, and the
+                    # pump can be a few milliseconds behind it: on a loaded runner that
+                    # gap made a death read as a slow window (test_a_helper_that_dies_is_a
+                    # _death_and_not_an_empty_screen, linux (3.13) of run 76a7d2a0). A
+                    # death is asked for again over a bounded grace before the timeout is
+                    # the answer, and the grace is short enough that a slow window is still
+                    # reported as slow.
+                    grace_end = time.monotonic() + DEATH_GRACE_S
+                    while time.monotonic() < grace_end:
+                        if process.poll() is not None or len(self._death_times) > deaths_before:
+                            break
+                        time.sleep(0.01)
                 if process.poll() is not None or len(self._death_times) > deaths_before:
                     self._died(process, op, "stopped answering")
                 self._retire(process)
@@ -399,7 +418,9 @@ class ProcessReader:
             try:
                 answer = json.loads(raw.decode("utf-8", "replace"))
             except ValueError:
-                raise RuntimeError(f"the element reader answered something that is not a table: {raw[:120]!r}") from None
+                raise RuntimeError(
+                    f"the element reader answered something that is not a table: {raw[:120]!r}"
+                ) from None
             if not isinstance(answer, dict):
                 raise RuntimeError("the element reader answered something that is not a table")
             if answer.get("ok"):
