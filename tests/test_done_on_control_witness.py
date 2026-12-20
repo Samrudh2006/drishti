@@ -161,3 +161,15 @@ def test_the_press_check_waits_at_least_one_capture_interval() -> None:
         f"the press check waits {PRESS_AFTER_WAIT_S}s while the client photographs every "
         f"{CLIENT_CAPTURE_INTERVAL_S}s, so it can answer before the frame that would show it"
     )
+
+
+def test_the_done_window_is_at_least_two_capture_intervals() -> None:
+    """One frame and no margin is a refused done with no fault anywhere in the product."""
+    from drishti.engine.adapter import CLIENT_CAPTURE_INTERVAL_S, done_window_s
+
+    assert done_window_s(1.5) >= 2.0 * CLIENT_CAPTURE_INTERVAL_S, (
+        f"the done gate waits {done_window_s(1.5)}s while the client photographs every "
+        f"{CLIENT_CAPTURE_INTERVAL_S}s: that is one frame and no margin for phase"
+    )
+    assert done_window_s(None) >= 2.0 * CLIENT_CAPTURE_INTERVAL_S
+    assert done_window_s(9.0) == 9.0, "a configured wait longer than the floor was shortened"

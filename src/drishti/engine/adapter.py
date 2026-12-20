@@ -97,6 +97,19 @@ def _clickable(role: str) -> bool:
 # against it and a number nobody can see is a number nobody can check.
 CLIENT_CAPTURE_INTERVAL_S = 1.0
 
+
+def done_window_s(configured: Any) -> float:
+    """How long the done gate waits for a frame that shows the action's effect.
+
+    Two capture intervals is the smallest wait that cannot be phase-locked against the
+    client's one-a-second capture. At the 1.5 s the config asks for, the window holds one
+    frame and no margin: a repaint that lands at 0.95 s with the capture at 0.9 s is a
+    refused done with no fault anywhere in the product. A configured wait longer than
+    that is left alone - this raises the floor, it does not shorten anything.
+    """
+    asked = float(configured or 0.0)
+    return max(asked, 2.0 * CLIENT_CAPTURE_INTERVAL_S)
+
 # How long to watch the pressed control, and how often. A control that acts answers
 # within a frame or two; one that does nothing looks the same for ever, and the wait
 # must not hold the turn while it does.
@@ -626,7 +639,7 @@ class OurBrain:
         # waits at done only: a per-turn wait would be latency the person feels, and
         # our loop already runs a frame behind. The wait ends on the first changed
         # frame rather than sleeping out the timeout.
-        timeout = float(getattr(self.config, "app_response_timeout_s", 1.5) or 0.0)
+        timeout = done_window_s(getattr(self.config, "app_response_timeout_s", 1.5))
         # A frame that arrived before the task's own frame cannot be that task's
         # reaction: the same ordering rule the shipped loop applies by sequence. The
         # boundary comes from the frame this check was handed, not from a second read
