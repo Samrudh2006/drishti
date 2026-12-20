@@ -3281,6 +3281,9 @@ class Session:
                     await self.app_index_built()
                     blocked_on_index = False
                     index_wait = time.monotonic() - wait_started
+                    await self.fresh()
+                    frame = self.ring.newest() or frame
+                    table = store.for_frame(frame.width, frame.height) if store is not None else None
                 lines = instant.plan(
                     intent,
                     frame.width,
