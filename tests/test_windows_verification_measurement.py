@@ -19,7 +19,6 @@ a line it could not take at all, and each such line says why in its own words.
 
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
 from pathlib import Path

@@ -524,7 +524,7 @@ def test_a_focus_wait_ends_the_moment_the_window_is_in_front() -> None:
     """The flat 0.2 s sleep this replaced: the ordinary case must not pay for it."""
     actor = Recorder()
     user32 = FakeUser32([0, 0, 4242])
-    setattr(actor, "_user32", lambda: user32)  # noqa: B010 - the fake stands in for the loader
+    actor._user32 = lambda: user32  # type: ignore[method-assign]  # noqa: B010 - the fake stands in for the loader
     actor._wait_foreground(4242, seconds=5)
     assert user32.asked == 3, "it kept asking after the window came forward, so this is a sleep"
 
@@ -533,7 +533,7 @@ def test_a_focus_wait_gives_up_at_its_bound() -> None:
     """A window that never comes forward costs the old sleep, and not a hang."""
     actor = Recorder()
     user32 = FakeUser32([0])
-    setattr(actor, "_user32", lambda: user32)
+    actor._user32 = lambda: user32  # type: ignore[method-assign]
     started = time.monotonic()
     actor._wait_foreground(4242, seconds=0.01)
     assert time.monotonic() - started < 1.0
@@ -544,7 +544,7 @@ def test_a_typed_line_waits_until_the_window_holds_it() -> None:
     """The read that landed before the last characters: it polls instead of reading once."""
     actor = Recorder()
     answers: list[str | None] = [None, "hel", "hello"]
-    setattr(actor, "read_text", lambda: answers.pop(0) if answers else "hello")
+    actor.read_text = lambda: answers.pop(0) if answers else "hello"  # type: ignore[method-assign]
     actor._wait_until_shown("hello", seconds=5)
     assert answers == [], "it stopped polling before the window held the line"
 
@@ -552,7 +552,7 @@ def test_a_typed_line_waits_until_the_window_holds_it() -> None:
 def test_the_text_wait_gives_up_at_its_bound() -> None:
     """A window that never holds the line gives up inside the bound, not on the next line."""
     actor = Recorder()
-    setattr(actor, "read_text", lambda: None)
+    actor.read_text = lambda: None  # type: ignore[method-assign]
     started = time.monotonic()
     actor._wait_until_shown("hello", seconds=0.01)
     assert time.monotonic() - started < 1.0
@@ -562,6 +562,6 @@ def test_a_focus_wait_keeps_waiting_when_windows_does_not_answer() -> None:
     """A call that raises is not the window being in front, and not a reason to stop."""
     actor = Recorder()
     user32 = FakeUser32([4242], error=1)
-    setattr(actor, "_user32", lambda: user32)
+    actor._user32 = lambda: user32  # type: ignore[method-assign]
     actor._wait_foreground(4242, seconds=5)
     assert user32.asked == 2, "an error from Windows ended the wait or was read as success"
