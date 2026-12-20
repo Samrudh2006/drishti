@@ -70,10 +70,31 @@ def url_from(log: Path, seconds: float = 45.0) -> str | None:
     return ready_url(log, seconds)
 
 
+def reacting_screen(size: tuple[int, int] = (640, 360)) -> Any:
+    """A recapture whose picture is different every time it is taken.
+
+    This was `lambda: jpeg_bytes(120, size=size)`: one flat grey frame, the same bytes on
+    every recapture. The done gate's first question is whether a frame changed since the
+    action, so a frozen picture made every action look as though it had changed nothing -
+    a fixture that cannot show a change, being asked to prove one, and every `unverified`
+    it produced was that fixture's answer rather than the product's. A screen that reacts
+    is what the shipped client's capture thread is, so it is what the stand-in recaptures.
+    """
+    from drishti.harness import jpeg_bytes
+
+    shots = {"n": 0}
+
+    def recapture() -> bytes:
+        shots["n"] += 1
+        # 120, then 160, then 120... Two shades are enough: the check asks whether the
+        # picture differs from the one before, not what it shows.
+        return jpeg_bytes(120 + (shots["n"] % 2) * 40, size=size)
+
+    return recapture
+
+
 def drive(url: str, utterance: str, seconds: float = 30.0, size: tuple[int, int] = (640, 360)) -> Any:
     from drishti.harness import Harness
-
-    from drishti.harness import jpeg_bytes
 
     async def run() -> Any:
         # A screen that reacts: after each command the client photographs it again, the
@@ -86,7 +107,7 @@ def drive(url: str, utterance: str, seconds: float = 30.0, size: tuple[int, int]
             platform="windows",
             target_app="Notepad",
             size=size,
-            recapture=lambda: jpeg_bytes(120, size=size),
+            recapture=reacting_screen(size),
         )
         await harness.open()
         try:
@@ -215,3 +236,17 @@ def test_a_downscaled_frame_is_converted_back_before_the_click() -> None:
     frame_point = (frame.width // 2, frame.height // 2)
     assert frame_point == (640, 360)
     assert to_screen(*frame_point, shown, screen) == (960, 540)
+
+
+def test_the_recapture_the_numbers_test_uses_is_not_one_frozen_picture() -> None:
+    """The fixture's own property: a screen that reacts, not a picture that never changes.
+
+    `jpeg_bytes(120)` returned identical bytes on every call, so the done check could only
+    ever see the first change and every later action looked like it changed nothing. This
+    asserts the two calls differ, which is the smallest fact the end-to-end test needs and
+    the one thing about it that can be checked without a server.
+    """
+    recapture = reacting_screen()
+    first, second = recapture(), recapture()
+
+    assert first != second, "the recapture returns the same picture twice, so no action can look like it changed the screen"
