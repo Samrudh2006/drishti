@@ -27,8 +27,9 @@ def resolver_session(*, apps: Any, started: list[int], waited: list[int]) -> Sim
         waited.append(1)
         return apps
 
-    def _start_app_index() -> Any:
-        started.append(1)
+    def _start_app_index(quick: bool = False) -> Any:
+        # The gate starts the quick list; the argument is part of the call it makes.
+        started.append(1 if quick else 0)
         return None
 
     return SimpleNamespace(
