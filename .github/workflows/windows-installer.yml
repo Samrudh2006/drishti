@@ -73,6 +73,57 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/drishti.spec
           python -m PyInstaller --noconfirm --clean packaging/drishti-client.spec
 
+      # THE SAME PROOF `client-exe.yml` MAKES, ON THE EXE THIS JOB SHIPS. It is here as well
+      # because the two jobs build the client from one spec on different inputs: `client-exe`
+      # uses Python 3.11 and installs the base package, this job uses 3.13 with `local-stt` and
+      # `voice` installed. A green over there is a green about a binary nobody downloads, and
+      # `comtypes` and `uiautomation` are exactly the packages whose bundled native pieces can
+      # differ across interpreter versions. So the artifact that is published is the artifact
+      # that is asked to read a window, before the installer is made. Hard gate: a red here
+      # means nothing is published.
+      - name: the packaged client reads a real window through its element helper
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          # THE PROTOCOL, NOT THE EXIT CODE. `win_helper` reads one JSON object per line on
+          # stdin and answers one per line on stdout, so the only check worth making is a real
+          # request answered with a real table. A build whose intercept fires and then dies on
+          # `import uiautomation` exits non-zero for its own reason, so gating on "not 2" would
+          # go green on exactly the build this is for.
+          $notepad = Start-Process notepad.exe -PassThru
+          Start-Sleep -Seconds 3
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Resolve-Path "dist/drishti-client.exe").Path
+          $psi.Arguments = "--drishti-elements"
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          try {
+            $p.StandardInput.WriteLine('{"op":"read","title":"Notepad"}')
+            $p.StandardInput.Close()
+            $line = $p.StandardOutput.ReadLine()
+            $err = $p.StandardError.ReadToEnd()
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "the element helper did not answer within 60 s" }
+            Write-Host "exit=$($p.ExitCode)"
+            Write-Host "stderr: $err"
+            if (-not $line) { throw "the element helper answered nothing; stderr above is all there is" }
+            Write-Host "reply: $line"
+            $reply = $line | ConvertFrom-Json
+            if (-not $reply.ok) {
+              # The error text IS the answer, so it is printed before it is thrown.
+              throw "the element helper refused the read: kind=$($reply.kind) message=$($reply.message)"
+            }
+            $count = @($reply.elements).Count
+            Write-Host "elements: $count"
+            if ($count -le 0) { throw "the helper answered ok with an empty table - the walk found no controls in a window that has them" }
+          } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            if (-not $notepad.HasExited) { $notepad.Kill() }
+          }
+
       - name: the packaged client can hear (its microphone runtime loads inside the exe)
         # A build whose microphone is not proved is a build that fails at the first thing a
         # person does after they have set a model up. sounddevice is a base dependency now, and
