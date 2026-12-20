@@ -94,6 +94,52 @@ task, or a sentence says it was not taken. `test_stop_keeps_what_was_sent.py` an
 This is the mirror of the other greens in this file: eleven times a green did not test what it
 claimed; this was the first **red** that did not.
 
+## The `0x80000003` abort is in a collection, not in a thread start
+
+Five stacks, one shape: a collection running inside thread bookkeeping. `arm_deadline` on
+`2df1eb88`, `desktop.py:189` on `0ac42228`, `initialise_com` on `d0501e1`, the setup server's
+own thread inside `_weakrefset.add` in `Thread.__init__` on `f994695f`, and `_set_tstate_lock`
+in `_bootstrap_inner` on `6ed728e2` at 11 percent of the suite. Four commits removed the *place*
+a thread was created, and the abort moved each time.
+
+`f994695f` is what closes the question, and it was already in the history: that abort ran on the
+setup server's own thread, a thread that had been running for minutes, inside `Thread.__init__`.
+A thread that is entering or leaving is not special. Thread bookkeeping allocates - a weakref in
+`_dangling`, a sentinel lock - and an allocation is where a collection gets triggered. Remove
+that trigger and the same collection happens at the next allocation. So the thread lifecycle is
+the trigger, the fault is in what the collection finalises, and a bare `abort()` with no
+`Fatal Python error` line means the finaliser is native: a `tp_dealloc` calling into a library,
+or the heap check around it.
+
+Two things follow, and both are in the tree now.
+
+**The trigger is still worth removing where it is ours and free.** `close_com()` was the pair of
+`initialise_com` and was left behind by `cc7febb5`: it built a fresh `CDLL` of ole32 on the
+thread that was leaving, which is first-time work in a `finally` block. It uses the warmed
+handle now, and loads nothing when nothing was opened. Two tests fail if it goes back.
+
+**The fault has to be named, and one run can name it.** `tests/ci_gc_probe.py` loaded with
+`-p tests.ci_gc_probe` and `DRISHTI_GC_PROBE=1` puts the collector in `DEBUG_SAVEALL`, so the
+collection that used to abort completes, and writes one line per collection naming the thread
+and every type it caught - then drops them, which is where the finalisers run. If the fault is
+in a finaliser, the abort now lands immediately after a line that names its type. If the run
+still dies at the same place with nothing named, the fault is in the collector's own traversal
+(a refcount or GC-list corruption) and the owner is different. `scripts/ci/windows_shard.py`
+wires it from that one variable and writes the journal into the evidence directory the workflow
+already uploads, so a diagnostic run needs no new artifact.
+
+Unset, it is not loaded and costs nothing. It is a diagnostic and not a way to run the suite:
+objects that a test expects a collection to free are freed a moment later, and after 5000
+collections it turns `DEBUG_SAVEALL` off rather than grow without bound.
+
+The variable needs a workflow edit, and a workflow edit needs a token scope this tree does not
+have. So there is a second switch that needs only a push: a file at `tests/ci_gc_probe.enabled`
+whose lines name the jobs to probe (`windows-312`), read from `GITHUB_JOB`, so the gate stays a
+gate and the tracking job becomes the diagnostic. With no journal path set, the lines go to the
+job log: a collection that catches a native finaliser is written immediately, because the fault
+lands right after the line that names it, and everything else waits in a ring of twenty printed
+at the end. Deleting the file turns it off in the next commit.
+
 ## A mutation and its restore in the same second leave the mutated bytecode
 
 A `.pyc` records the source's mtime in whole seconds. Break the code, run a test, restore the

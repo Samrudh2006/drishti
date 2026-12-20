@@ -712,7 +712,7 @@ def test_running_apps_without_appkit_is_empty_rather_than_an_error(monkeypatch: 
 
 
 def test_exit_with_the_app_starts_a_watcher_thread(monkeypatch: pytest.MonkeyPatch) -> None:
-    import io
+    import os
     import threading
 
     killed: list[tuple[int, int]] = []
@@ -725,10 +725,34 @@ def test_exit_with_the_app_starts_a_watcher_thread(monkeypatch: pytest.MonkeyPat
             started.append(self)
 
     monkeypatch.setattr(threading, "Thread", Watcher)
-    cli.exit_with_app(stdin=io.BytesIO(b""))
+    # A real pipe with its write end closed, because the watcher only arms on a descriptor:
+    # an in-memory stream has no lifetime to watch and must not arm a process-wide exit.
+    read_fd, write_fd = os.pipe()
+    os.close(write_fd)
+    with os.fdopen(read_fd, "rb") as stream:
+        cli.exit_with_app(stdin=stream)
     assert started, "the watcher is started"
     assert started[0].daemon is True
     assert started[0].name == "exit-with-app"
+
+
+def test_a_stream_with_no_descriptor_does_not_arm_a_process_wide_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """pytest's stdin raises on read; a watcher on it would kill the run it lives in."""
+    import io
+    import threading
+
+    started: list[Any] = []
+    real_thread = threading.Thread
+
+    class Watcher(real_thread):
+        def start(self) -> None:
+            started.append(self)
+
+    monkeypatch.setattr(threading, "Thread", Watcher)
+    cli.exit_with_app(stdin=io.BytesIO(b""))
+    assert started == [], "a watcher was armed on a stream that is not a pipe"
 
 
 # ------------------------------------------------------------ what to ping

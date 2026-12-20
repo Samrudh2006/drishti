@@ -82,3 +82,50 @@ def test_off_windows_there_is_no_library_and_no_apartment() -> None:
         pytest.skip("this is the non-Windows behaviour")
     assert desktop._load_ole32() is None
     assert desktop.initialise_com() == desktop.S_OK
+
+
+def test_closing_an_apartment_does_not_load_the_library() -> None:
+    """The pair of `initialise_com` was still building a `CDLL` on a thread that leaves.
+
+    `close_com` ran in the desktop thread's `finally` block and did
+    `import ctypes; ctypes.WinDLL("ole32")` there - first-time work, allocating, on a
+    thread on its way out. That is the shape of the abort this module has died on, and
+    the opening side was fixed without its closing side. Deleting the load fails this.
+    """
+    body = body_of("close_com")
+    assert "WinDLL" not in body, "close_com builds a library on the thread that is leaving"
+    assert "import ctypes" not in body, "close_com imports ctypes on the thread that is leaving"
+    assert "_OLE32" in body, "close_com no longer uses the warmed handle"
+
+
+def test_closing_asks_the_warmed_handle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One `CoUninitialize` on the handle that opened the apartment, and no other."""
+
+    class Ole:
+        def __init__(self) -> None:
+            self.closed = 0
+
+        def CoUninitialize(self) -> None:
+            self.closed += 1
+
+    ole = Ole()
+    monkeypatch.setattr(desktop, "_OLE32", ole)
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    desktop.close_com()
+    assert ole.closed == 1, "closing the apartment did not reach the warmed handle"
+
+
+def test_closing_with_nothing_open_loads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No apartment came through this module, so closing it does no first-time work.
+
+    A load here would be the very thing the fix removes, so the loader is made to fail
+    loudly: if `close_com` reaches for it, this test says so instead of loading ole32.
+    """
+
+    def refuse() -> Any:
+        raise AssertionError("close_com loaded the library instead of closing nothing")
+
+    monkeypatch.setattr(desktop, "_OLE32", None)
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    monkeypatch.setattr(desktop, "_load_ole32", refuse)
+    desktop.close_com()

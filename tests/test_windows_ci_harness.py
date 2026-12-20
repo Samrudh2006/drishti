@@ -107,3 +107,87 @@ def test_aggregate_requires_every_shard_and_a_real_native_pass(tmp_path: Path) -
     write(1, proof)
     write(2, proof)
     assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 1  # duplicate and missing node ID
+
+
+def test_the_collection_probe_is_off_unless_it_is_asked_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset means no plugin and no journal: a normal shard run is untouched."""
+    monkeypatch.delenv("DRISHTI_GC_PROBE", raising=False)
+    env: dict[str, str] = {}
+    assert shard.probe_wiring(tmp_path, env) == []
+    assert "DRISHTI_GC_PROBE_FILE" not in env
+
+
+def test_the_collection_probe_is_wired_into_the_shard_child(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Asked for, it loads the plugin and writes into the evidence the workflow uploads."""
+    monkeypatch.setenv("DRISHTI_GC_PROBE", "1")
+    env: dict[str, str] = {}
+    assert shard.probe_wiring(tmp_path, env) == ["-p", "tests.ci_gc_probe"]
+    assert env["DRISHTI_GC_PROBE_FILE"] == str(tmp_path / "gc-probe.jsonl")
+    assert env["DRISHTI_GC_PROBE"] == "1"
+
+
+def test_a_wired_child_names_the_cycle_it_collected(tmp_path: Path) -> None:
+    """The whole path, run: driver -> pytest -> plugin -> a line naming the type.
+
+    This is the measurement the abort needs, so it is proved by executing it rather than
+    by reading it: a cycle with a finaliser, a real child process, and a journal that has
+    to name the type the collection caught.
+    """
+    test = tmp_path / "test_a_cycle.py"
+    test.write_text('''
+import gc
+
+class Watched:
+    def __del__(self):
+        pass
+
+def test_a_cycle_is_collected():
+    cycle = Watched()
+    cycle.self = cycle
+    del cycle
+    gc.collect()
+''', encoding="utf-8")
+    journal, fatal, probe = tmp_path / "journal.jsonl", tmp_path / "fatal.log", tmp_path / "gc-probe.jsonl"
+    env = dict(os.environ, DRISHTI_SHARD_JOURNAL=str(journal), DRISHTI_SHARD_FATAL=str(fatal),
+               DRISHTI_GC_PROBE="1", DRISHTI_GC_PROBE_FILE=str(probe),
+               PYTHONPATH=os.pathsep.join((str(ROOT), str(ROOT / "src"))), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    result = subprocess.run([sys.executable, "-u", str(DRIVER), "_child", str(test), "-s", "-q",
+                             "-p", "tests.ci_gc_probe"],
+                            env=env, cwd=ROOT, text=True, encoding="utf-8", errors="replace",
+                            capture_output=True, check=False, timeout=60)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    records = [json.loads(line) for line in probe.read_text(encoding="utf-8").splitlines()]
+    assert records[0]["installed"] is True, records[0]
+    named = [record for record in records if record.get("types")]
+    assert named, f"the probe wrote no collection with types: {records}"
+    assert all(isinstance(record.get("thread"), str) for record in named), named
+    caught = {name for record in named for name, _count in record["types"]}
+    assert any(name.endswith(".Watched") for name in caught), f"the cycle was not named: {sorted(caught)[:40]}"
+    assert any(record.get("session_end") is True for record in records), "the journal does not say the session reached its end"
+
+
+def test_a_printed_breakpoint_on_a_completed_run_is_an_incident_not_an_abort() -> None:
+    """The run reached pytest's end, so its results are real and the breakpoint is not the outcome.
+
+    On 6ed728e2 the process printed `Windows fatal exception: code 0x80000003`, ran 36 more
+    tests and ended in pytest. The old classifier called that a primary_abort, which says
+    the suite measured nothing. This fails if the old ordering comes back.
+    """
+    fatal = "Windows fatal exception: code 0x80000003\n\nCurrent thread 0x1 (most recent call first):\n"
+    assert shard.classify(1, 1, fatal, windows=True) == ("completed_with_incident", 0)
+    assert shard.classify(0, 0, fatal, windows=True) == ("completed_with_incident", 0)
+
+
+def test_a_printed_breakpoint_with_no_returning_pytest_is_still_an_abort() -> None:
+    """No returning pytest means the session did not reach its end, whatever the text says."""
+    fatal = "Windows fatal exception: code 0x80000003\n"
+    assert shard.classify(1, None, fatal, windows=True) == ("primary_abort", 1)
+    assert shard.classify(0x80000003, None, "", windows=True) == ("primary_abort", 1)
+
+
+def test_the_incident_is_named_with_its_code_and_only_once() -> None:
+    """A completed run still says what it printed, or a green run reads as an incident-free one."""
+    fatal = ("Windows fatal exception: code 0x80000003\n\nstack\n"
+             "Windows fatal exception: code 0x80000003\n")
+    assert shard.incident_lines(fatal) == ["Windows fatal exception: code 0x80000003"]
+    assert shard.incident_lines("") == []

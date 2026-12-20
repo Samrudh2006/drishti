@@ -1948,6 +1948,22 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
     return f"brain python: {exe} (Python {platform.python_version()}, {origin})"
 
 
+def _watchable(stream: Any) -> bool:
+    """Whether this is a stream an app's lifetime can be read from: a real descriptor.
+
+    The watcher below ends the process when the read ends, which is right for the pipe the
+    app holds open and wrong for anything that is not a pipe. pytest's stdin is not one -
+    reading it raises - so a watcher armed on it would read a failure as the app going
+    away and kill the process that is running the tests, from a daemon thread, with no
+    summary. A stream with no descriptor is a stream whose lifetime means nothing here.
+    """
+    try:
+        stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        return False
+    return True
+
+
 def exit_with_app(stdin: Any = None) -> None:
     """Drishti.app keeps our stdin open; when the app goes away (even a crash
     or force quit) stdin closes and the brain it started exits with it, so a
@@ -1956,6 +1972,8 @@ def exit_with_app(stdin: Any = None) -> None:
     import threading
 
     stream = stdin or sys.stdin.buffer
+    if not _watchable(stream):
+        return
 
     def watch() -> None:
         try:

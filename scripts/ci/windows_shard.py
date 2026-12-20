@@ -49,14 +49,38 @@ def _read_events(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
     return events, issues
 
 
+def incident_lines(fatal: str) -> list[str]:
+    """The native exceptions a run printed, in order, once each.
+
+    A run can print one of these and keep going: on 6ed728e2 the process printed
+    `Windows fatal exception: code 0x80000003`, then ran 36 more tests and ended in
+    pytest. Calling that an abort says the suite measured nothing when it measured
+    everything, which is its own kind of false report. The line is kept and printed so a
+    completed run is never read as one that had no incident - the label has to say what
+    happened, not which word is loudest.
+    """
+    return list(dict.fromkeys(line.strip() for line in fatal.splitlines() if PRIMARY_FATAL_TEXT.match(line)))
+
+
 def classify(returncode: int, after_pytest: int | None, fatal: str, *, windows: bool) -> tuple[str, int | None]:
-    """Never infer a clean run from absence of a native stack."""
+    """Never infer a clean run from absence of a native stack.
+
+    `completed_with_incident` is a run that returned from pytest - the journal says what
+    pytest returned and the process exited with the same code - and printed a native
+    exception on the way. It is not an abort: the session reached its end and its results
+    are real. A printed exception with no returning pytest, or a native exit code, is an
+    abort as before.
+    """
     native_code = windows and (returncode & 0xFFFFFFFF) in PRIMARY_FATAL_CODES
     native_signal = not windows and returncode in {-signal.SIGABRT, -signal.SIGSEGV, -signal.SIGILL}
-    if PRIMARY_FATAL_TEXT.search(fatal) or native_code or native_signal:
+    printed = bool(PRIMARY_FATAL_TEXT.search(fatal))
+    completed = after_pytest is not None and returncode == after_pytest and returncode in {0, 1, 2, 3, 4, 5, 6}
+    if (printed or native_code or native_signal) and not completed:
         return "primary_abort", 1
-    if after_pytest is None or returncode != after_pytest or returncode not in {0, 1, 2, 3, 4, 5, 6}:
+    if not completed:
         return "incomplete", None
+    if printed or native_code or native_signal:
+        return "completed_with_incident", 0
     return ("passed" if returncode == 0 else "pytest_failed"), 0
 
 
@@ -116,6 +140,26 @@ def _events_summary(events: list[dict[str, Any]], *, manifest: bool) -> tuple[di
             "not_reached": not_reached, "last_activity": latest}, issues
 
 
+def probe_wiring(evidence: Path, env: dict[str, str]) -> list[str]:
+    """The collection probe's arguments when it is asked for, and where its lines land.
+
+    Off by default: unset means no plugin, no file, no cost, and a normal run is the run
+    it was. `DRISHTI_GC_PROBE=1` in the workflow is the whole of the wiring on that side;
+    this function adds the plugin and points its journal at the evidence directory the
+    workflow already uploads, so a diagnostic run needs no new artifact.
+
+    Why it exists: the abort is a collection that faults while it finalises something, and
+    four fixes removed the *place* a thread was created instead, so the abort moved each
+    time. This runs the collection with the finalisers deferred and writes the types it
+    caught before they run, which is the one measurement that names the object.
+    """
+    if not os.environ.get("DRISHTI_GC_PROBE"):
+        return []
+    env["DRISHTI_GC_PROBE"] = "1"
+    env["DRISHTI_GC_PROBE_FILE"] = str(evidence / "gc-probe.jsonl")
+    return ["-p", "tests.ci_gc_probe"]
+
+
 def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str], timeout_s: float = 1500) -> int:
     evidence = evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
@@ -133,6 +177,7 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), str(ROOT / "src"), env.get("PYTHONPATH"))))
     entry = [sys.executable, "-u", __file__, "_child", "-o", "addopts="]
+    entry.extend(probe_wiring(evidence, env))
     if shard is None:
         entry.extend(["--collect-only", "-q"])
         entry.extend(args)
@@ -167,7 +212,13 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
     returns = [e for e in events if e["event"] == "pytest_returned"]
     declared = returns[0]["exit_code"] if len(returns) == 1 and events[-1] is returns[0] else None
     fatal_text = fatal.read_text(encoding="utf-8", errors="replace") if fatal.is_file() else ""
+    incidents = incident_lines(fatal_text)
     outcome, aborts = classify(actual, declared, fatal_text, windows=sys.platform == "win32")
+    if outcome == "completed_with_incident":
+        # The session reached its end, so its verdict is pytest's verdict. The incident
+        # stays in the summary and on stdout; it does not become the outcome.
+        outcome = "pytest_failed" if actual != 0 else "passed"
+        aborts = 0
     data, phase_issues = _events_summary(events, manifest=shard is None)
     issues.extend(phase_issues)
     if overran:
@@ -179,7 +230,8 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
         aborts = None
     payload = {"schema": SCHEMA, "run": _run_key(), "python": sys.version.split()[0],
                "shard": shard, "chunks": chunks, "files": group, "outcome": outcome,
-               "primary_aborts": aborts, "exit_code": actual, "windows_hex": f"0x{actual & 0xFFFFFFFF:08x}",
+               "primary_aborts": aborts, "incidents": incidents,
+               "exit_code": actual, "windows_hex": f"0x{actual & 0xFFFFFFFF:08x}",
                "pytest_returned": declared, "issues": issues, **data}
     tmp = summary.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -189,6 +241,8 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
           f"failure records={len(data['failures'])}, not reached={len(data['not_reached'])}", flush=True)
     if another := data["last_activity"]:
         print(f"Last recorded: {another.get('nodeid')} {another.get('phase', 'start')}", flush=True)
+    for incident in incidents:
+        print(f"INCIDENT (survived, not an abort): {incident}", flush=True)
     if fatal_text:
         print("Primary pytest fatal stream:\n" + fatal_text, flush=True)
     return int(outcome != "passed")

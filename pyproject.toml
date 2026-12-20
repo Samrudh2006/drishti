@@ -169,7 +169,10 @@ testpaths = ["tests"]
 # a job that hides its own failures: on 20 December the Windows lane reached the end of the
 # suite for the first time and nobody could say which 22 they were, because the invocation
 # asked for no failure list. The count is a value; the names are the evidence.
-addopts = "-q -rf"
+# `-p tests.ci_gc_probe` loads the collection probe everywhere, and it does nothing
+# unless it is asked for: a variable, or the marker file that turns it on for a
+# Windows runner without touching the workflow. See tests/ci_gc_probe.py.
+addopts = "-q -rf -p tests.ci_gc_probe"
 # Import from the source tree, so a clean checkout runs the suite without an
 # editable install. `tests` is a package, so its modules import siblings by
 # full name under any runner, not only when the working directory is on the path.

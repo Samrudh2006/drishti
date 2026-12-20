@@ -117,13 +117,26 @@ if sys.platform == "win32":
 
 
 def close_com() -> None:
-    """Close the apartment this thread opened. Paired with one successful initialise."""
+    """Close the apartment this thread opened. Paired with one successful initialise.
+
+    The handle is the warmed one, never a new one. This used to build a fresh `CDLL` of
+    ole32 here, on the thread that was leaving: a late `ctypes` import and `CDLL.__init__`
+    in a `finally` block, allocating while other threads were allocating, which is the
+    same shape `_load_ole32` exists to remove from `initialise_com` and the shape of the
+    `0x80000003` abort this module has died on. The pair was fixed on the opening side and
+    left on the closing side; this is the closing side.
+
+    Nothing is loaded when nothing was opened: no apartment came through this module, so
+    there is no apartment to close, and a load here would be first-time work on a thread
+    that is on its way out.
+    """
     if sys.platform != "win32":
         return
+    ole32 = _OLE32
+    if ole32 is None:
+        return
     try:
-        import ctypes
-
-        ctypes.WinDLL("ole32").CoUninitialize()
+        ole32.CoUninitialize()
     except Exception:
         pass
 
