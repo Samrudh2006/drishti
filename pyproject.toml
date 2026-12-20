@@ -172,7 +172,15 @@ testpaths = ["tests"]
 # `-p tests.ci_gc_probe` loads the collection probe everywhere, and it does nothing
 # unless it is asked for: a variable, or the marker file that turns it on for a
 # Windows runner without touching the workflow. See tests/ci_gc_probe.py.
-addopts = "-q -rf -p tests.ci_gc_probe"
+# `-q` is NOT here, and its absence is the fix for a whole night of unreadable reds.
+# A step that runs `pytest -v ...` gets verbosity -1 from this line and +1 from its own
+# flag, which nets to 0 - default mode, a file path and dots - so a Windows job that dies
+# mid-file can never name the test it died in. Every Windows red tonight was reported as
+# "died with no summary", and this is why. Quiet belongs on the steps that want it, and
+# most of them already pass `-q` themselves; a step that asks for `-v` now gets it.
+# `-p tests.ci_gc_probe` MUST stay: it loads the collection probe everywhere. It does
+# nothing unless a variable or the marker file asks for it. See tests/ci_gc_probe.py.
+addopts = "-rf -p tests.ci_gc_probe"
 # Import from the source tree, so a clean checkout runs the suite without an
 # editable install. `tests` is a package, so its modules import siblings by
 # full name under any runner, not only when the working directory is on the path.
