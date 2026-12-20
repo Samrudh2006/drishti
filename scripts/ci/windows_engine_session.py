@@ -496,10 +496,27 @@ def unfinished(states: list[tuple[str, str]]) -> dict[str, str]:
 
 
 def settled(result: Any) -> bool:
-    """Every task has finished: nothing is still running or waiting its turn."""
-    if not result.tasks:
+    """Every task has finished: nothing is still running or waiting its turn.
+
+    The latest state per task, not every state the session ever published. A task
+    published `active` and then `stopped` is finished, and reading its history instead
+    of its end is what held this frame open: the searching run ended six seconds in,
+    the stand-in waited another 160, and then the transport gave up and it reported a
+    closed connection (run 50682691441, job 156391644833).
+
+    Only the states the brain calls live count as unfinished. A list of endings has to
+    grow every time the product names a new one, and this one did not grow: `error` was
+    not in it, so a task that failed could never be seen to have finished either.
+    """
+    from drishti.engine.tasks import ACTIVE, QUEUED, RUNNING
+
+    live = {ACTIVE, QUEUED, RUNNING}
+    latest: dict[str, str] = {}
+    for task in result.tasks:
+        latest[str(task.get("task_id"))] = str(task.get("state") or "")
+    if not latest:
         return False
-    return all(task.get("state") in ("done", "stopped", "failed") for task in result.tasks)
+    return all(state not in live for state in latest.values())
 
 
 def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) -> str:
