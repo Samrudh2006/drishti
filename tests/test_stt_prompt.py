@@ -8,7 +8,8 @@ touches it sees exactly the behaviour upstream has.
 
 from __future__ import annotations
 
-import os
+
+import pytest
 from typing import Any
 
 from drishti.audio.stt import make_stt
@@ -17,10 +18,21 @@ from drishti.config import Config
 SPEC = "openai:gpt-4o-mini-transcribe"
 
 
+@pytest.fixture(autouse=True)
+def _a_key_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key for the duration of one test, and gone afterwards.
+
+    This was `os.environ[key_env] = "sk-test"` inside a helper with no teardown, so every
+    test after it in the same process saw a key it never asked for: run first,
+    `tests/test_client_setup.py` failed 7 tests in that process and passed 45 alone. A
+    check that reads something the run did not intend to give it.
+    """
+    key_env = (Config().key_envs.get("openai") or ["OPENAI_API_KEY"])[0]
+    monkeypatch.setenv(key_env, "sk-test")
+
+
 def _config(**kwargs: Any) -> Config:
     """A config with a key in the environment, which is the only place keys live."""
-    key_env = (Config().key_envs.get("openai") or ["OPENAI_API_KEY"])[0]
-    os.environ[key_env] = "sk-test"
     return Config(stt=SPEC, **kwargs)
 
 
