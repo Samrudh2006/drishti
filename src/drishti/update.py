@@ -28,8 +28,6 @@ changed. Each one is a decision for its own commit:
 
 TODO: the "older than the running version" refusal is unreachable, so rule 2 above
       holds only through the manifest check, not through that message.
-TODO: `platform_id()` answers `system-machine` for anything it does not recognise,
-      which matches no release asset instead of saying the platform is unsupported.
 """
 
 from __future__ import annotations
@@ -279,7 +277,15 @@ def tag_version(tag: str | None) -> Version | None:
 
 
 def platform_id(system: str | None = None, machine: str | None = None) -> str:
-    """The name a release uses for this build, or `system-machine` when it has none."""
+    """The name a release uses for this build, or an UpdateError when it has none.
+
+    It used to answer `system-machine` for anything it did not recognise, which matched no
+    release asset and came back as `no_build` - "Drishti 1.3.0 has no build for this
+    computer (plan9-mips)". That sentence is true and it is the wrong one: a platform this
+    project has never built for is not a missing asset in a release, it is a computer the
+    updates do not serve, and the person reading it is being told to look for a file that
+    will never be there. Refused here, in the same words the rest of the update path uses.
+    """
     import platform
 
     system = (system or platform.system()).lower()
@@ -290,7 +296,7 @@ def platform_id(system: str | None = None, machine: str | None = None) -> str:
         return "windows-x64"
     if system == "linux" and machine in ("x86_64", "amd64"):
         return "linux-x86_64"
-    return f"{system}-{machine}"
+    raise UpdateError(f"This computer ({system}/{machine}) is not a supported platform for Drishti updates.")
 
 
 # -- the keys a build trusts ------------------------------------------------
@@ -479,9 +485,18 @@ def check(
     """
     feed = feed or default_feed()
     if not feed.configured:
+        # `no_feed` is the answer on EVERY computer, including one this project does not
+        # build for: the question it answers is "is there a feed at all", and it comes
+        # before anything asks which platform this is. So the platform is named when it
+        # can be and left empty when it cannot, rather than refusing a check whose answer
+        # is already known.
+        try:
+            resolved = platform or platform_id()
+        except UpdateError:
+            resolved = ""
         return {
             "current": current_version,
-            "platform": platform or platform_id(),
+            "platform": resolved,
             "releases_url": "",
             "status": "no_feed",
             "message": "This build has no update feed yet, so it does not check for or download updates.",

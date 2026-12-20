@@ -219,8 +219,35 @@ def test_the_platform_id_names_the_build_a_release_ships() -> None:
     assert update.platform_id("darwin", "aarch64") == "macos-arm64"
     assert update.platform_id("Windows", "AMD64") == "windows-x64"
     assert update.platform_id("Linux", "x86_64") == "linux-x86_64"
-    # Anything else is named, not guessed: a release with no build for it is "no_build".
-    assert update.platform_id("Plan9", "mips") == "plan9-mips"
+
+
+def test_an_unsupported_platform_is_refused_separately_from_a_missing_build() -> None:
+    """A computer this project never builds for is not a missing asset in a release.
+
+    It used to answer `plan9-mips`, which matched no asset and came back as `no_build`:
+    "Drishti 1.3.0 has no build for this computer (plan9-mips)". True, and the wrong
+    sentence - it sends a person looking for a file that will never be published.
+    """
+    with pytest.raises(update.UpdateError) as refused:
+        update.platform_id("Plan9", "mips")
+    assert str(refused.value) == "This computer (plan9/mips) is not a supported platform for Drishti updates."
+
+
+def test_a_build_with_no_feed_still_answers_on_a_platform_it_does_not_build_for(
+    github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`no_feed` comes before any question about the platform, so it must still answer.
+
+    The build shipped today has no feed. If refusing the platform came first, every
+    person on an unsupported computer would get an error where the honest answer is
+    "this build does not check for updates".
+    """
+    monkeypatch.setattr("platform.system", lambda: "Plan9")
+    monkeypatch.setattr("platform.machine", lambda: "mips")
+    out = update.check("1.0.0", feed=update.Feed())
+    assert out["status"] == "no_feed", out
+    assert out["platform"] == "", "a platform that cannot be named was named anyway"
+    assert github.requests == [], "the no-feed answer asked GitHub something"
 
 
 # -- the feed ---------------------------------------------------------------
