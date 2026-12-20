@@ -102,3 +102,23 @@ def test_line_4_which_reason_an_unverified_ending_gave() -> None:
         "'done_check ... no visible change after the last action' (the screen did not change), "
         "'step_done returned no verdict' (the model gave none), or 'step_done p=...' below 0.5 "
         "(the model disagreed). A run that ends unverified prints which of the three it was.")
+
+
+def test_line_5_what_the_person_sees_while_the_verifier_waits() -> None:
+    """The wait is only half the question. The other half is whether it looks hung.
+
+    Where there is no element table the done verdict is a model call, bounded by
+    VERDICT_TIMEOUT_S (8.0 s in engine/adapter.py). On a canvas or a game that wait
+    happens on every task, at the moment the model claims the task is finished. A product
+    that pauses eight seconds and shows nothing is a different product from one that says
+    it is checking - and the person cannot tell a hang from a check.
+    """
+    from drishti.engine.adapter import VERDICT_TIMEOUT_S
+
+    say(f"line 5: the verifier's bound is {VERDICT_TIMEOUT_S:.1f} s on a window with no element table")
+    say(
+        "line 5: what the person sees during that wait - the pill's note, the log line, or "
+        "nothing - is not measured here. Read it off the run: if the wait is most of the "
+        "bound and the screen says nothing, that is a product defect of its own and it is "
+        "not the verifier's latency."
+    )
