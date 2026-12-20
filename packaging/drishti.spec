@@ -61,6 +61,16 @@ a = Analysis(
         *[(str(path), "skills") for path in sorted(_SKILL_REPLAYS)],
     ],
     hiddenimports=[
+        # The accessibility reader's own packages. `UiaReader.auto()` imports
+        # `uiautomation`, which initialises COM through `comtypes`; neither was in any
+        # spec, so the frozen client could not import the reader at all and its element
+        # helper was spawned into a binary that could not answer. Measured on a real
+        # laptop: a direct ctypes probe returned 36 elements on Notepad while the packaged
+        # client published none, and `drishti\_internal\` held neither package.
+        "uiautomation",
+        "comtypes",
+        "comtypes.client",
+        "comtypes.gen",
         "vendored",
         "vendored.server",
         "vendored.providers",

@@ -2024,6 +2024,26 @@ def _scripted_no_confirm(args: argparse.Namespace, cfg: Config) -> bool:
     return True
 
 
+def _brain_log(cfg: Any) -> None:
+    """Give the brain's stderr a home when this build has no console.
+
+    A windowed frozen build has `sys.stderr` None, so every line the session writes with
+    `log(...)` - the seven reasons an element table can be missing among them - went
+    nowhere. On a real laptop there was no `brain.log` at all and `elements: 0` on every
+    turn: the reasons existed and there was no file to hold them. The client passes its
+    own log to a brain it starts, so this only fires for a brain started some other way.
+    """
+    if sys.stderr is not None:
+        return
+    try:
+        path = Path(str(getattr(cfg, "data_dir", "") or ".")) / "brain.log"
+        sys.stderr = open(path, "a", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:
+        # No file, no console: the run continues, and the one thing it loses is its own
+        # record, which is said nowhere because saying it needs the file that failed.
+        return
+
+
 def cmd_serve(args: argparse.Namespace) -> int | None:
     from drishti.client.instance import hold_installer_mutex
     from drishti.server import serve
@@ -2034,6 +2054,7 @@ def cmd_serve(args: argparse.Namespace) -> int | None:
     hold_installer_mutex()
 
     cfg = _config_from_args(args)
+    _brain_log(cfg)
     try:
         scripted_no_confirm = _scripted_no_confirm(args, cfg)
     except ValueError as exc:

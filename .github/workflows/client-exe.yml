@@ -75,6 +75,65 @@ jobs:
           $size = (Get-Item dist/drishti-client.exe).Length
           Write-Host "drishti-client.exe is $size bytes"
           if ($size -lt 1MB) { throw "the exe is too small to be a packaged client" }
+      # THE TWO THINGS THE PACKAGED CLIENT COULD NOT DO, and they are checked on the
+      # binary rather than on the spec that builds it. On a real laptop the installed
+      # 0.1.9 published no element table at all (`"elements": 0` on every turn) while a
+      # direct ctypes probe against UIAutomationCore returned 36 elements on the same
+      # Notepad: the binary did not carry `uiautomation`/`comtypes`, and it did not
+      # recognise `--drishti-elements`, exiting 2 with "the following arguments are
+      # required: cmd". A spec change verified by reading the spec is the check whose
+      # subject is not the thing, so both are asserted here, on the exe.
+      - name: the exe carries the accessibility reader
+        shell: pwsh
+        run: |
+          $internal = "dist/drishti-client/_internal"
+          foreach ($pkg in @("uiautomation", "comtypes")) {
+            $found = Get-ChildItem -Path $internal -Recurse -Filter "$pkg*" -ErrorAction SilentlyContinue
+            if (-not $found) { throw "the packaged client has no $pkg - the element reader cannot import" }
+            Write-Host "carries $pkg"
+          }
+      - name: the exe reads a real window through its element helper
+        shell: pwsh
+        run: |
+          # THE PROTOCOL, NOT THE EXIT CODE. `win_helper` reads one JSON object per line on
+          # stdin and answers one per line on stdout, so the only check worth making is a
+          # real request answered with a real table. A build whose intercept fires and then
+          # dies on `import uiautomation` exits 1, so gating on "not 2" would go green on
+          # exactly the build this is for.
+          $notepad = Start-Process notepad.exe -PassThru
+          Start-Sleep -Seconds 3
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Resolve-Path "dist/drishti-client.exe").Path
+          $psi.Arguments = "--drishti-elements"
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          try {
+            $p.StandardInput.WriteLine('{"op":"read","title":"Notepad"}')
+            $p.StandardInput.Close()
+            $line = $p.StandardOutput.ReadLine()
+            $err = $p.StandardError.ReadToEnd()
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "the element helper did not answer within 60 s" }
+            Write-Host "exit=$($p.ExitCode)"
+            Write-Host "stderr: $err"
+            if (-not $line) { throw "the element helper answered nothing; stderr above is all there is" }
+            Write-Host "reply: $line"
+            $reply = $line | ConvertFrom-Json
+            if (-not $reply.ok) {
+              # The error text IS the answer we have been missing all day, so it is printed
+              # before it is thrown.
+              throw "the element helper refused the read: kind=$($reply.kind) message=$($reply.message)"
+            }
+            $count = @($reply.elements).Count
+            Write-Host "elements: $count"
+            if ($count -le 0) { throw "the helper answered ok with an empty table - the walk found no controls in a window that has them" }
+          } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            if (-not $notepad.HasExited) { $notepad.Kill() }
+          }
       - name: a brain on loopback, then the packaged client connects and exits cleanly
         shell: pwsh
         run: |
