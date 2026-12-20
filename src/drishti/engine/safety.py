@@ -172,6 +172,23 @@ AUDIT_REQUIRED = "audit_required"
 AUDIT_REASON = "I could not save an audit record, so I need your confirmation for this action."
 HIGH_RISK = 0.6
 AUTO_APPROVAL = "auto_approval"
+SHELL_CONFIRM = "shell_confirm"
+
+# The two verbs that act on the machine with nothing on the screen to check afterwards:
+# a shell command and a file write. They are asked about every time, and not because of
+# the words in them - see `rule_check`.
+SHELL_VERBS = frozenset({"run", "write"})
+
+
+def _clip(text: str, limit: int = 160) -> str:
+    """A long command or path, shortened for the question.
+
+    The start is what identifies a line, and the whole of a long one is not something a
+    person reads in a pill: the count of characters left out is the honest part.
+    """
+    return text if len(text) <= limit else f"{text[:limit].rstrip()}... ({len(text) - limit} more characters)"
+
+
 PREFERENCE_REASON = "confirmation skipped by the local confirmations-off preference"
 FREE_REASON = "this app is set to act freely, so it went ahead"
 
@@ -470,6 +487,18 @@ class SafetyGate:
 
     # -- rules 1 and 2 ------------------------------------------------------
     def rule_check(self, cmd: Command, held: Iterable[str] = ()) -> Verdict | None:
+        if cmd.verb in SHELL_VERBS:
+            # `run` and `write` act with no screen to read afterwards and nothing to
+            # undo: a shell command can change anything on the machine, and a write
+            # replaces whatever was in the file. The line comes from the same model that
+            # reads the page, the email and the file name, so the words in it are chosen
+            # by whoever wrote that content. A list of dangerous spellings is written in
+            # advance and loses that race, and this tree's list was not even consulted
+            # for these two verbs - measured on the commit before this branch: `run
+            # "rm -rf /"` was allowed with nobody asked, because `DENY_TEXT` is read in
+            # the typed-text branch below. So the verb asks, every time, and the sentence
+            # carries what is about to happen rather than a summary of it.
+            return Verdict("confirm", self._shell_ask(cmd), code=SHELL_CONFIRM, tier=tiers.IRREVERSIBLE)
         if cmd.verb in TEXT_VERBS:
             text = cmd.args["text"]
             # The Windows check reads the raw text and the readings a Windows shell
@@ -505,6 +534,25 @@ class SafetyGate:
             # alone does nothing, but cmd joining a held delete repeats as Cmd+Delete.
             return self._combo(keys)
         return None
+
+    @staticmethod
+    def _shell_ask(cmd: Command) -> str:
+        """What is about to happen, in the words a person needs to decide.
+
+        The command text itself, not a description of it: "run a command?" cannot be
+        answered, and a summary written by the same model that proposed the command is
+        the model answering its own question.
+        """
+        if cmd.verb == "run":
+            line = str(cmd.args.get("command") or "")
+            where = str(cmd.args.get("dir") or "")
+            return (
+                f"this runs {quote(_clip(line))} in a shell"
+                + (f" in {quote(_clip(where))}" if where else "")
+                + ", and a shell command can change anything on this machine with nothing on the screen to show for it, so I am asking first"
+            )
+        path = str(cmd.args.get("path") or "")
+        return f"this writes {quote(_clip(path))}, replacing whatever is in that file, and a write cannot be taken back from here, so I am asking first"
 
     def needs_risk_check(self, cmd: Command, held: Iterable[str] = ()) -> bool:
         if self.mode != "off" and cmd.verb in ("hold", "release") and cmd.args.get("key") == "mouse":
