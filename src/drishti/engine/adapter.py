@@ -195,6 +195,13 @@ STATUS = {
     "no change in the turn budget": "unverified",
     "done with no verdict": "unverified",
     "done below the verifier's threshold": "unverified",
+    # The wait-not-replan ending, and the read-back one beside it. Both were missing
+    # here when they were added, so both fell through to "error": a run that acted and
+    # honestly could not see its effect reached the person as "Task failed", with the
+    # next-action line saying nothing here knows one. The searching lane found it in a
+    # run (50682691441), which is what this table's own test now prevents.
+    "done with an unverified screen": "unverified",
+    "done with unverified text": "unverified",
 }
 
 # The result status -> what the work memory records. A task that planned and never
