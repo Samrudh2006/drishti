@@ -157,3 +157,20 @@ follows a mutation, or make the mutation change the file's length so the size ch
 `.pyc` header rejects it. This is the second way a mutation check can prove nothing - the
 first is restoring the fix along with the mutation, which happened on 19 December with a
 `git checkout --` that put the committed fix back.
+
+## An Electron window publishes no named control to AT-SPI on Linux
+
+Measured on 20 December 2026, in Xvfb at 1920x1080 with the accessibility bus on. Our client
+read the front window of Open Skydive v0.6.2, an Electron app, and reported two elements:
+`#1 role=application title='open-skydive'` and `#2 role=pane title='Open Skydive'`. Started
+with `--force-renderer-accessibility` it reported seven, five of them unnamed panes, and a
+standalone `gdbus` walk of the same bus found 11 nodes and no names. A minimal Electron 40
+app whose page has a button labelled Save behaved the same way: two elements, eight with the
+flag, none of them named, `no element matched 'Save'`, and the file the button writes was
+never written. The same reader in the same second read seven named controls in the GTK
+fixture.
+
+So the accessibility route works where the toolkit publishes and does not work inside an
+Electron window on Linux, and the product has nothing to aim at there. Whether an Electron
+window publishes names to UIA on Windows is not measured. The sentence the client and the
+brain should say when a read returns only a frame and a pane is written and not shipped.
