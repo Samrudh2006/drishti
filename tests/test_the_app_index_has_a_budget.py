@@ -1,0 +1,209 @@
+"""The walk that builds the app index has a budget, and says when it hits it.
+
+The loop already turns while the walk runs (tests/test_open_answers_while_the_index_builds.py).
+That was not enough: on a Windows runner the walk itself outlived the client's keepalive,
+so the session was answering and the answer never came, and the socket closed with the
+harness reporting `no close frame received or sent` after 87 seconds of silence.
+
+A list that arrives too late to answer with is worth nothing, and a list that arrives
+late and pretends to be complete is worse than nothing. So the walk stops at a deadline,
+returns what it reached, and says which trees it did not finish. A short list is not
+written to the day cache either: saved for a day, it would hide every app it never
+reached.
+
+Every test here drives the clock itself, so this says the same thing on a fast box and a
+slow runner.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+import drishti.server.session as session_module
+from drishti import launcher, opening
+from drishti.server.session import Session
+
+
+CHROME = launcher.AppEntry(name="chrome", target=r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+
+
+def a_clock_that_advances(monkeypatch: Any, step: float = 1.0) -> None:
+    """A monotonic clock that moves a known amount per reading, never a real one."""
+    readings = iter([0.0] + [step * n for n in range(1, 10_000)])
+    monkeypatch.setattr(launcher, "time", SimpleNamespace(monotonic=lambda: next(readings)))
+
+
+def a_walk_of(monkeypatch: Any, root: Path, folders: int) -> list[Path]:
+    """A filesystem with a known shape: one executable in each of `folders` folders.
+
+    The files are real, because the walk keeps an entry only for a file that is there;
+    the order is the walk's own, so the deadline falls at a known folder.
+    """
+    made: list[Path] = []
+    for number in range(folders):
+        folder = root / f"d{number}"
+        folder.mkdir()
+        program = folder / f"app{number}.exe"
+        program.write_text("", encoding="utf-8")
+        made.append(program)
+
+    def walk(folder: str, followlinks: bool = False) -> Any:
+        for number in range(folders):
+            yield str(root / f"d{number}"), [], [f"app{number}.exe"]
+
+    monkeypatch.setattr(launcher, "os", SimpleNamespace(walk=walk, path=launcher.os.path))
+    return made
+
+
+def test_the_walk_stops_at_its_budget_and_names_the_trees_it_did_not_finish(tmp_path: Path, monkeypatch: Any) -> None:
+    a_clock_that_advances(monkeypatch)
+    a_walk_of(monkeypatch, tmp_path, 10)
+
+    entries, unfinished = launcher._windows_file_entries((str(tmp_path),), deadline=1.5)
+
+    assert len(entries) == 1, f"the walk went past its deadline: it collected {len(entries)} of 10 folders"
+    assert unfinished == (str(tmp_path.resolve()),), "a walk stopped by its budget did not say which tree it left unfinished"
+
+
+def test_a_walk_with_no_deadline_still_walks_everything(tmp_path: Path, monkeypatch: Any) -> None:
+    """The budget is a limit, not a rewrite: without one the walk is what it always was."""
+    a_clock_that_advances(monkeypatch)
+    a_walk_of(monkeypatch, tmp_path, 4)
+
+    entries, unfinished = launcher._windows_file_entries((str(tmp_path),))
+
+    assert len(entries) == 4
+    assert unfinished == ()
+
+
+def test_a_short_list_is_not_saved_as_the_machines_own_for_a_day(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(opening, "_cache", {})
+    monkeypatch.setattr(launcher, "scan", lambda **kwargs: [CHROME])
+    monkeypatch.setattr(
+        launcher,
+        "last_scan",
+        lambda: launcher.ScanReport(seconds=8.0, entries=1, unfinished=(r"C:\Program Files (x86)",)),
+    )
+
+    entries = opening.app_index(data_dir=tmp_path)
+
+    assert [entry.name for entry in entries] == ["chrome"], "the short list was not used at all"
+    assert not (tmp_path / "apps.json").exists(), (
+        "a list the budget stopped was written to the day cache: for a day, every app the walk "
+        "never reached would be missing and nothing would say so"
+    )
+
+
+def test_a_complete_list_is_still_kept(tmp_path: Path, monkeypatch: Any) -> None:
+    """The guard is the short list, not a refusal to cache anything."""
+    monkeypatch.setattr(opening, "_cache", {})
+    monkeypatch.setattr(launcher, "scan", lambda **kwargs: [CHROME])
+    monkeypatch.setattr(launcher, "last_scan", lambda: launcher.ScanReport(seconds=0.4, entries=1))
+
+    opening.app_index(data_dir=tmp_path)
+
+    assert (tmp_path / "apps.json").is_file(), "a complete index was not kept, so every start walks again"
+
+
+def test_the_session_says_it_is_walking_and_says_when_the_list_is_short(monkeypatch: Any) -> None:
+    """Said before the walk and after it, because a walk that never finishes said nothing."""
+    said: list[str] = []
+    monkeypatch.setattr(session_module, "log", said.append)
+    monkeypatch.setattr(opening, "app_index", lambda **kwargs: [CHROME])
+    monkeypatch.setattr(
+        launcher,
+        "last_scan",
+        lambda: launcher.ScanReport(seconds=8.0, entries=1, unfinished=(r"C:\Program Files",)),
+    )
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps = None
+
+    apps = asyncio.run(session._build_app_index())
+
+    assert apps == [CHROME]
+    assert said[0] == "app-index: walking the install trees for the list of installed apps", said[0]
+    assert "SHORT" in said[-1], said[-1]
+    assert r"C:\Program Files" in said[-1], "the line that says the list is short does not say which tree it missed"
+
+
+def test_a_complete_scan_is_not_described_as_short(monkeypatch: Any) -> None:
+    said: list[str] = []
+    monkeypatch.setattr(session_module, "log", said.append)
+    monkeypatch.setattr(opening, "app_index", lambda **kwargs: [CHROME])
+    monkeypatch.setattr(launcher, "last_scan", lambda: launcher.ScanReport(seconds=0.4, entries=1))
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps = None
+
+    asyncio.run(session._build_app_index())
+
+    assert "SHORT" not in said[-1], f"a complete scan was reported as short: {said[-1]}"
+
+
+@pytest.mark.parametrize("budget", [None, 8.0])
+def test_the_budget_reaches_the_windows_scan(monkeypatch: Any, budget: float | None) -> None:
+    """`scan` hands its budget to the Windows walk rather than walking unbounded behind it."""
+    seen: list[float | None] = []
+
+    def scan_windows(*, budget_s: float | None = launcher.SCAN_BUDGET_S) -> list[launcher.AppEntry]:
+        seen.append(budget_s)
+        return [CHROME]
+
+    monkeypatch.setattr(launcher, "scan_windows", scan_windows)
+    monkeypatch.setattr(launcher.sys, "platform", "win32")
+
+    assert launcher.scan(budget_s=budget) == [CHROME]
+    assert seen == [budget]
+
+
+def test_a_name_it_could_not_look_for_does_not_read_as_a_missing_app(monkeypatch: Any) -> None:
+    """The refusal names the tree, because "not found" and "not looked for" are different.
+
+    `open` resolves a name against the index. When the walk stopped early, the index is
+    not the machine's list, and the resolver's own sentence - "I could not find anything
+    called X to open" - would be a claim about a machine nobody finished reading.
+    """
+    from drishti.instant import InstantError
+
+    monkeypatch.setattr(
+        launcher,
+        "last_scan",
+        lambda: launcher.ScanReport(seconds=8.0, entries=0, unfinished=(r"C:\Program Files (x86)",)),
+    )
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps: list[Any] = []
+    session.open_said = ""
+
+    with pytest.raises(InstantError) as refused:
+        session.open_target("wibbleflop")
+
+    said = str(refused.value)
+    assert r"C:\Program Files (x86)" in said, f"the refusal does not say which tree it did not finish: {said}"
+    assert "could not find anything called" not in said, (
+        "a name the walk never reached was refused as a name that does not exist"
+    )
+
+
+def test_a_complete_list_still_says_the_name_is_not_there(monkeypatch: Any) -> None:
+    """The other half: a finished walk that does not hold the name means the name is not there."""
+    from drishti.instant import InstantError
+
+    monkeypatch.setattr(launcher, "last_scan", lambda: launcher.ScanReport(seconds=0.4, entries=0))
+    session = Session.__new__(Session)
+    session.cfg = SimpleNamespace(data_dir=None)
+    session._apps: list[Any] = []
+    session.open_said = ""
+
+    with pytest.raises(InstantError) as refused:
+        session.open_target("wibbleflop")
+
+    said = str(refused.value)
+    assert "could not find anything called" in said, said
+    assert "limit of the lookup" not in said, "a complete list was described as an incomplete lookup"

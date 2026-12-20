@@ -675,8 +675,13 @@ def _app_index(*, data_dir: str | Path | None, refresh: bool, now: float | None)
     from drishti import launcher
 
     entries = launcher.scan()
+    report = launcher.last_scan()
+    short = report is not None and report.short
     _cache["apps"], _cache["built_at"] = entries, stamp
-    if path is not None:
+    # A walk its budget stopped is not the machine's list. It is kept in memory so the
+    # next question does not walk again, and it is not written to the day cache: a short
+    # list saved for a day would hide every app the walk never reached.
+    if path is not None and not short:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(

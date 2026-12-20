@@ -3051,12 +3051,25 @@ class Session:
         return lookup
 
     async def _build_app_index(self) -> Any:
-        from drishti import opening
+        from drishti import launcher, opening
 
         started = time.monotonic()
+        # Said before the walk, not only after it: a walk that never finishes used to
+        # say nothing at all, and a line that is only written on the way out cannot
+        # tell a slow machine from a stuck one.
+        log("app-index: walking the install trees for the list of installed apps")
         apps = await asyncio.to_thread(opening.app_index, data_dir=getattr(self.cfg, "data_dir", None) or None)
         self._apps = apps
-        log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
+        report = launcher.last_scan()
+        if report is not None and report.short:
+            # The list is what the walk reached, not what is installed, and the person
+            # reading the log is told which trees it did not finish.
+            log(
+                f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries), and the list is"
+                f" SHORT: the walk stopped at its budget before finishing {', '.join(report.unfinished)}"
+            )
+        else:
+            log(f"app-index: available in {time.monotonic() - started:.3f}s ({len(apps)} entries)")
         return apps
 
     async def app_index_built(self) -> Any:
@@ -3083,8 +3096,29 @@ class Session:
         opened = opening.resolve(name, apps=apps)
         self.open_said = opened.said
         if not opened.ok or opened.target is None:
-            raise InstantError(opened.said)
+            # A name that could not be looked for is not a name that is not there. When the
+            # index is short, "no such app" would be a claim about a machine nobody finished
+            # reading, so the refusal names the trees the walk never reached.
+            raise InstantError(self._unfinished_app_note() or opened.said)
         return opened.target.target
+
+    def _unfinished_app_note(self) -> str:
+        """The sentence for a name the index could not be asked about, or "" when it could.
+
+        Only for a short index: a complete list that does not hold the name means the name
+        is not on this machine, and that refusal is the one the resolver already wrote.
+        """
+        from drishti import launcher
+
+        report = launcher.last_scan()
+        if report is None or not report.short:
+            return ""
+        missed = ", ".join(report.unfinished)
+        return (
+            f"I could not look for that everywhere: the list of installed apps stopped at its"
+            f" {launcher.SCAN_BUDGET_S:.0f} s limit before it finished {missed}. A program in there would not be"
+            " in the list, so this is a limit of the lookup and not a missing app."
+        )
 
     # ------------------------------------------------------- instant commands
     # What an instant command that did not run says. Each one is the cause and the

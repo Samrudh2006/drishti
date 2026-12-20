@@ -119,7 +119,8 @@ def test_windows_files_are_walked_once_and_nested_aliases_do_not_duplicate_work(
         return walk(folder, followlinks=followlinks)
 
     monkeypatch.setattr(launcher.os, "walk", counted)
-    entries = launcher._windows_file_entries((str(nested), str(top), str(nested / ".."), str(missing)))
+    entries, unfinished = launcher._windows_file_entries((str(nested), str(top), str(nested / ".."), str(missing)))
+    assert unfinished == (), "a walk with no deadline reported trees it did not finish"
     assert walks == [(top.resolve(), False)]
     assert [Path(entry.target).name for entry in entries] == ["Notes.lnk", "Notes.EXE", "Help.url", "Pack.appref-ms"]
 
@@ -134,5 +135,6 @@ def test_windows_app_scan_does_not_descend_into_a_junction(tmp_path, monkeypatch
     (junction / "Duplicate.exe").touch()
     (tmp_path / "Notes.exe").touch()
     monkeypatch.setattr(launcher, "_junction", lambda path: path == junction.resolve())
-    entries = launcher._windows_file_entries((str(tmp_path),))
+    entries, unfinished = launcher._windows_file_entries((str(tmp_path),))
+    assert unfinished == ()
     assert [Path(entry.target).name for entry in entries] == ["Notes.exe"]

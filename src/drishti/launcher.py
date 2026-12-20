@@ -187,6 +187,34 @@ _WINDOWS_ROOTS = (
 
 _LAUNCH_SUFFIXES = (".lnk", ".exe", ".url", ".appref-ms")
 
+# How long a cold walk of the install trees may take before it returns what it has.
+# A Windows runner's Program Files takes longer than a client's keepalive, and a list
+# that arrives after the socket closed is worth nothing: a short list that says it is
+# short can still answer, refuse, and be retried.
+SCAN_BUDGET_S = 8.0
+
+
+@dataclass(frozen=True)
+class ScanReport:
+    """What the last scan of this machine did: how long, how many, and what it missed."""
+
+    seconds: float
+    entries: int
+    unfinished: tuple[str, ...] = ()
+
+    @property
+    def short(self) -> bool:
+        """True when the budget stopped the walk, so the list is not the whole machine."""
+        return bool(self.unfinished)
+
+
+_LAST_SCAN: ScanReport | None = None
+
+
+def last_scan() -> ScanReport | None:
+    """The report for the most recent `scan`, or None if nothing has scanned yet."""
+    return _LAST_SCAN
+
 
 def _junction(path: Path) -> bool:
     """Path.is_junction is only available starting in Python 3.12."""
@@ -198,8 +226,15 @@ def _junction(path: Path) -> bool:
         return False
 
 
-def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
-    """Walk each configured tree once, omitting aliases and already covered subtrees."""
+def _windows_file_entries(
+    roots: tuple[str, ...], *, deadline: float | None = None
+) -> tuple[list[AppEntry], tuple[str, ...]]:
+    """Walk each configured tree once, omitting aliases and already covered subtrees.
+
+    Returns the entries and the trees the walk did not finish, so a caller can say the
+    list is short rather than hand a partial list over as the machine's own. `deadline`
+    is a `time.monotonic()` reading: a walk that reaches it stops where it is.
+    """
     candidates: dict[Path, None] = {}
     for root in roots:
         try:
@@ -210,9 +245,17 @@ def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
             continue
     folders = [folder for folder in candidates if not any(parent in candidates for parent in folder.parents)]
     entries: list[AppEntry] = []
-    for folder in folders:
+    unfinished: list[str] = []
+    for index, folder in enumerate(folders):
+        if deadline is not None and time.monotonic() >= deadline:
+            unfinished.extend(str(rest) for rest in folders[index:])
+            break
         by_suffix: dict[str, list[Path]] = {suffix: [] for suffix in _LAUNCH_SUFFIXES}
+        stopped_here = False
         for directory, subdirs, files in os.walk(folder, followlinks=False):
+            if deadline is not None and time.monotonic() >= deadline:
+                stopped_here = True
+                break
             # os.walk's flag excludes symlinks but not Windows junctions. A
             # junction can send a cold scan back to a tree it already walked.
             base = Path(directory)
@@ -224,18 +267,22 @@ def _windows_file_entries(roots: tuple[str, ...]) -> list[AppEntry]:
                     with suppress(OSError):
                         if path.is_file():
                             by_suffix[suffix].append(path)
+        if stopped_here:
+            unfinished.append(str(folder))
         # Preserve the old extension priority for the dedupe tie-breaker.
         for paths in by_suffix.values():
             entries.extend(AppEntry(name=path.stem, target=str(path), source="start-menu") for path in paths)
-    return entries
+    return entries, tuple(unfinished)
 
 
-def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
+def scan_windows(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:  # pragma: no cover - needs Windows
     """Everything installed that can be opened: shortcuts, App Paths, install roots."""
+    global _LAST_SCAN
     if sys.platform != "win32":
         return []
     started = time.monotonic()
-    entries = _windows_file_entries(_WINDOWS_ROOTS)
+    deadline = None if budget_s is None else started + budget_s
+    entries, unfinished = _windows_file_entries(_WINDOWS_ROOTS, deadline=deadline)
     try:
         import winreg
 
@@ -269,8 +316,18 @@ def scan_windows() -> list[AppEntry]:  # pragma: no cover - needs Windows
     except Exception:
         pass
     result = _dedupe(entries)
-    print(f"app-index: cold Windows scan {time.monotonic() - started:.3f}s, {len(result)} entries",
-          file=sys.stderr, flush=True)
+    seconds = time.monotonic() - started
+    _LAST_SCAN = ScanReport(seconds=seconds, entries=len(result), unfinished=unfinished)
+    if unfinished:
+        print(
+            f"app-index: cold Windows scan {seconds:.3f}s, {len(result)} entries, and the list is SHORT:"
+            f" the walk stopped at its {budget_s or 0.0:.1f}s budget before finishing"
+            f" {', '.join(unfinished)}",
+            file=sys.stderr,
+            flush=True,
+        )
+    else:
+        print(f"app-index: cold Windows scan {seconds:.3f}s, {len(result)} entries", file=sys.stderr, flush=True)
     return result
 
 
@@ -285,10 +342,12 @@ def _dedupe(entries: list[AppEntry]) -> list[AppEntry]:
     return sorted(best.values(), key=lambda entry: entry.name.lower())
 
 
-def scan() -> list[AppEntry]:
+def scan(*, budget_s: float | None = SCAN_BUDGET_S) -> list[AppEntry]:
     """The apps on this machine, on whatever machine this is."""
+    global _LAST_SCAN
     if sys.platform == "win32":
-        return scan_windows()
+        return scan_windows(budget_s=budget_s)
+    started = time.monotonic()
     entries: list[AppEntry] = []
     for folder in ("/usr/share/applications", "/usr/local/share/applications", str(Path.home() / ".local/share/applications")):
         base = Path(folder)
@@ -296,7 +355,9 @@ def scan() -> list[AppEntry]:
             continue
         for path in base.glob("*.desktop"):
             entries.append(AppEntry(name=path.stem, target=str(path), source="desktop-entry"))
-    return _dedupe(entries)
+    result = _dedupe(entries)
+    _LAST_SCAN = ScanReport(seconds=time.monotonic() - started, entries=len(result))
+    return result
 
 
 def index() -> AppIndex:
