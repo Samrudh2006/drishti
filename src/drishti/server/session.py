@@ -3078,11 +3078,24 @@ class Session:
 
     # ---------------------------------------------------------- opening things
     def app_index(self) -> Any:
-        """The apps installed on this machine, scanned once a day and cached."""
+        """The apps installed on this machine: the quick list, then the deep walk behind it.
+
+        This is the path `open` takes, and it used to build the whole install-tree walk
+        before it could answer: eight seconds of budget on a cold runner and a list that
+        still said it was short. The quick list - the Start Menu, App Paths and the
+        uninstall keys - answers in about a second, and the deep walk starts behind it.
+        """
         if self._apps is None:
             from drishti import opening
 
-            self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None)
+            self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None, quick=True)
+            self._deep_done = False
+            try:
+                self._start_deep_walk()
+            except RuntimeError:
+                # No running loop: a synchronous caller. The deep walk starts with the
+                # next request that has one, and until then a miss says so honestly.
+                pass
         return self._apps
 
     def _start_app_index(self, quick: bool = False) -> asyncio.Task[Any]:
