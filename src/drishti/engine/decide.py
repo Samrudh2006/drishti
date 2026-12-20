@@ -234,7 +234,22 @@ def parse(line: str, *, elements: Mapping[int, Any] | Iterable[int] | None = Non
     match = re.match(r"([A-Za-z_]+)\b(.*)$", text)
     if not match:
         return None
-    verb = ALIASES.get(match.group(1).lower(), match.group(1).lower())
+    written = match.group(1).lower()
+    from .commands import _two_quoted_strings
+
+    if written == "write" and not _two_quoted_strings(match.group(2).strip()):
+        # `write hello` is the engine's own synonym for `type`, and applying it here -
+        # to a line the MODEL wrote - turned "write notes.txt" into the filename typed
+        # into whatever field had focus. The mapping belongs to lines the engine
+        # composes, not to the model's vocabulary: a file write is a path and the text
+        # both in quotes, and anything else that says `write` is not a line this
+        # product can carry out as the model means it.
+        return Refusal(
+            text,
+            'write needs the path and the text, both in quotes, like write "notes.txt" "hello"; '
+            'to put text into a field, write type "text"',
+        )
+    verb = written if written == "write" else ALIASES.get(written, written)
     rest = match.group(2).strip()
     if verb == "ink":
         # `ink box ...` takes any drawing verb; the prefix only says "on the overlay".

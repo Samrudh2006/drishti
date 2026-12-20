@@ -65,7 +65,12 @@ def forms() -> dict[str, str]:
         # clipboard side, a row of tab-separated cells, an http address.
         "run": f'"run " {q}',
         "read": f'"read " {q}',
-        "write": '"write " text',
+        # `write` is not offered. The client has a file write, but only as a path and
+        # the text both in quotes; the bare form the grammar could generate
+        # (`write notes.txt`) is the engine's synonym for `type`, and it reached the
+        # client as text typed into whatever field had focus. A model told it may
+        # `write` something means a capability the product does not have in the form
+        # it can write, so the grammar does not teach it.
         "clipboard": f'"clipboard read" | "clipboard write " {q}',
         # A row into a spreadsheet, and a document: an address, then the text.
         "sheet": f'"sheet append " {q} " " {q} " " {q}',
@@ -79,9 +84,22 @@ def forms() -> dict[str, str]:
     }
 
 
+# Verbs the engine knows and the model is not offered, each with the reason. This is
+# not a hole in the coverage test: the test asserts this set is exactly these words, so
+# a verb cannot vanish from the model's vocabulary without a reason written here.
+ENGINE_ONLY: dict[str, str] = {
+    "write": (
+        "the client has a file write, but only as a path and the text both in quotes, and "
+        "the bare form the grammar could generate (`write notes.txt`) is the engine's own "
+        "synonym for `type`. A model told it may `write` something means a capability the "
+        "product does not have in a form it can write, so the grammar does not teach it."
+    ),
+}
+
+
 def verbs_covered() -> set[str]:
-    """The verbs this grammar has a form for, `ink` included."""
-    return set(forms()) | set(INK_VERBS) | {"ink"}
+    """The verbs this grammar has a form for, `ink` included, minus the engine's own."""
+    return (set(forms()) | set(INK_VERBS) | {"ink"}) - set(ENGINE_ONLY)
 
 
 def _ink_rules() -> str:

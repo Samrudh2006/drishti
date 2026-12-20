@@ -14,7 +14,7 @@ import pytest
 
 from drishti.engine.commands import INK_VERBS, VERBS
 from drishti.engine.decide import Decision, Refusal, parse
-from drishti.engine.linegrammar import GBNF, forms, verbs_covered
+from drishti.engine.linegrammar import ENGINE_ONLY, GBNF, forms, verbs_covered
 from drishti.engine.provider.llamacpp import LlamaCppProvider
 
 # At least one sample of every alternative in every form, as a model held to the grammar
@@ -37,7 +37,6 @@ SAMPLES: dict[str, list[str]] = {
     "open": ["open firefox"],
     "run": ['run "make test"'],
     "read": ['read "notes.txt"'],
-    "write": ["write notes.txt"],
     "clipboard": ["clipboard read", 'clipboard write "x"'],
     "sheet": ['sheet append "https://docs.example.com/s" "A2" "one\\ttwo"'],
     "doc": ['doc append "https://docs.example.com/x" "the text"'],
@@ -52,8 +51,29 @@ SAMPLES: dict[str, list[str]] = {
 
 def test_every_verb_the_engine_knows_has_a_form() -> None:
     """A verb added to the engine's table must appear here, or the build fails."""
-    missing = sorted((set(VERBS) | set(INK_VERBS) | {"ink"}) - verbs_covered())
+    missing = sorted((set(VERBS) | set(INK_VERBS) | {"ink"}) - verbs_covered() - set(ENGINE_ONLY))
     assert missing == [], f"the decoder has no form for {missing}, so it could never write it"
+    # A verb taken out of the model's vocabulary needs a reason beside it, and this is
+    # the list of them: `write` is the only one, and it is out because the product has
+    # no file write in the form the grammar could generate.
+    assert set(ENGINE_ONLY) == {"write"}, ENGINE_ONLY
+
+
+def test_the_grammar_does_not_offer_write() -> None:
+    """`write notes.txt` reached the client as the filename typed into a focused field.
+
+    The grammar advertised a verb whose meaning differs on the two sides of the
+    engine-to-client mapping, so a constrained model could write a line that silently
+    typed a path into whatever had focus. The verb is not offered, and the parser
+    refuses the bare form instead of reading it as `type`.
+    """
+    assert "write" not in forms(), "the grammar still offers a verb the product cannot do"
+    assert '"write "' not in GBNF, "the generated grammar still carries a write alternative"
+    bare = parse("write notes.txt")
+    assert isinstance(bare, Refusal), f"a bare write was read as a line that runs: {bare!r}"
+    assert "both in quotes" in bare.reason, bare.reason
+    quoted = parse('write "notes.txt" "hello"')
+    assert isinstance(quoted, Decision) and quoted.verb == "write", quoted
 
 
 def test_every_form_is_a_line_the_parser_accepts() -> None:
@@ -65,30 +85,7 @@ def test_every_form_is_a_line_the_parser_accepts() -> None:
             assert not isinstance(parsed, Refusal), f"{verb}: {sample!r} was refused"
             # And the parser reads it as the verb the form belongs to: a sample that parses
             # as something else proves a line parses, not that this form does.
-            expected = KNOWN_VERB_MISMATCH.get(verb, verb)
-            assert parsed.verb == expected, f"{sample!r} parses as {parsed.verb!r}, not {expected!r}"
-
-
-# Verbs whose form the parser reads as a different verb. Not an exemption for convenience:
-# each one is a defect with a test of its own below, so the day it is fixed that test fails
-# and points at the line to delete here.
-KNOWN_VERB_MISMATCH = {"write": "type"}
-
-
-def test_write_is_offered_by_the_grammar_and_the_parser_reads_it_as_typing() -> None:
-    """A model told it may write `write notes.txt` types that string into the focused field.
-
-    `commands.py` maps the engine's `write` to the client's `type` line, which is right -
-    the client has no file-write line - but `engine.decide.parse` applies the same mapping
-    to the model's own line, so the intent is gone before the engine can act on it. The
-    grammar offers `write` as a verb of its own, so a constrained model can be told to
-    write a file and have the product type its name instead. This test pins the behaviour
-    so the fix has to delete it.
-    """
-    parsed = parse("write notes.txt")
-    assert isinstance(parsed, Decision)
-    assert parsed.verb == "type", parsed
-    assert parsed.fields.get("text") == "notes.txt", parsed
+            assert parsed.verb == verb, f"{sample!r} parses as {parsed.verb!r}, not {verb!r}"
 
 
 def test_every_alternative_in_a_form_has_a_sample() -> None:
