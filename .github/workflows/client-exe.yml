@@ -262,7 +262,18 @@ jobs:
           # you did not confirm it, so nothing was done") is the product behaving
           # correctly, not something to work around in a step. Typing gets its own step
           # with a real confirmation path when there is one.
-          @('open "Notepad"', 'say "Notepad is open"') |
+          # One line the gate permits, and only that. The plan used to open Notepad
+          # first, and since the open resolver learned to ask when it cannot say what a
+          # name opens (frame-age change), `open "Notepad"` is refused here: there is no
+          # app index on this runner and the client has no confirmation window, so the
+          # line is a dead end and the check never got a transcript (runs 50608063637,
+          # 50607744822, 237a92cd and every head back to 8e50d1b4). A typing line is not
+          # the replacement either - the step above says why in its own words: typing
+          # needs a confirmed element, and that refusal is the product behaving
+          # correctly. What is left is `say`, which is the round trip this step is named
+          # for: an instruction leaving the client, being planned, and a transcript
+          # coming back.
+          @('say "Notepad is open"') |
             Set-Content -Path fake-plan.txt -Encoding utf8
           $env:DRISHTI_FAKE_SCRIPT_FILE = (Resolve-Path fake-plan.txt).Path
           Remove-Item check.log, brain-check.log, brain-check.err -ErrorAction SilentlyContinue
