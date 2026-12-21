@@ -196,6 +196,41 @@ def _target_of(handle: int):
     return desk, Target(pid=owner[0], started=owner[1], name=desk.name(handle))
 
 
+def _paint_report(hwnd: int, box: tuple[int, int, int, int]) -> str:
+    """What this desktop actually shows where the button is.
+
+    A posted click can only make a button act if the button is painted somewhere a
+    window procedure will act on it. On a hosted runner that is exactly what is in
+    doubt, and the acknowledgement cannot answer it: the product posts three messages
+    and reports that it did, and the button's own file stays empty. So the pixels are
+    read - the same question the pill capture had to answer earlier, asked of a window
+    the product did not draw.
+    """
+    from drishti.capture.win_capture import CaptureUnavailable, PrintWindowRung
+
+    user32 = _user32()
+    visible = bool(user32.IsWindowVisible(hwnd))
+    iconic = bool(user32.IsIconic(hwnd))
+    left, top, width, height = box
+    window_rect = wintypes.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.pointer(window_rect)):
+        return f"visible={visible} iconic={iconic} GetWindowRect failed"
+    try:
+        image = PrintWindowRung(hwnd_source=lambda: hwnd).grab(None, 4000)
+    except CaptureUnavailable as exc:
+        return f"visible={visible} iconic={iconic} capture refused: {exc}"
+    x0 = left - int(window_rect.left)
+    y0 = top - int(window_rect.top)
+    crop = image.crop((x0, y0, x0 + width, y0 + height)).convert("RGB")
+    colours = len(set(crop.getdata()))
+    return (
+        f"visible={visible} iconic={iconic} "
+        f"window={int(window_rect.right) - int(window_rect.left)}x"
+        f"{int(window_rect.bottom) - int(window_rect.top)} "
+        f"button_origin=({x0},{y0}) button={width}x{height} button_colours={colours}"
+    )
+
+
 def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_moved(probes) -> None:
     """The claim the mode makes, on a real desktop, in the one shape that cannot lie.
 
@@ -220,11 +255,14 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
     user32 = _user32()
     assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
 
+    paint = _paint_report(target_window, (left, top, width, height))
+    print(f"PAINT: {paint}")
+
     report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
     assert report.how in (POSTED, INPUT), report
 
     clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
-    assert "clicked" in clicks, f"the button never acted (report: {report})"
+    assert "clicked" in clicks, f"the button never acted (report: {report}; PAINT: {paint})"
     if report.how == POSTED:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
             "the report says no focus was taken, and the foreground window changed"
