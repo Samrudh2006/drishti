@@ -277,8 +277,10 @@ def test_the_quick_list_answers_and_the_deep_walk_waits_for_a_miss(monkeypatch: 
         assert walked == ["quick", "deep:60.0"], f"the miss did not walk the trees: {walked}"
 
         # The name the quick list missed now opens, from the list the walk replaced.
+        # The line names the program, not the path the walk found it at - what this test
+        # is about is that the walk turned a refusal into an open.
         assert session._deep_done is True
-        assert session.open_target("wibbleflop") == WIBBLEFLOP.target
+        assert session.open_target("wibbleflop") == "wibbleflop.exe"
 
     asyncio.run(run())
     assert session._apps == [CHROME, WIBBLEFLOP]

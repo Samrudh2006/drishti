@@ -169,6 +169,50 @@ _ASK_UNKNOWN = {
 }
 
 
+def leaf(path: str) -> str:
+    """The last part of a path, whichever separator the platform that wrote it used."""
+    return re.split(r"[\\/]", path.strip())[-1]
+
+
+def open_line_target(
+    name: str, target: str, read_shortcut: Callable[[str], str] | None = None
+) -> str:
+    """What an `open` line should name for this entry: the app, not where Windows files it.
+
+    The brain used to send the path its index found, so `open "Notepad"` reached the
+    client as `open "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Notepad.lnk"`.
+    Two things are wrong with that. It makes the brain carry a Windows detail the client
+    already knows how to find - the client reads a shortcut itself, falls back to the
+    names it knows, and hands the rest to the shell - and it makes the plan say where a
+    menu entry lives instead of what runs, which is how a frame with nothing wrong in it
+    was called foreign by the harness check (run 50713624821, our-engine (typing) job
+    156489550937).
+
+    So an app is named by the program it starts, and when the program cannot be read it
+    is named by the name the person said. A path is never the answer: the client cannot
+    use one the way it uses a name, and a plan that carries one says where a menu entry
+    lives.
+
+    The Start Menu's own Notepad entry is the case that proved this: on the Windows
+    runner `shortcuts.target()` reads nothing out of it (the client says so in its own
+    note - "names no program this can read; the name notepad.exe is known here"), so a
+    path was kept and the frame check called the plan foreign. The name is what the
+    client resolves, by its own table and then the shell.
+    """
+    if not target.lower().endswith(".lnk"):
+        return leaf(target) or name or target
+    if read_shortcut is not None:
+        read: Callable[[str], str] = read_shortcut
+    else:
+        from drishti import shortcuts
+
+        read = shortcuts.target
+    program = read(target)
+    if program:
+        return leaf(program) or name or target
+    return name or target
+
+
 def _ask_which(names: str, language: str) -> str:
     return _ASK_WHICH.get(language, _ASK_WHICH["en"]).format(names=names)
 
