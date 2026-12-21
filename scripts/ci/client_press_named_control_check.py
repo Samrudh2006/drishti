@@ -232,6 +232,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"client: {row}", flush=True)
         if not rows:
             print("client: NO element-press line at all", flush=True)
+        # THE CLIENT'S OWN LOG. Run 50736491453 sent `press #2`, the window counted
+        # nothing, the client printed nothing, and the job log could not say whether the
+        # line arrived, what number the client resolved, or what it did with it. That is
+        # the symptom reported as a cause. The client is given a --log path below; its
+        # tail goes in the job log whether the check passes or fails, because the next
+        # person to read a red here needs the client's answer, not the window's.
+        for name in ("client.log", "client.err"):
+            path = run_folder / name
+            text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+            tail = "\n".join(text.splitlines()[-60:])
+            print(f"--- {name}: {len(text)} characters, last 60 lines ---\n{tail}", flush=True)
         after = count_in(state)
         print(f"the window counted {after} press(es); it had counted {before} before the run", flush=True)
         if after <= before:
