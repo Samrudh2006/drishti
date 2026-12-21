@@ -308,12 +308,22 @@ def _pin(api: Any) -> None:
             continue
 
 
+_KNOWN_CLASSES = {
+    "CabinetWClass": "File Explorer",
+    "ExploreWClass": "File Explorer",
+    "Notepad": "Notepad",
+}
+
+
 def _label_for(klass: str) -> str:
     """What to call a window whose title could not be read.
 
-    A blank is not a name. The person asked about "the window in front" and gets either
-    the class name Windows knows it by or, failing that, the words "a window".
+    A blank is not a name. Known Windows shell/app classes keep their human name so
+    lookups like "File Explorer" still match when WM_GETTEXT comes back empty.
     """
+    known = _KNOWN_CLASSES.get(klass)
+    if known:
+        return f"{known} ({klass})"
     return f"a window ({klass})" if klass else "a window"
 
 
