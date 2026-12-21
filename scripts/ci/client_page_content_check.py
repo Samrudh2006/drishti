@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     exe = browser()
     print(f"browser: {exe}", flush=True)
     window = subprocess.Popen(  # noqa: S603 - fixed argv
-        [exe, "--new-window", f"--app=file:///{page.resolve().as_posix()}"],
+        [exe, "--new-window", "--force-renderer-accessibility", f"--app=file:///{page.resolve().as_posix()}"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
