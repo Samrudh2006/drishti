@@ -54,13 +54,34 @@ def convert(
     if scale is None:
         return int(x), int(y)
     scale_x, scale_y = scale
+    # The display's own corner in global screen space. A frame is a picture of ONE
+    # display, so its pixels start at that display's corner; a pointer is moved in global
+    # coordinates, so the same number means two different places unless the origin is
+    # added. On the main display the origin is (0, 0) and every test that ever ran on one
+    # monitor could not see the difference - which is why this passed for months.
+    origin_x, origin_y = _origin(display)
     if space_from == FRAME and space_to == SCREEN:
-        return round(float(x) * scale_x), round(float(y) * scale_y)
+        return round(float(x) * scale_x) + origin_x, round(float(y) * scale_y) + origin_y
     if space_from == SCREEN and space_to == FRAME:
         if scale_x <= 0 or scale_y <= 0:
             return int(x), int(y)
-        return round(float(x) / scale_x), round(float(y) / scale_y)
+        return round((float(x) - origin_x) / scale_x), round((float(y) - origin_y) / scale_y)
     raise ValueError(f"no conversion from {space_from!r} to {space_to!r}")
+
+
+def _origin(display: Any) -> tuple[int, int]:
+    """Where the captured display sits in global screen space; the main one is (0, 0).
+
+    `DisplayGeometry.x/y` is that corner, and it is the whole difference between a frame
+    point and a screen point on a second monitor. A display record that cannot say is
+    treated as the main display, which is the answer that changes nothing.
+    """
+    if display is None:
+        return 0, 0
+    try:
+        return int(getattr(display, "x", 0) or 0), int(getattr(display, "y", 0) or 0)
+    except (TypeError, ValueError):
+        return 0, 0
 
 
 def scale_for(frame: Any, display: Any) -> tuple[float, float] | None:
@@ -100,14 +121,26 @@ def to_screen(x: Any, y: Any, frame: Any, display: Any) -> tuple[int, int]:
     """
     screen_x, screen_y = convert(x, y, space_from=FRAME, space_to=SCREEN, frame=frame, display=display)
     scale = scale_for(frame, display)
-    if scale is None or scale == (1.0, 1.0):
-        # Nothing moved, so there is nothing to clamp: a point on the right or
-        # bottom edge is a real pixel, and clamping an identity conversion moves a
-        # click on that edge one pixel inward.
+    if display is None or scale is None:
+        # No display record: there is no rectangle to clamp to, and inventing one is how
+        # a point gets moved for no reason. The conversion above is already the identity.
         return screen_x, screen_y
+    if _origin(display) == (0, 0) and scale == (1.0, 1.0):
+        # On the main display with nothing scaled, an identity is an identity: a point on
+        # the far edge is a real pixel, and clamping it moves a click one pixel inward.
+        # That is a different case from a second monitor, where the origin is the thing
+        # that has to be applied and the rectangle is the only honest bound.
+        return screen_x, screen_y
+    # Clamped to THIS display's rectangle in global space, not to the origin: a point on
+    # a second monitor is past `width_pt`, and clamping it to the first monitor's edge is
+    # how a click on the right-hand screen became a click on the left-hand one.
+    origin_x, origin_y = _origin(display)
     display_w = int(display.width_pt)
     display_h = int(display.height_pt)
-    return min(max(screen_x, 0), display_w - 1), min(max(screen_y, 0), display_h - 1)
+    return (
+        min(max(screen_x, origin_x), origin_x + display_w - 1),
+        min(max(screen_y, origin_y), origin_y + display_h - 1),
+    )
 
 
 def to_screen_size(w: Any, h: Any, frame: Any, display: Any) -> tuple[int, int]:
