@@ -591,6 +591,15 @@ class Client:
             self._ws = None
 
     async def send(self, kind: str, data: dict[str, Any]) -> None:
+        """Say something to the brain, or say nothing when there is no brain to say it to.
+
+        `close()` sets `_ws` to None, so anything that sends after a dropped connection -
+        the frontmost-app state a Windows run reports, for one - was raising AttributeError
+        on NoneType and losing the sentence the person needed. A client with no socket has
+        nothing to send; the record in `report` is what the page reads.
+        """
+        if self._ws is None:
+            return
         await self._ws.send(json.dumps({"type": kind, "data": data}))
 
     def consent_state(self) -> dict[str, Any]:

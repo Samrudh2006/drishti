@@ -160,6 +160,47 @@ def probe_wiring(evidence: Path, env: dict[str, str]) -> list[str]:
     return ["-p", "tests.ci_gc_probe"]
 
 
+def death_record(evidence: Path, exit_code: int) -> dict[str, Any]:
+    """What the machine itself said when the shard process died.
+
+    The abort has no faulthandler record and no failing test: the journal stops mid-test and
+    the process is simply gone (three runs, three different shards and tests). A rerun cannot
+    name that, and neither can the exit code alone - a native fault, an out-of-memory kill and
+    a job-object termination all arrive as a number. The Windows event log records the reason
+    at the moment it happens, so this asks for the entries around the death and keeps them in
+    the artifact the workflow already uploads.
+    """
+    said: dict[str, Any] = {"exit_code": exit_code, "windows_hex": f"0x{exit_code & 0xFFFFFFFF:08x}"}
+    if sys.platform != "win32":
+        return said
+    queries = {
+        "application": (
+            "Get-WinEvent -LogName Application -MaxEvents 25 -ErrorAction SilentlyContinue | "
+            "ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.ProviderName + ' ' + "
+            "$_.Id + ' ' + ($_.Message -replace '\r?\n', ' ') }"
+        ),
+        "system": (
+            "Get-WinEvent -LogName System -MaxEvents 25 -ErrorAction SilentlyContinue | "
+            "ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.ProviderName + ' ' + "
+            "$_.Id + ' ' + ($_.Message -replace '\r?\n', ' ') }"
+        ),
+    }
+    for name, script in queries.items():
+        try:
+            done = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True, text=True, timeout=60,
+            )
+            said[name] = (done.stdout or "")[-8000:]
+        except (OSError, subprocess.SubprocessError) as exc:
+            said[name] = f"could not be read: {type(exc).__name__}: {exc}"
+    try:
+        (evidence / "death.json").write_text(json.dumps(said, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+    return said
+
+
 def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str], timeout_s: float = 1500) -> int:
     evidence = evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
@@ -174,6 +215,10 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
         raise ValueError("shard selects no test files")
     env = dict(os.environ)
     env["DRISHTI_SHARD_JOURNAL"], env["DRISHTI_SHARD_FATAL"], env["DRISHTI_COM_PROBE_FILE"] = map(str, (journal, fatal, com))
+    # The breadcrumb: the last UI Automation call written before the call that faults. The
+    # abort leaves no faulthandler record (it is an access violation, 0xC0000005), so the
+    # only thing that survives is what was flushed before it.
+    env["DRISHTI_UIA_BREADCRUMB"] = str(evidence / "uia-breadcrumb.log")
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), str(ROOT / "src"), env.get("PYTHONPATH"))))
     entry = [sys.executable, "-u", __file__, "_child", "-o", "addopts="]
@@ -228,9 +273,24 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
     if (overran and outcome != "primary_abort") or (outcome == "passed" and (issues or data["failures"])):
         outcome = "incomplete"
         aborts = None
+    death = death_record(evidence, actual) if outcome == "primary_abort" else {}
+    if death:
+        crumb = evidence / "uia-breadcrumb.log"
+        if crumb.is_file():
+            lines = crumb.read_text(encoding="utf-8", errors="replace").splitlines()
+            death["uia_last_calls"] = lines[-20:]
+            print("WINDOWS SHARD: the last UI Automation calls before the fault:")
+            for line in lines[-20:]:
+                print(f"  {line}")
+    if death:
+        print(f"WINDOWS SHARD: the process died with {death.get('windows_hex')}; the machine's "
+              f"own record is in death.json and printed below.")
+        for log_name in ("application", "system"):
+            print(f"WINDOWS SHARD: {log_name} log, last 25 entries:")
+            print(death.get(log_name, "")[-4000:])
     payload = {"schema": SCHEMA, "run": _run_key(), "python": sys.version.split()[0],
                "shard": shard, "chunks": chunks, "files": group, "outcome": outcome,
-               "primary_aborts": aborts, "incidents": incidents,
+               "primary_aborts": aborts, "incidents": incidents, "death": death,
                "exit_code": actual, "windows_hex": f"0x{actual & 0xFFFFFFFF:08x}",
                "pytest_returned": declared, "issues": issues, **data}
     tmp = summary.with_suffix(".tmp")

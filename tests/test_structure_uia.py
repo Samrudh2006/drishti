@@ -285,7 +285,14 @@ def test_a_named_window_is_read_when_no_automation_object_was_passed(monkeypatch
     the runner's hosted agent - so it asserted about a window it had not made. The title was
     only honoured in the branch where an `auto` was passed in.
     """
-    from drishti.structure import win_windows
+    from drishti.structure import uia_win, win_windows
+
+    # This test is about the reader's own title lookup, and on Windows read_elements hands
+    # that lookup to the element helper process - where a fake control cannot go. Run 50879539951
+    # (shard 4) failed here with "no window title contains 'probe'" because the helper read the
+    # real desktop instead of these fakes. IN_THE_HELPER is the mode that code runs in inside
+    # that helper, which is exactly the path this test is written for.
+    monkeypatch.setattr(uia_win, "IN_THE_HELPER", True)
 
     wanted = FakeControl("WindowControl", "drishti-element-probe", children=(FakeControl("ButtonControl", "Save"),))
     other = FakeControl("WindowControl", "the window in front", children=(FakeControl("ButtonControl", "Cancel"),))

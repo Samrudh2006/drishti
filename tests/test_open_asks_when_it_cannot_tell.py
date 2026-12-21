@@ -64,7 +64,10 @@ def test_a_name_nobody_can_resolve_asks() -> None:
 
 def test_no_resolver_at_all_asks() -> None:
     """A client on another machine: nothing here describes the machine that will open it."""
-    assert len(asked_for('open "Notepad"', resolver=False)) == 1
+    # A name no machine has. "Notepad" resolves on Windows from the machine's own Start
+    # Menu, so the gate correctly did not ask and this test read 0 (run 50879539951,
+    # shard 4). The question here is what happens when nothing can resolve the name.
+    assert len(asked_for('open "no-such-app-anywhere-42"', resolver=False)) == 1
 
 
 def test_the_word_and_the_file_get_the_same_answer() -> None:

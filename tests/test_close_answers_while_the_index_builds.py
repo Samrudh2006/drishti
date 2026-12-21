@@ -52,6 +52,8 @@ def test_a_close_as_the_first_turn_does_not_hold_the_loop(monkeypatch: Any) -> N
         return [CHROME]
 
     monkeypatch.setattr(launcher, "scan", a_walk_that_takes_a_second)
+    # The session asks for the quick walk first, which is scan_quick on Windows.
+    monkeypatch.setattr(launcher, "scan_quick", a_walk_that_takes_a_second)
     opening._cache.clear()
 
     session = a_session_with_no_index()
@@ -94,6 +96,7 @@ def test_a_turn_that_is_not_a_close_builds_nothing(monkeypatch: Any) -> None:
         return [CHROME]
 
     monkeypatch.setattr(launcher, "scan", a_walk_that_must_not_happen)
+    monkeypatch.setattr(launcher, "scan_quick", a_walk_that_must_not_happen)
     opening._cache.clear()
 
     session = a_session_with_no_index()

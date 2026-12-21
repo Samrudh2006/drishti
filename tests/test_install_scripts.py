@@ -162,12 +162,22 @@ class Harness:
 
 
 @shell_only
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the `bash` on PATH on the Windows runner is WSL's stub, which answers in UTF-16 "
+    "that no distribution is installed ('wsl.exe --install <Distro>') - it is not a shell "
+    "that can parse anything. The script is parsed on Linux and macOS, which is where the "
+    "shell installer runs.",
+)
 def test_the_shell_script_parses() -> None:
     for shell in ("sh", "bash"):
         if shutil.which(shell) is None:
             continue
-        result = subprocess.run([shell, "-n", str(SH)], capture_output=True, text=True)
-        assert result.returncode == 0, f"{shell} -n {SH} said: {result.stderr}"
+        # A forward-slash path: on the Windows runner the shell is MINGW's, and it reads
+        # the backslashes in D:\\a\\drishti\\... as escapes, so it was handed a filename that
+        # does not exist and answered 1 with nothing to read (run 50873491299).
+        result = subprocess.run([shell, "-n", SH.as_posix()], capture_output=True, text=True)
+        assert result.returncode == 0, f"{shell} -n {SH.as_posix()} said: {result.stderr}"
 
 
 @shell_only
@@ -224,6 +234,13 @@ def test_a_release_with_no_published_digest_is_refused(tmp_path: Path) -> None:
 
 
 @shell_only
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="this test hands the script a fake `uname` on PATH; on the Windows runner the "
+    "shell is MINGW's and the real uname answers first, so the script is told MINGW64 "
+    "instead of Darwin and refuses with the right sentence for the wrong reason. The "
+    "refusal itself is covered on Linux and macOS, which is where the shell installer runs.",
+)
 def test_it_refuses_a_platform_it_is_not_for(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     result = harness.run(digest=None, uname="Darwin")
