@@ -80,5 +80,12 @@
     <string name="vision_on">On. It may look at the screen as a picture. Nothing leaves the phone.</string>
     <string name="action_vision_on">Turn on</string>
     <string name="action_vision_off">Turn off</string>
+    <string name="brain_title">Brain</string>
+    <string name="brain_local">Local only. Recipes and skills answer; anything else is refused rather than guessed.</string>
+    <string name="brain_on">Groq is on. Anything no recipe covers is asked over the network.</string>
+    <string name="brain_off_with_key">Groq is off. With it off the app still does everything the recipes and skills cover; anything else is refused rather than guessed.</string>
+    <string name="brain_key_hint">Groq key, kept on this phone</string>
+    <string name="action_brain_on">Turn on Groq</string>
+    <string name="action_brain_off">Turn off Groq</string>
     <string name="action_ask_voice">Which voice will it speak with?</string>
 </resources>

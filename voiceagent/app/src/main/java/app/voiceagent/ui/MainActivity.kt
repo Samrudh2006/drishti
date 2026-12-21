@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
                 var language by remember { mutableStateOf("te") }
                 var state by remember { mutableStateOf(AgentState.HOLD) }
                 var sentence by remember { mutableStateOf("") }
+                val brainStore = remember { app.voiceagent.brain.PrefsBrainStore(applicationContext) }
+                var brainKey by remember { mutableStateOf(brainStore.load().groqApiKey) }
                 val controller = remember { VoiceController(applicationContext) }
                 val runner = remember { AgentRunner(applicationContext) }
                 val handler = remember { Handler(Looper.getMainLooper()) }
@@ -128,6 +130,21 @@ class MainActivity : ComponentActivity() {
                         offers = offers.map { ModelConsent.asrRowText(it, controller.presentInApp(it)) },
                         voices = voices.map { ModelConsent.voiceRowText(it) },
                         line = status,
+                        brainOn = brainStore.load().groqUsable,
+                        brainKey = brainKey,
+                        onBrainKey = {
+                            brainKey = it
+                            brainStore.save(brainStore.load().copy(groqApiKey = it))
+                        },
+                        onBrainOn = {
+                            brainStore.save(brainStore.load().copy(groqEnabled = true))
+                            status = if (brainStore.load().groqUsable) getString(R.string.brain_on)
+                            else getString(R.string.brain_off_with_key)
+                        },
+                        onBrainOff = {
+                            brainStore.save(brainStore.load().copy(groqEnabled = false))
+                            status = getString(R.string.brain_local)
+                        },
                         visionAllowed = app.voiceagent.vision.VisionGate(
                             app.voiceagent.vision.PrefsVisionStore(this@MainActivity),
                         ).allowed(),

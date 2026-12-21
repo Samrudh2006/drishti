@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +35,11 @@ fun SettingsScreen(
     offers: List<String>,
     voices: List<String>,
     line: String,
+    brainOn: Boolean,
+    brainKey: String,
+    onBrainKey: (String) -> Unit,
+    onBrainOn: () -> Unit,
+    onBrainOff: () -> Unit,
     visionAllowed: Boolean,
     onVisionOn: () -> Unit,
     onVisionOff: () -> Unit,
@@ -107,6 +113,30 @@ fun SettingsScreen(
                 onEnrol,
             )
             Secondary(stringResource(R.string.action_check_voice), onCheckVoice)
+        }
+
+        Panel {
+            Text(stringResource(R.string.brain_title), color = Palette.Cream, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                when {
+                    brainOn -> stringResource(R.string.brain_on)
+                    brainKey.isNotBlank() -> stringResource(R.string.brain_off_with_key)
+                    else -> stringResource(R.string.brain_local)
+                },
+                color = Palette.CreamQuiet,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedTextField(
+                value = brainKey,
+                onValueChange = onBrainKey,
+                label = { Text(stringResource(R.string.brain_key_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Secondary(stringResource(R.string.action_brain_on), onBrainOn)
+                Secondary(stringResource(R.string.action_brain_off), onBrainOff)
+            }
         }
 
         Panel {
