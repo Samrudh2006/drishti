@@ -48,13 +48,13 @@ jobs:
         # supervisor so the death record and the breadcrumb come out the way they do in CI.
         run: |
           $tests = @()
-          foreach ($pass in 1..3) {
-            Write-Host "hammer pass $pass: shard 4 of 4"
-            $evidence = "evidence/pass$pass"
+          foreach ($i in 1..3) {
+            Write-Host "hammer pass ${i}: shard 4 of 4"
+            $evidence = "evidence/pass$i"
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             python scripts/ci/windows_shard.py run --shard 4 --chunks 4 --evidence $evidence --timeout-seconds 900
             $code = $LASTEXITCODE
-            Write-Host "hammer: pass $pass ended with exit code $code"
+            Write-Host "hammer: pass ${i} ended with exit code $code"
             if ($code -ne 0) {
               Write-Host "hammer: reproduced. death.json and the breadcrumb are in $evidence"
               Get-Content "$evidence/uia-breadcrumb.log" -Tail 40 -ErrorAction SilentlyContinue
