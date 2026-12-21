@@ -21,6 +21,7 @@ import time
 
 import pytest
 
+from tests.tk_guard import no_tk_said
 from tests.uia_client import require_client
 
 pytestmark = pytest.mark.windows
@@ -190,18 +191,10 @@ def _window_exists(title: str) -> bool:
     return bool(ctypes.WinDLL("user32", use_last_error=True).FindWindowW(None, title))
 
 
-def _child_says_no_tk(text: str) -> bool:
-    """Whether the child's own words say this machine has no usable Tcl/Tk."""
-    markers = (
-        "No module named 'tkinter'",
-        'No module named "tkinter"',
-        "Can't find a usable tk.tcl",
-        "Can't find a usable init.tcl",
-        "TclError",
-        "no display name",
-        "couldn't connect to display",
-    )
-    return any(marker in text for marker in markers)
+# The recogniser lives in `tests/tk_guard.py` so that the decision can be proved on a box
+# whose Tcl/Tk works, by pointing TCL_LIBRARY at nothing: see tests/test_tk_guard.py. It
+# used to be a tuple of strings here, and it knew "Can't find a usable init.tcl" but not
+# "Cannot find a usable init.tcl", which is what this machine's Python actually says.
 
 
 def _skip_no_desktop(what: str) -> None:
@@ -280,7 +273,7 @@ def tk_probe_window(tmp_path):
             said = (tmp_path / "helper_probe_window.err").read_text(
                 encoding="utf-8", errors="replace"
             )
-            if _child_says_no_tk(said):
+            if no_tk_said(said):
                 last = said.strip().splitlines()[-1][:200] if said.strip() else "(it said nothing)"
                 pytest.skip(
                     "this machine has no usable Tcl/Tk, so the toolkit that publishes boxes and no "
