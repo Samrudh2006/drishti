@@ -146,30 +146,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            set -euo pipefail
-            # The action runs this from the repository root, not from the job's default
-            # working directory - `defaults.run.working-directory` is for `run:` steps and
-            # does not reach into another action. Without this line the first command
-            # fails with "voice-module/tools/fetch_jni.sh: No such file or directory".
-            cd voiceagent
-            bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
-            ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            # The first item on the page and the one that makes the rest matter: it opens
-            # and stays open, with nothing in the crash buffer for a minute.
-            adb shell am start -n app.drishti/app.voiceagent.MainActivity
-            sleep 60
-            if adb shell dumpsys activity processes | grep -q 'app.drishti'; then echo "OPEN: the app is still running after a minute"; else echo "OPEN: the app is NOT running after a minute" >&2; exit 1; fi
-            crashes=$(adb logcat -d -b crash | grep -c 'app.drishti' || true)
-            echo "OPEN: $crashes crash-buffer lines for app.drishti"
-            test "$crashes" -eq 0
-            # The accessibility service, enabled the way the page says, then the tests that
-            # ask it for nodes from a real screen.
-            adb shell settings put secure accessibility_enabled 1
-            adb shell settings put secure enabled_accessibility_services app.drishti/app.voiceagent.service.AgentAccessibilityService
-            ./gradlew --no-daemon connectedDebugAndroidTest
-            echo 'NOT COVERED: Voice ID (no audio injection over adb) and vision (an emulator network is not a phone network)' >> "$GITHUB_STEP_SUMMARY"
+          # One command, one shell. The action runs each line of `script:` separately, so
+          # the check lives in voiceagent/tools/device-check.sh and is run whole.
+          script: bash voiceagent/tools/device-check.sh
 
       - uses: actions/upload-artifact@v7
         with:
