@@ -214,6 +214,14 @@ def test_the_entry_point_prints_one_sentence_and_returns_the_status(
     code = entry.main(["--url", url(1), "--seconds", "1", "--mode", "dry-run"])
     out = capsys.readouterr()
     said = out.out + out.err
+    # The comtypes probe prints a line of its own on Windows ("this thread was already in
+    # the MAINSTA apartment; comtypes will be asked to join it"). It is a diagnostic about
+    # the test harness, not part of the sentence the entry point prints, and comparing the
+    # two wholesale made this test fail on Windows for a line nobody would ever see from
+    # the product (run 50876130967, shard 1).
+    said = "\n".join(
+        line for line in said.splitlines() if "[drishti] this thread was already" not in line
+    )
     assert code == exc.status
     assert exc.sentence in said
     assert "RuntimeError" not in said
