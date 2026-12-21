@@ -68,7 +68,13 @@ _SMART = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "
 # Text typed at a terminal that destroys something. Not a ban on shells: a ban on
 # the handful of lines that cannot be undone.
 _DESTRUCTIVE = re.compile(
-    r"^\s*(?:sudo\s+)?(?:rm\s+-(?:rf|fr|r)\s+/|mkfs|diskpart|format\s+[a-z]:|del\s+/[fsq]|"
+    r"^\s*(?:sudo\s+)?(?:rm\s+-(?:rf|fr|r)\s+"
+    # Everything below `/` was already here. These are the same delete written against the
+    # other names a whole tree has: the home directory, this directory, a drive root. Each
+    # one is anchored to the target alone, so `rm -rf ./build` and `rm -rf ~/notes` - real
+    # deletes with a path after them - are still the person's own ordinary business.
+    r"(?:/|~(?:/)?\s*$|\$\{?HOME\}?(?:/)?\s*$|\.(?:/)?\s*$|[a-z]:[\\/]\s*$)"
+    r"|mkfs|diskpart|format\s+[a-z]:|del\s+/[fsq]|"
     r"shutdown\s+/s|reg\s+delete|Remove-Item\s+-Recurse\s+-Force\s+[A-Za-z]:\\)",
     re.IGNORECASE,
 )
