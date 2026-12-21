@@ -23,11 +23,24 @@ Sizes were measured with an HTTP range request against the published file, not t
 
 ## Telugu speech in
 
-There is no public ONNX Telugu ASR model as of 21 Dec 2026. The IndicConformer Hindi conversion
-exists publicly; the Telugu equivalent does not, and the Hugging Face index carries only NeMo
-`.nemo` checkpoints for Telugu, which need conversion before an ONNX runtime can load them. Until
-that conversion exists, Telugu speech in is the phone's own recogniser, and the durable path is the
-conversion recorded in `voiceagent/voice-module/docs/dolphin-finetune.md`.
+An ONNX Telugu model does exist and is public: `csndhanasekar/sherpa-onnx-indicconformer-te-int8` on
+Hugging Face, `model.int8.onnx` **137,563,720 bytes** (sha256
+`076cce7dfc7103d35776323c29cb13422be914d58018f625c08cbb0471683359`) and `tokens.txt` **2,963
+bytes** (sha256 `02488cdcc1e893b392b1ba24f47508e7b7c64b117be249a0d09c5d8b65ecdfcb`), licence
+**MIT**. It is AI4Bharat's IndicConformer converted to ONNX with a CTC decoder and a single-language
+vocabulary, and it is the model this project's own fetch script downloads.
+
+An earlier version of this document said no public Telugu ONNX model existed. That was wrong, and
+the way it was wrong is worth recording: the model was named in this project's own
+`voiceagent/voice-module/tools/fetch_models.sh` the whole time, and a search of the model hub by
+name missed it because it is filed under a different author than the Hindi conversion. A document
+that says "does not exist" while the project itself downloads the file is worse than no document,
+because it stops the next person from looking. Read the scripts before declaring a gap.
+
+Shape: a first-run download of 137.5 MB with the hash pinned, never a bundle. The phone's own
+recogniser stays as the fallback for the first run and for a phone with no network. No accuracy
+number of ours exists for it; the only measurement that would mean anything is one on a recording
+from the reference phone, and there is no reference phone yet.
 
 ## The Coqui voice
 
