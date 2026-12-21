@@ -50,8 +50,8 @@ class StopSignalTest {
     fun stopBeforeTheFirstStepDoesNothingAndSaysStopped() {
         val stop = StopSignal()
         stop.stop()
-        val gateway = FakeGateway(listOf(screen("one"), screen("two")))
-        val result = Executor(shouldStop = { stop.isStopped() }).run(plan("one", "two"), gateway)
+        val gateway = FakeGateway(listOf(screen("ok"), screen("ok")))
+        val result = Executor(clock = { 1_000L }, shouldStop = { stop.isStopped() }).run(plan("ok", "ok"), gateway)
         assertTrue(result.stopped)
         assertEquals(0, result.steps.size)
         assertEquals("Stopped.", result.spokenAnswer)
@@ -60,19 +60,15 @@ class StopSignalTest {
 
     @Test
     fun stopAfterTheFirstStepLeavesTheRestUndone() {
-        val stop = StopSignal()
-        val gateway = FakeGateway(listOf(screen("one"), screen("two"), screen("three")))
-        var steps = 0
-        val result = Executor(
-            shouldStop = { stop.isStopped() },
-            confirm = { true },
-        ).run(plan("one", "two", "three"), gateway)
-        // sanity: with no stop, all three run
+        // Every step expects the same text, so the only thing that can end this plan early is the stop.
+        val gateway = FakeGateway(listOf(screen("ok"), screen("ok"), screen("ok")))
+        val result = Executor(clock = { 1_000L }, shouldStop = { false }).run(plan("ok", "ok", "ok"), gateway)
         assertFalse(result.stopped)
-        assertEquals(3, result.steps.size)
+        assertEquals("sanity: with no stop, all three run", 3, result.steps.size)
 
         val stop2 = StopSignal()
-        val gateway2 = FakeGateway(listOf(screen("one"), screen("two"), screen("three")))
+        val gateway2 = FakeGateway(listOf(screen("ok"), screen("ok"), screen("ok")))
+        var steps = 0
         val stopper = object : ScreenGateway by gateway2 {
             override fun dispatch(action: Action, resolvedRef: String?): Boolean {
                 steps++
@@ -80,7 +76,7 @@ class StopSignalTest {
                 return gateway2.dispatch(action, resolvedRef)
             }
         }
-        val stopped = Executor(shouldStop = { stop2.isStopped() }).run(plan("one", "two", "three"), stopper)
+        val stopped = Executor(clock = { 1_000L }, shouldStop = { stop2.isStopped() }).run(plan("ok", "ok", "ok"), stopper)
         assertTrue(stopped.stopped)
         assertEquals("only the first step may have run", 1, stopped.steps.size)
         assertEquals("Stopped.", stopped.spokenAnswer)
@@ -99,6 +95,7 @@ class StopSignalTest {
         )
         val result = Executor(
             confirm = { confirmationsAsked++; true },
+            clock = { 1_000L },
             shouldStop = { stop.isStopped() },
         ).run(p, gateway)
         assertTrue(result.stopped)
