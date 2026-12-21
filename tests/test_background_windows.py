@@ -280,6 +280,34 @@ def _post_to_the_toplevel(user32, handle: int, x: int, y: int) -> str:
     )
 
 
+def _post_after_activating(user32, handle: int, x: int, y: int) -> None:
+    """Activate the window, then post the same click to it.
+
+    If a window only acts on pointer messages while it is the active window, this is the
+    difference: same messages, same point, one WM_ACTIVATE in front of them.
+    """
+    from ctypes import wintypes as wt
+
+    user32.PostMessageW(wt.HWND(handle), 0x0006, 1, 0)   # WM_ACTIVATE, WA_ACTIVE
+    user32.PostMessageW(wt.HWND(handle), 0x0007, 0, 0)   # WM_SETFOCUS
+    time.sleep(0.2)
+    point = wt.POINT(int(x), int(y))
+    user32.ScreenToClient(wt.HWND(handle), ctypes.byref(point))
+    lparam = (point.y << 16) | (point.x & 0xFFFF)
+    for message, wparam in ((0x0200, 0), (0x0201, 1), (0x0202, 0)):
+        user32.PostMessageW(wt.HWND(handle), message, wparam, lparam)
+
+
+def _click_with_the_real_pointer(user32, x: int, y: int) -> None:
+    """What a person does: move the pointer there and press. The mode exists to avoid this,
+    and it is the one thing that tells a posted click apart from a real one."""
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.1)
+    user32.mouse_event(0x0002, 0, 0, 0, 0)   # MOUSEEVENTF_LEFTDOWN
+    time.sleep(0.1)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)   # MOUSEEVENTF_LEFTUP
+
+
 def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_moved(probes) -> None:
     """The claim the mode makes, on a real desktop, in the one shape that cannot lie.
 
@@ -335,13 +363,18 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
 
     clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
     if "clicked" not in clicks:
-        diag = _post_to_the_toplevel(
-            user32, target_window, left + width // 2, top + height // 2
-        )
-        after = _wait_for_text(state.with_suffix(".clicks"), "clicked", seconds=3.0)
+        clicks_file = state.with_suffix(".clicks")
+        diag = _post_to_the_toplevel(user32, target_window, left + width // 2, top + height // 2)
+        after_toplevel = _wait_for_text(clicks_file, "clicked", seconds=3.0)
+        _post_after_activating(user32, hit, left + width // 2, top + height // 2)
+        after_activate = _wait_for_text(clicks_file, "clicked", seconds=3.0)
+        _click_with_the_real_pointer(user32, left + width // 2, top + height // 2)
+        after_pointer = _wait_for_text(clicks_file, "clicked", seconds=3.0)
         raise AssertionError(
             f"the button never acted (report: {report}; PAINT: {paint}; DIAG: {diag}; "
-            f"after posting to the toplevel: {after!r})"
+            f"after posting to the toplevel: {after_toplevel!r}; "
+            f"after activating then posting: {after_activate!r}; "
+            f"after a real pointer click: {after_pointer!r})"
         )
     if report.how == POSTED:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
