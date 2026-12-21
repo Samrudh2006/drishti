@@ -490,8 +490,12 @@ jobs:
           $code = $LASTEXITCODE
           Write-Host "page probe exited $code"
           # Not a gate on the product yet: it reports what the table holds. It fails the
-          # step only when the probe itself could not run (no browser, no answer).
+          # step only when the probe itself could not run (no browser, no answer), which
+          # is exit 2. Exit 1 means "here is my finding". The throw alone was not enough:
+          # PowerShell finishes with the last native exit code, so a finding's 1 failed the
+          # step anyway, on every head from #40 on, and read like a product red.
           if ($code -ne 0 -and $code -ne 1) { throw "the page probe could not run, exit $code" }
+          exit 0
 
       - name: a plan line presses a control by its number, and the window counts the press
         # The by-name press is proved by the step above, but that is the client resolving a

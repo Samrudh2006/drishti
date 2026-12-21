@@ -22,8 +22,18 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
+from typing import NoReturn
+
+# What this probe's exit code means. Three outcomes, three codes, because two of them
+# used to share one: a table that supports a candidate is a finding the job exists to
+# print, and "there was no browser" is the probe failing to run. Both exited 1, so the
+# step could not tell them apart and failed on both - a red on every head from #40 on.
+OK = 0
+FINDING = 1
+COULD_NOT_RUN = 2
 
 MARKER = "drishti-page-marker"
 BUTTON = "Drishti Page Button"
@@ -46,6 +56,17 @@ CHROME_PATHS = (
 )
 
 
+def could_not_run(reason: str) -> NoReturn:
+    """Exit with the code that means "the probe could not run", never with a finding's 1."""
+    print(f"the page probe could not run: {reason}", file=sys.stderr, flush=True)
+    raise SystemExit(COULD_NOT_RUN)
+
+
+def code_for(verdict: str) -> int:
+    """0 when the marker is in the table, 1 when the table supports a candidate."""
+    return OK if verdict.startswith("page content is in the table") else FINDING
+
+
 def browser() -> str:
     for path in CHROME_PATHS:
         if Path(path).exists():
@@ -53,7 +74,7 @@ def browser() -> str:
     found = os.environ.get("CHROME_PATH", "")
     if found and Path(found).exists():
         return found
-    raise SystemExit("no Chrome or Edge on this machine, so the page probe cannot run")
+    could_not_run("no Chrome or Edge on this machine")
 
 
 def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
@@ -70,11 +91,14 @@ def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
         out, err = process.communicate(json.dumps({"op": "read", "title": title}) + "\n", timeout=timeout)
     except subprocess.TimeoutExpired:
         process.kill()
-        raise SystemExit("the element helper did not answer within its deadline") from None
+        could_not_run("the element helper did not answer within its deadline")
     line = next((row for row in (out or "").splitlines() if row.strip().startswith("{")), "")
     if not line:
-        raise SystemExit(f"the element helper answered nothing; stderr: {(err or '')[-600:]}")
-    return json.loads(line)
+        could_not_run(f"the element helper answered nothing; stderr: {(err or '')[-600:]}")
+    try:
+        return json.loads(line)
+    except ValueError as broken:
+        could_not_run(f"the element helper answered something that is not JSON: {broken}")
 
 
 def classify(reply: dict) -> tuple[str, str]:
@@ -148,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         verdict, because = classify(reply)
         print(f"VERDICT: {verdict} - {because}", flush=True)
-        return 0 if verdict.startswith("page content is in the table") else 1
+        return code_for(verdict)
     finally:
         window.terminate()
 
