@@ -140,3 +140,19 @@ def test_the_first_sentence_is_said_once() -> None:
     """Step 1 and step 3 both opened with the same line, so neither was the first one."""
     assert PAGE.count("Say what you want done") == 1, "the opening line is said on more than one screen"
     assert "It looks at the screen, then does it." in PAGE
+
+
+def test_the_welcome_screen_shows_the_pill_at_rest_from_the_pills_own_drawing() -> None:
+    """The preview is the widget's own renderer, not a picture of one.
+
+    The pill's window cannot be started from the page, so the body is the page's - but
+    the eye comes from `/pill/idle`, which calls `eye.draw` with the resting pose.
+    """
+    assert 'id="pillidle"' in PAGE
+    assert 'pill.src = BASE + "/pill/idle"' in PAGE, "the preview is not wired to the renderer"
+
+
+def test_a_download_never_blocks_the_walk_and_never_claims_to_be_done() -> None:
+    assert 'id="pullicontinue"' in PAGE, "nothing tells the person the download runs on"
+    assert "still downloading" in PAGE
+    assert 'id="downloadline"' in PAGE

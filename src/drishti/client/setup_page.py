@@ -40,6 +40,28 @@ PAGE = """<!doctype html>
      legend was the only place in the product where his own art looked unclear. In use he
      meets one mark at a time, on the pill, at the moment it means something; onboarding
      does not need to invent the situation that made them ambiguous. */
+  /* The ground. His ink, his marigold, his mark - nothing generated and nothing new:
+     a low warm glow from the top of the window so the top edge is not a flat band, and
+     his eye very large and very faint behind the content. Both are on the two screens
+     that end in empty space (Welcome and Ready) and on no other, because the middle
+     steps are a card and the card is the point. The alphas are set so no label loses
+     contrast: the glow is 14% at its brightest, at the very top, and fades out by 460px,
+     and the watermark is 4.5% at the bottom corner where there is no text. */
+  body.wall::before { content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
+    background:radial-gradient(920px 460px at 50% -140px, rgba(233,161,59,0.14), rgba(233,161,59,0) 72%); }
+  .watermark { position:fixed; right:-140px; bottom:-190px; width:760px; height:760px;
+    z-index:-1; opacity:0.045; pointer-events:none; display:none; }
+  body.wall .watermark { display:block; }
+  .watermark img { width:100%; height:100%; object-fit:contain; mix-blend-mode:screen; }
+  /* The pill the person is about to install, at rest, before setup begins: the eye is
+     drawn by the pill's own renderer (`/pill/idle`), and the body around it is this
+     page's, because the pill's window cannot be started from here. */
+  .pillpreview { display:inline-flex; align-items:center; gap:12px; padding:7px 18px 7px 8px;
+    border-radius:999px; background:rgba(251,241,222,0.07); border:1px solid var(--line);
+    margin:0 0 16px; box-shadow:0 6px 18px rgba(0,0,0,0.35); }
+  .pillpreview img { width:96px; height:48px; display:block; }
+  .pillpreview span { font-size:13.5px; color:var(--dim); }
+  .pillpreview b { color:var(--text); font-weight:normal; }
   .statehero { display:flex; align-items:center; gap:14px; margin:14px 0 2px; }
   .statehero img { width:84px; height:84px; display:block; }
   .statehero .word { font-size:13px; letter-spacing:.14em; color:var(--text); }
@@ -151,6 +173,8 @@ PAGE = """<!doctype html>
   ul.never li:before { content:"✓"; position:absolute; left:0; color:var(--accent); }
 </style>
 
+<div class="watermark"><img data-asset="state-hold.png" alt=""></div>
+
 <header>
   <img class="eye" data-asset="drishti-tile.png" alt="Drishti">
   <h1>Drishti</h1>
@@ -184,6 +208,8 @@ PAGE = """<!doctype html>
 </div>
 
 <div class="card" id="card-welcome">
+  <div class="pillpreview"><img id="pillidle" alt="Drishti at rest"><span>Ask Drishti&hellip;
+     <b>&ldquo;open Notepad and type hello&rdquo;</b></span></div>
   <h2>Say what you want done.</h2>
   <p class="sub">Drishti looks at your screen, then does it. Nothing is sent anywhere: the screen,
      your voice and the model all stay on this machine.</p>
@@ -232,6 +258,7 @@ PAGE = """<!doctype html>
   <div id="readyrows"></div>
   <ul class="never" id="readynumbers"></ul>
   <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
+  <p class="sub" id="downloadline" role="status"></p>
   <div class="statehero">
     <img data-asset="state-hold.png" alt="Ready">
     <div>
@@ -310,6 +337,7 @@ PAGE = """<!doctype html>
             <span class="note" id="checknote" role="status"></span>
           </span>
           <div id="progress" class="hidden"><div id="bar"><div id="fill"></div></div><span id="pct"></span></div>
+      <span class="note" id="pullicontinue">The download keeps going while you finish these steps.</span>
           <span class="note" id="localnote"></span>
           <span class="note" id="localupgrade"></span>
         </span>
@@ -409,6 +437,8 @@ function loadAssets() {
   document.querySelectorAll("img[data-asset]").forEach((img) => {
     img.src = BASE + "/assets/" + img.dataset.asset;
   });
+  const pill = document.getElementById("pillidle");
+  if (pill) pill.src = BASE + "/pill/idle";
 }
 loadAssets();
 const $ = (id) => document.getElementById(id);
@@ -496,6 +526,8 @@ function applyStep() {
     if (el.id === "card-consent") return;  // the brain's question is never hidden by a step
     el.classList.toggle("hidden", ids.indexOf(el.id) === -1);
   });
+  // The wallpaper belongs to the two screens that end in empty space.
+  document.body.classList.toggle("wall", step === 0 || step === STEP_CARDS.length - 1);
   document.querySelectorAll("#rail .step").forEach((b, i) => {
     b.classList.toggle("on", i === step);
     b.classList.toggle("done", i < step);
@@ -860,9 +892,28 @@ function render(s) {
   if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
   renderReady(s.ready);
+  renderDownload(s.pull);
   renderGate(s);
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
   text("chip", s.model.kind === "measuring" ? "checking…" : (s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run")));
+}
+
+function renderDownload(pull) {
+  // A download never blocks the walk, and it never claims to be finished either. The
+  // puller's own state decides the sentence, so "ready" is only said by the model row.
+  const line = $("downloadline");
+  if (!line) return;
+  const state = pull && pull.state ? String(pull.state) : "idle";
+  if (state === "running") {
+    const pct = Math.max(0, Math.min(99, Math.round(Number(pull.percent || 0))));
+    text("downloadline", "The model is still downloading (" + pct + "%). You can keep going - this page says ready when it is, and nothing here waits for it.");
+  } else if (state === "failed") {
+    text("downloadline", "The download stopped: " + (pull.error || "no reason given") + ". Press Download the model to try again, or use a key instead.");
+  } else if (state === "done") {
+    text("downloadline", "The model finished downloading. Check again on the model screen to use it.");
+  } else {
+    text("downloadline", "");
+  }
 }
 
 function renderReady(r) {
