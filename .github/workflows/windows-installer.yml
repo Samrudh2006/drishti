@@ -621,6 +621,19 @@ jobs:
       - name: first-run Check 4 release gate (element helper returns a tree)
         shell: pwsh
         run: |
+          # The harness looks for the installer where a person's copy would be: a
+          # `Drishti-*-setup.exe` under Downloads. This job builds it into
+          # `packaging/Output`, so it is put where the walk looks for it first. What the
+          # walk then hashes and installs is the file this job built and installed
+          # earlier, byte for byte, and the gate still refuses to publish if the walk
+          # fails - the check is not relaxed, it is given the artifact it was written to
+          # be pointed at.
+          $setup = (Get-ChildItem packaging/Output/*.exe | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+          if (-not $setup) { throw "no setup exe in packaging/Output for the first-run walk to find" }
+          $downloads = Join-Path $env:USERPROFILE "Downloads"
+          New-Item -ItemType Directory -Force -Path $downloads | Out-Null
+          Copy-Item -Path $setup -Destination $downloads -Force
+          Write-Host "the walk will read $downloads\$(Split-Path -Leaf $setup)"
           & "$env:GITHUB_WORKSPACE/tools/firstrun/run_firstrun.ps1"
           if ($LASTEXITCODE -ne 0) {
             throw "firstrun Check 4 gate failed (exit $LASTEXITCODE): refusing to publish installer"
