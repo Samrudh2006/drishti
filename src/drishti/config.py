@@ -238,6 +238,11 @@ class Config:
     # or a download so the first minute can show the pipeline working. Off unless a person
     # presses the demo row, and it never becomes the provider for a real task.
     demo: bool = False
+    # How the person calls the agent. The chord that has always shipped is the one
+    # combination this build knows is free on Windows; the other preset is a double tap of
+    # Ctrl, which is detected rather than registered. A name this build does not know is
+    # ignored by the hotkey itself, which falls back to the default rather than going deaf.
+    hotkey: str = "ctrl+alt+space"
     decider: str = "openai:gpt-6-luna"
     dry_run: bool = True
 

@@ -145,8 +145,17 @@ PAGE = """<!doctype html>
 </div>
 
 <div class="card hidden" id="card-hotkey">
-  <h2>Hold these three keys</h2>
+  <h2 id="hotkeyhead">Hold these three keys</h2>
   <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
+  <p class="sub">How you call it:</p>
+  <div class="row">
+    <select id="hotkeychoice" aria-label="How to call Drishti">
+      <option value="ctrl+alt+space">Ctrl + Alt + Space: hold the three keys while you talk</option>
+      <option value="double-ctrl">Double-tap Ctrl: tap it twice to start, twice again to send</option>
+    </select>
+    <button class="small" id="usehotkey">Use this</button>
+  </div>
+  <span class="note" id="hotkeynote" role="status"></span>
   <p class="sub" id="hotkeyvoice"></p>
   <p class="example">Say <b>&ldquo;open Notepad and type the shopping list&rdquo;</b>. It looks at the screen, then does it.
      Hold the keys again while it works to stop it.</p>
@@ -580,6 +589,11 @@ function renderLocal(l, pull) {
 function render(s) {
   state = s;
   renderKeys(s.hotkey || []);
+  // The heading and the choice are one thing: a card that says "hold these three keys"
+  // over a double tap would be telling the person to do something that cannot work.
+  const chosen = s.hotkey_name || "ctrl+alt+space";
+  $("hotkeychoice").value = chosen;
+  $("hotkeyhead").textContent = chosen === "double-ctrl" ? "Tap Ctrl twice" : "Hold these three keys";
   renderSteps(s.steps);
   renderMachine(s.machine);
   const pr = s.practice || {available: false};
@@ -816,6 +830,16 @@ $("usekey").onclick = async () => {
     note.textContent = ("Key saved. " + restartSentence());
   } else {
     note.textContent = data.error || "the key was not saved";
+  }
+};
+
+$("usehotkey").onclick = async () => {
+  const data = await post("/api/hotkey", {name: $("hotkeychoice").value});
+  const note = $("hotkeynote");
+  if (data.saved) {
+    note.textContent = "Saved. It takes effect the next time Drishti starts.";
+  } else {
+    note.textContent = data.error || "that was not saved";
   }
 };
 

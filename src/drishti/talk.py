@@ -105,7 +105,7 @@ class Talk:
 
 def run_talk(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     """Assemble the real pieces and run the loop. Unexecuted on this machine."""
-    from .client.hotkey import KeyboardHook, make_hotkey
+    from .client.hotkey import KeyboardHook, hotkey_for, make_hotkey
     from .indicator import PillPainter
     from .session_build import CannotBuild, PillSay, build, real_pieces
     from .voice.mic import MicPump, open_microphone
@@ -134,7 +134,15 @@ def run_talk(*, language: str = "") -> int:  # pragma: no cover - needs Windows
         painter.paint(session.pill)
         return 1
     pump = MicPump(source, on_block=lambda pcm, level: talk.on_block(pcm, level))
-    state = make_hotkey(lambda: talk.on_press(), lambda: talk.on_release())
+    # The hotkey this person chose, and the sentence when the one they chose could not be
+    # had: a combination another program owns is said out loud here rather than leaving
+    # them pressing keys that do nothing.
+    from drishti import config as config_module
+
+    chosen, hotkey_note = hotkey_for(config_module.load_config())
+    if hotkey_note:
+        print(hotkey_note, file=sys.stderr, flush=True)
+    state = make_hotkey(lambda: talk.on_press(), lambda: talk.on_release(), hotkey=chosen)
     hook = KeyboardHook(state)
     talk = Talk(session, painter, mic=pump, hook=hook, on_error=lambda r: print(r, file=sys.stderr))
     return talk.run()
