@@ -76,12 +76,30 @@ jobs:
           echo "apk: $apk"
           ls -l "$apk"
           sha256sum "$apk" | tee "$RUNNER_TEMP/apk.sha256"
+          # apksigner is in the SDK's build-tools, not on PATH, and a bare `apksigner`
+          # made this line print "not signed, or not verifiable" for a build that had
+          # just been signed - a sentence about the tool, read as a sentence about the APK.
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1)
           {
             echo '```'
             sha256sum "$apk"
-            apksigner verify --print-certs "$apk" || echo "apksigner: not signed, or not verifiable"
+            if [ -n "$apksigner" ]; then
+              "$apksigner" verify --print-certs "$apk"
+            else
+              echo "apksigner: not found under $ANDROID_HOME/build-tools"
+            fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          # The build produced an APK and nothing carried it out of the runner: the only
+          # upload in this workflow was in the emulator job, so a green release job still
+          # left nobody with a file to install.
+          name: voiceagent-release
+          path: voiceagent/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
 
   instrumented:
     # The device proof. The project's own workflow has carried this job since it was
