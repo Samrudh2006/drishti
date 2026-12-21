@@ -650,6 +650,19 @@ jobs:
           $planted = Join-Path $env:APPDATA "Drishti\tasks.sqlite"
           if (-not (Test-Path $planted)) { throw "the planted user data was gone before the uninstall" }
 
+          # The first-run walk above uninstalls the program as its own check 10, under the
+          # same policy this step asserts: the program and what the installer created go,
+          # the person's own data stays. So by the time this step runs there may be nothing
+          # left to uninstall. This proof is about the uninstaller, so the program is put
+          # back from the same setup first and the uninstaller is proved on a real install.
+          $uninst = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninst)) {
+            Write-Host "the first-run walk already uninstalled it; installing again so the uninstaller has something to remove"
+            $re = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+            if ($re.ExitCode -ne 0) { throw "the reinstall before the uninstall proof exited $($re.ExitCode)" }
+            if (-not (Test-Path $uninst)) { throw "the reinstall left no uninstaller at $uninst" }
+          }
+
           # Nothing from the install folder may be running when the uninstaller
           # starts. It cannot remove a file that is open, and a silent uninstall
           # cannot ask a person to close the program, so a leftover process turns
