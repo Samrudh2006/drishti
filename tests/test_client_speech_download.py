@@ -65,7 +65,9 @@ def test_the_press_runs_the_brain_beside_the_client_and_reports_its_progress() -
     )
     assert instance.begin("swanada:te") is True
     settle(instance)
-    assert instance.seen == [["/opt/Drishti/drishti.exe", "speech-model", "install", "swanada:te"]]
+    # str(Path(...)) rather than the literal: on Windows the same Path stringifies with
+    # backslashes, and the literal compared the separator rather than the command.
+    assert instance.seen == [[str(Path("/opt/Drishti/drishti.exe")), "speech-model", "install", "swanada:te"]]
     assert instance.state == "done"
     assert instance.percent == 100
     assert instance.error == ""
