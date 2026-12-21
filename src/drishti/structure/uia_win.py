@@ -401,6 +401,26 @@ class UiaReader:
         breadcrumb(f"GetChildren {type(control).__name__}")
         return list(control.GetChildren() or [])
 
+    def _name_from(self, control: Any) -> tuple[str, str]:
+        """The control's words and which property gave them.
+
+        The source matters to one caller: a name that came from the Name property and is
+        the control's own id read back is not a name, while a name that came from the id
+        because Name and HelpText were both empty is this reader's own last-resort fallback
+        and is deliberate ("a developer's handle is still a word to address the control
+        by"). Comparing the strings alone cannot tell those two apart, so the property is
+        returned with the value.
+        """
+        for live, cached in NAME_PROPERTIES:
+            try:
+                value = str(_prop(control, live, cached, "", use_cache=self.cached_read) or "").strip()
+            except Exception:
+                # One property a provider refuses is not the whole element.
+                continue
+            if value:
+                return value, live
+        return "", ""
+
     def _name(self, control: Any) -> str:
         """The control's words, from the first property that carries any.
 
@@ -427,14 +447,19 @@ class UiaReader:
             role = role_for(
                 str(_prop(control, "ControlTypeName", "CachedControlTypeName", "", use_cache=self.cached_read) or "")
             )
-            name = self._name(control)
+            name, named_from = self._name_from(control)
             eid = str(_prop(control, "AutomationId", "CachedAutomationId", "", use_cache=self.cached_read) or "")
             # A captionless Win32 control comes back with its control id as its Name, and
             # for a standard control that id is the AutomationId too: the same string
             # twice, once as the thing to say and once as the thing it is. Saying it is
             # worse than saying nothing, because it reads as information. The id stays on
             # the element, where the gate reads it for the risk words.
-            name = without_its_own_id(name, eid)
+            # Only when the Name property is where it came from. A control whose Name and
+            # HelpText are both empty is named from its AutomationId by this reader on
+            # purpose, and that fallback stays: "a developer's handle is still a word to
+            # address the control by" is a test this change may not break.
+            if named_from == "Name":
+                name = without_its_own_id(name, eid)
             enabled = bool(_prop(control, "IsEnabled", "CachedIsEnabled", True, use_cache=self.cached_read))
             offscreen = bool(_prop(control, "IsOffscreen", "CachedIsOffscreen", False, use_cache=self.cached_read))
             rect = _rect_of(control, use_cache=self.cached_read)
