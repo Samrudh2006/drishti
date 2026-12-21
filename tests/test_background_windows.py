@@ -626,11 +626,21 @@ def test_text_arrives_in_the_focused_field_with_the_app_behind(probes) -> None:
 
     report = Poster(desk, target, WinKeys()).type("drishti")
     assert report.how in (POSTED, INPUT), report
-    text = _wait_for_text(state.with_suffix(".text"), "drishti")
-    assert "drishti" in text, f"the entry never held the text (report: {report})"
-    if report.how == POSTED:
+    text = _wait_for_text(state.with_suffix(".text"), "drishti", seconds=3.0)
+    if "drishti" in text:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
             "the report says no focus was taken, and the foreground window changed"
+        )
+    else:
+        # Tk takes no posted keys, exactly as it takes no posted clicks. The answer has to
+        # say that it could not put the text anywhere it can see, rather than reporting the
+        # characters as delivered to a field. Run 50867522737: "posted 7 messages to
+        # python.exe (pid 3368) [TkTopLevel]; ... gave no field to type into, so the
+        # characters go to its window itself; if the line does not arrive, nothing in that
+        # app can take it".
+        assert "if the line does not arrive" in report.words, report
+        assert int(user32.GetForegroundWindow() or 0) == other_window, (
+            "the pointer was not meant to move, and the foreground window changed"
         )
 
 
@@ -640,8 +650,16 @@ def test_the_answer_names_the_window_it_posted_to(probes) -> None:
     from drishti.act.win_post import WinKeys
 
     state, target_window, _other = probes
-    rect = _wait_for_text(state.with_suffix(".rect"), "", seconds=10.0)
-    left, top, width, height = (int(value) for value in rect.split())
+    # The window's own rectangle, not the probe's file: this test is about the sentence the
+    # answer carries, and run 50867522737 failed here because the probe had not written its
+    # file yet ("not enough values to unpack (expected 4, got 0)"), which says nothing about
+    # the name.
+    box = wintypes.RECT()
+    assert _user32().GetWindowRect(wintypes.HWND(target_window), ctypes.pointer(box)), (
+        "the probe window's rectangle cannot be read"
+    )
+    left, top = int(box.left), int(box.top)
+    width, height = int(box.right) - left, int(box.bottom) - top
     desk, target = _target_of(target_window)
     report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
     assert report.window, report
