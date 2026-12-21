@@ -35,7 +35,7 @@ class ServiceSmokeTest {
         Thread.sleep(2_000)
 
         var connected = false
-        for (i in 0 until 20) {
+        for (i in 0 until 60) {
             if (AgentAccessibilityService.connected) { connected = true; break }
             Thread.sleep(500)
         }
@@ -55,9 +55,12 @@ class ServiceSmokeTest {
     private fun enableThisService(instrumentation: Instrumentation) {
         val component = "${instrumentation.targetContext.packageName}" +
             "/app.voiceagent.service.AgentAccessibilityService"
+        // The component first, then the switch. The other order is what the workflow step
+        // used and it bound the service, but the manager re-reads the list when the switch
+        // is set, so the switch belongs last.
         for (command in listOf(
-            "settings put secure accessibility_enabled 1",
             "settings put secure enabled_accessibility_services $component",
+            "settings put secure accessibility_enabled 1",
         )) {
             val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
             try {

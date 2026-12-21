@@ -63,8 +63,13 @@ echo "ACCESSIBILITY: what the system says it has bound:"
 adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled|installed" | head -30 || true
 
 if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
-  echo "ACCESSIBILITY: the instrumented test failed; logcat around the service:" >&2
-  adb logcat -d | grep -iE "accessibility|app\.drishti" | tail -60 >&2 || true
+  echo "ACCESSIBILITY: the instrumented test failed. The settings now:" >&2
+  adb shell settings get secure accessibility_enabled >&2 || true
+  adb shell settings get secure enabled_accessibility_services >&2 || true
+  echo "ACCESSIBILITY: and what the system says it has bound:" >&2
+  adb shell dumpsys accessibility | grep -iE "Bound services|Enabled services" >&2 || true
+  echo "ACCESSIBILITY: logcat lines that mention the service:" >&2
+  adb logcat -d | grep -iE "accessibilityservice|AgentAccessibility|app\.drishti" | tail -40 >&2 || true
   exit 1
 fi
 
