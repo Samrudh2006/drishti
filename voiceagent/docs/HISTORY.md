@@ -34,3 +34,18 @@ The repository was rebuilt from the working tree after a corrupt git object was 
 - 65b951f 2026-12-21 docs: write the model and metric documents the contract names, and state that the voice weights are excluded
 - b48b431 2026-12-21 stop: always works, never gated, takes effect at the next step boundary
 - 3f22e94 2026-12-21 import: the Android app as built to this point, tree intact after the repository was rebuilt
+
+## 2026-12-21: theme, and the floating bubble
+
+The app carries his identity now. Ink, cream, leaf, marigold and kumkum from the Windows client's
+own tokens replace the stock Material scheme; his eye tile is the launcher and header mark, and his
+seven state drawings name the seven states the agent is actually in. The product is called Drishti
+in every string a user can read, and the application id is `app.drishti`.
+
+`ThemeScreenshotsTest` renders the real screens through Robolectric's native graphics and writes
+nine phone-size PNGs, so the theme can be reviewed without a device. It is a render of the same
+composables the app runs; no device has run this build.
+
+The floating bubble is an overlay window carrying his eye, with the overlay permission checked
+before it appears. Its placement arithmetic - clamping inside the screen, sticking to the nearer
+edge on release - is unit tested; the window itself has never been shown on a phone.
