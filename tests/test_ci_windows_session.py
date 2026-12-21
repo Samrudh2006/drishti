@@ -79,12 +79,29 @@ def test_a_listening_port_passes_the_wait(tmp_path: Path) -> None:
         handle.close()
 
 
+def a_port_nothing_listens_on() -> int:
+    """A port proven closed just now, rather than one assumed closed.
+
+    This test named 59998 and assumed nothing was there. On a shared runner another
+    process was listening on it and the wait "passed" - linux (3.11) job 156451556267,
+    head e1b0820b, "assert '127.0.0.1' is None". Binding a port and letting it go gives a
+    port that was free a moment ago; the window between the two is small, and it is the
+    honest version of what this test needs.
+    """
+    probe = socket.socket()
+    try:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+    finally:
+        probe.close()
+
+
 def test_a_port_nothing_listens_on_never_passes(tmp_path: Path) -> None:
     ci = load()
     log = tmp_path / "brain.log"
     proc, handle = ci.spawn([sys.executable, "-c", "import time; time.sleep(30)"], log)
     try:
-        assert ci.wait_for_port(59998, proc, seconds=1.5) is None
+        assert ci.wait_for_port(a_port_nothing_listens_on(), proc, seconds=1.5) is None
     finally:
         proc.terminate()
         proc.wait(timeout=60)
