@@ -41,6 +41,7 @@ ALLOWED: dict[str, str] = {
     "src/build.py": "named in the scorecard as a stale path this checker found, now build2.py",
     "tests/test_protocol_spec.py": "named in the scorecard as a stale path this checker found, now the real tests",
     "tests/ci_gc_probe.enabled": "the switch that turns the collection probe on for one Windows job; its absence is the default and the document says so",
+    "packaging/Output": "where the Windows installer job writes the setup it builds; the folder exists on a runner and never in the tree",
 }
 
 # A reference is a path that starts at a directory this repository has, or an
