@@ -45,16 +45,26 @@ test "$crashes" -eq 0
 
 # The accessibility service, enabled the way the page says, then the tests that ask it
 # for nodes from a real screen.
+COMPONENT="app.drishti/app.voiceagent.service.AgentAccessibilityService"
 adb shell settings put secure accessibility_enabled 1
-adb shell settings put secure enabled_accessibility_services app.drishti/app.voiceagent.service.AgentAccessibilityService
+adb shell settings put secure enabled_accessibility_services "$COMPONENT"
 
-# What the system thinks it has bound, said out loud before the test asks. The test waits
-# ten seconds for the service to connect and then fails; without this line the next run
-# only repeats that sentence. `connectedDebugAndroidTest` installs the APKs again, so the
-# question this answers is whether the service was bound before that reinstall happened.
-echo "ACCESSIBILITY: the service as the system sees it, before the instrumented tests:"
-adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled services|installed" | head -20 || true
+# The test waits ten seconds for the service to connect and then fails with one sentence.
+# These lines answer, in order: is the setting actually on, is the component name the one
+# the package declares, and does the system say it bound anything. Without them a red here
+# reads as the app when three of the four causes are the harness.
+echo "ACCESSIBILITY: accessibility_enabled = $(adb shell settings get secure accessibility_enabled)"
+echo "ACCESSIBILITY: enabled_accessibility_services = $(adb shell settings get secure enabled_accessibility_services)"
+echo "ACCESSIBILITY: the component this check enables: $COMPONENT"
+echo "ACCESSIBILITY: the accessibility services the installed package declares:"
+adb shell dumpsys package app.drishti | grep -A2 -i "AccessibilityService" | head -20 || true
+echo "ACCESSIBILITY: what the system says it has bound:"
+adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled|installed" | head -30 || true
 
-./gradlew --no-daemon connectedDebugAndroidTest
+if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
+  echo "ACCESSIBILITY: the instrumented test failed; logcat around the service:" >&2
+  adb logcat -d | grep -iE "accessibility|app\.drishti" | tail -60 >&2 || true
+  exit 1
+fi
 
 echo 'NOT COVERED: Voice ID (no audio injection over adb) and vision (an emulator network is not a phone network)' >> "$GITHUB_STEP_SUMMARY"
