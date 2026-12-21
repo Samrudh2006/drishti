@@ -42,6 +42,105 @@ OTHER_TITLE = "drishti-foreground-probe"
 # The app being acted on. It writes its button's screen rectangle once, appends a line
 # every time the button is pressed, and keeps writing what the entry holds, so the test
 # reads the app's own state rather than the acknowledgement it is checking.
+# The native app: a real Win32 window with a real BUTTON control, which is the kind of app
+# posted input is for. The Tk probe above is the opposite case and stays as the negative
+# control: Tk takes the pointer position from the system rather than from the message, so a
+# posted click cannot reach its button and the product must not claim it did.
+NATIVE_APP = '''
+import ctypes, sys, threading, time
+from ctypes import wintypes
+
+state = sys.argv[1]
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE),
+        ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HANDLE),
+        ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR),
+        ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+BUTTON_ID = 101
+WS_OVERLAPPEDWINDOW = 0x00CF0000
+WS_CHILD, WS_VISIBLE, WS_TABSTOP = 0x40000000, 0x10000000, 0x00010000
+BS_PUSHBUTTON = 0x00000000
+SW_SHOW = 5
+
+
+def record(button):
+    rect = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(button), ctypes.byref(rect))
+    with open(state + ".rect", "w", encoding="utf-8") as handle:
+        handle.write(
+            f"{rect.left} {rect.top} {rect.right - rect.left} {rect.bottom - rect.top}"
+        )
+
+
+def on_command(button):
+    with open(state + ".clicks", "a", encoding="utf-8") as handle:
+        handle.write("clicked\\n")
+
+
+def proc(hwnd, msg, wparam, lparam):
+    if msg == 0x0111 and (int(wparam) & 0xFFFF) == BUTTON_ID:  # WM_COMMAND
+        on_command(int(lparam))
+        return 0
+    return int(user32.DefWindowProcW(hwnd, msg, wparam, lparam))
+
+
+def keep_recording(button):
+    while True:
+        try:
+            record(button)
+        except Exception:
+            return
+        time.sleep(0.1)
+
+
+def main():
+    hinstance = kernel32.GetModuleHandleW(None)
+    klass = WNDCLASSW()
+    klass.lpfnWndProc = WNDPROC(proc)
+    klass.hInstance = hinstance
+    klass.hbrBackground = wintypes.HBRUSH(6)  # COLOR_WINDOW + 1
+    klass.lpszClassName = "DrishtiNativeProbe"
+    user32.RegisterClassW(ctypes.byref(klass))
+
+    hwnd = user32.CreateWindowExW(
+        0, "DrishtiNativeProbe", "drishti-native-probe", WS_OVERLAPPEDWINDOW,
+        150, 150, 360, 220, None, None, hinstance, None,
+    )
+    button = user32.CreateWindowExW(
+        0, "BUTTON", "Save", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        20, 20, 120, 32, hwnd, BUTTON_ID, hinstance, None,
+    )
+    user32.ShowWindow(hwnd, SW_SHOW)
+    record(button)
+    threading.Thread(target=keep_recording, args=(button,), daemon=True).start()
+
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.TranslateMessage(ctypes.byref(msg))
+        user32.DispatchMessageW(ctypes.byref(msg))
+
+
+main()
+'''
+
+
 TARGET_APP = '''
 import sys
 import tkinter as tk
@@ -168,6 +267,42 @@ def probes(tmp_path: Path):
                 "the runner gave no desktop to open a window on, so background posting "
                 "cannot be checked here (no window titled "
                 f"{TARGET_TITLE!r} or {OTHER_TITLE!r} appeared)"
+            )
+        user32 = _user32()
+        user32.SetForegroundWindow(other_window)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and int(user32.GetForegroundWindow() or 0) != other_window:
+            time.sleep(0.1)
+        if int(user32.GetForegroundWindow() or 0) != other_window:
+            pytest.skip(
+                "the runner would not let another window take the foreground, so a click "
+                "with the target in the background cannot be checked here"
+            )
+        yield state, target_window, other_window
+    finally:
+        for process in (target, other):
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:  # pragma: no cover - a hung fixture
+                process.kill()
+
+
+@pytest.fixture
+def native_probes(tmp_path: Path):
+    """The same pair, with a real Win32 window and a real BUTTON control as the target."""
+    if sys.platform != "win32":
+        pytest.skip("Background input is a Windows path; there is nothing to post to here.")
+    state = tmp_path / "native"
+    target = _start(NATIVE_APP, tmp_path, str(state))
+    other = _start(OTHER_APP, tmp_path)
+    try:
+        target_window = _wait_for_window("drishti-native-probe")
+        other_window = _wait_for_window(OTHER_TITLE)
+        if not target_window or not other_window:
+            pytest.skip(
+                "the runner gave no desktop to open a window on, so background posting "
+                "cannot be checked here"
             )
         user32 = _user32()
         user32.SetForegroundWindow(other_window)
@@ -376,6 +511,40 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
             f"after activating then posting: {after_activate!r}; "
             f"after a real pointer click: {after_pointer!r})"
         )
+    if report.how == POSTED:
+        assert int(user32.GetForegroundWindow() or 0) == other_window, (
+            "the report says no focus was taken, and the foreground window changed"
+        )
+    else:
+        assert "refused posted input" in report.words or report.code, report
+
+
+def test_a_click_in_a_native_app_lands_without_taking_the_focus(native_probes) -> None:
+    """The promise, measured on the kind of app posted input is for.
+
+    Same assertions as the Tk test above and nothing relaxed: the target is behind before the
+    click, the button's own count has to change, and the foreground window has to be the one
+    the person was using afterwards. The difference is the subject - a real Win32 window with
+    a real BUTTON control, which acts on the messages a posted click sends, where Tk does not.
+    """
+    from drishti.act.background import INPUT, POSTED, Poster
+    from drishti.act.win_post import WinKeys
+
+    state, target_window, other_window = native_probes
+    rect = _wait_for_text(state.with_suffix(".rect"), "", seconds=10.0)
+    left, top, width, height = (int(value) for value in rect.split())
+    desk, target = _target_of(target_window)
+    user32 = _user32()
+    foreground = _settle_foreground(user32, other_window)
+    assert foreground == other_window, (
+        f"the target was already in front (foreground={foreground:#x}, other={other_window:#x})"
+    )
+
+    report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
+    assert report.how in (POSTED, INPUT), report
+
+    clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
+    assert "clicked" in clicks, f"the button never acted (report: {report})"
     if report.how == POSTED:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
             "the report says no focus was taken, and the foreground window changed"
