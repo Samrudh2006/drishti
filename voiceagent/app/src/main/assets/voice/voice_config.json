@@ -1,0 +1,83 @@
+{
+  "version": "4",
+  "sampleRate": 16000,
+  "vad": {
+    "model": "silero_vad.onnx",
+    "threshold": 0.5,
+    "minSilenceMs": 300,
+    "minSpeechMs": 200,
+    "maxSpeechMs": 15000,
+    "windowSize": 512
+  },
+  "engines": [
+    {
+      "id": "indicconformer-te",
+      "family": "nemo_ctc",
+      "languages": [
+        "te"
+      ],
+      "numThreads": 2,
+      "bundled": true,
+      "files": {
+        "model": "indicconformer-te/model.int8.onnx",
+        "tokens": "indicconformer-te/tokens.txt"
+      }
+    },
+    {
+      "id": "moonshine",
+      "family": "moonshine",
+      "languages": [
+        "en"
+      ],
+      "numThreads": 2,
+      "bundled": true,
+      "files": {
+        "preprocessor": "moonshine/preprocess.onnx",
+        "encoder": "moonshine/encode.int8.onnx",
+        "uncachedDecoder": "moonshine/uncached_decode.int8.onnx",
+        "cachedDecoder": "moonshine/cached_decode.int8.onnx",
+        "tokens": "moonshine/tokens.txt"
+      }
+    },
+    {
+      "id": "indicconformer-hi",
+      "family": "nemo_ctc",
+      "languages": [
+        "hi"
+      ],
+      "numThreads": 2,
+      "bundled": false,
+      "files": {
+        "model": "indicconformer-hi/model.int8.onnx",
+        "tokens": "indicconformer-hi/tokens.txt"
+      },
+      "download": {
+        "baseUrl": "https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8/resolve/main",
+        "totalBytes": 137509939,
+        "sha256": {
+          "model": "00da0b531b40ca5e85047d228be4737d3d2b2a7c3b02cb47b43c74a512a7db3e",
+          "tokens": "152e58dc9469feb8f74fb006245616ad7cd91b3f7a5ace72ec53f970db10c981"
+        }
+      }
+    }
+  ],
+  "routing": {
+    "te": "indicconformer-te",
+    "hi": "indicconformer-hi",
+    "en": "moonshine",
+    "teng": "indicconformer-te"
+  },
+  "tts": {
+    "engine": "system",
+    "onnxModel": "coqui-te/coqui-te.fp16.onnx",
+    "onnxVocab": "coqui-te/vocab.txt",
+    "onnxBlankId": 83,
+    "localeByLanguage": {
+      "te": "te-IN",
+      "hi": "hi-IN",
+      "en": "en-IN"
+    },
+    "rate": 1.0,
+    "pitch": 1.0
+  }
+}
