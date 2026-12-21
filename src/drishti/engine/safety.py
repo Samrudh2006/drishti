@@ -194,6 +194,11 @@ def plain_line(text: str) -> bool:
 # wording fix turns into a behaviour change.
 FOCUS, TARGET = "focus", "target"
 SOFT_CONFIRM = "soft_confirm"
+# An irreversible line on a control with no name of its own. Its own code, because the
+# question is asked either way - the gate already asks about an irreversible line - and
+# what this rule decides is the words the person reads, which have to say that the control
+# could not be named.
+UNNAMED_FLOOR = "unnamed_floor"
 PROVENANCE_CONFIRM = "provenance_confirm"
 AUDIT_REQUIRED = "audit_required"
 AUDIT_REASON = "I could not save an audit record, so I need your confirmation for this action."
@@ -440,14 +445,33 @@ class SafetyGate:
         tier, why = self.tier_of(cmd, targets, under, held)
         level = self.app_level(app)
         answer = tiers.before(tier, level, cmd.verb)
-        if answer == tiers.CONFIRM and tier == tiers.IRREVERSIBLE and self._already_asked(cmd, targets, under, held):
+        elements = self._elements(cmd, targets)
+        # The unnamed-control floor: an action that may not come back, on a control with
+        # no name of its own. It is not a question about every unnamed control - a
+        # reversible action on one gets no ask, because a person can see what happened
+        # and undo it - and it is not a question about named controls either, which the
+        # tier already asks about in the ordinary words.
+        unnamed_floor = (
+            answer == tiers.CONFIRM
+            and tier == tiers.IRREVERSIBLE
+            and self.unnamed_of_its_own(elements[0] if elements else None)
+        )
+        if (
+            answer == tiers.CONFIRM
+            and tier == tiers.IRREVERSIBLE
+            and not unnamed_floor
+            and self._already_asked(cmd, targets, under, held)
+        ):
             # The same question, in the same field, in the same task: the gate's own
             # ask-once rule already answered it, and asking twice is how a hook teaches
-            # a person to click Yes without reading.
+            # a person to click Yes without reading. It does not answer the unnamed
+            # floor, which is about a control the person was never told the name of.
             return None
         if answer == tiers.DENY:
             return Verdict("deny", tiers.denial(tier, app or (self.desktop_app() or ""), why), tier=tier)
         if answer == tiers.CONFIRM:
+            if unnamed_floor:
+                return Verdict("confirm", tiers.unnamed_question(why, app), code=UNNAMED_FLOOR, tier=tier)
             return Verdict("confirm", tiers.question(tier, why, app), tier=tier)
         return None
 
@@ -493,6 +517,22 @@ class SafetyGate:
                 verdict.backend,
                 verdict.fast,
                 verdict.code,
+                verdict.confirmation_unavailable,
+                extra.tier,
+            )
+        if verdict.action == "confirm" and extra.action == "confirm" and extra.code == UNNAMED_FLOOR:
+            # The gate was already asking, from its own score, and this rule does not ask
+            # again: it changes the words. What the person reads has to say that the
+            # control has no name of its own, because that is the reason this question is
+            # not answerable by looking at the name.
+            return Verdict(
+                "confirm",
+                extra.reason,
+                verdict.risk,
+                verdict.decision_ms,
+                verdict.backend,
+                verdict.fast,
+                UNNAMED_FLOOR,
                 verdict.confirmation_unavailable,
                 extra.tier,
             )
@@ -683,6 +723,20 @@ class SafetyGate:
         element = elements[0]
         dialog = element_dialog(element)
         return element_describe(element) + (f" in dialog {quote(dialog[:200])}" if dialog else "")
+
+    @staticmethod
+    def unnamed_of_its_own(element: dict[str, Any] | None) -> bool:
+        """Whether the control has no name of its own.
+
+        A name that belongs to an ancestor - the group, the dialog, the window - is not
+        this control's name: `button in "Settings"` does not say which button, and a
+        person cannot check that the right one is about to be pressed. So a control
+        whose own name keys are all empty is unnamed here, whether or not something
+        above it can be printed.
+        """
+        if not isinstance(element, dict):
+            return False
+        return not element_name(element)
 
     @staticmethod
     def floor(cmd: Command, under: str = "", targets: Sequence[dict[str, Any]] = ()) -> tuple[str, str]:
