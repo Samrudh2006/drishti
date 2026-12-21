@@ -43,6 +43,12 @@ class ServiceSmokeTest {
         // landed at all. Without this the assertion said only "did not connect", which is
         // the same sentence for a write that never happened and for a service the manager
         // refused to bind.
+        // The manager's own view, printed while the app is still installed. The dump the
+        // workflow takes after the run is taken after Gradle has uninstalled the package,
+        // so it shows an empty list however the test went - which is how two failures
+        // looked identical to a run where nothing had been written at all.
+        println("DUMPSYS ACCESSIBILITY:")
+        println(shell(instrumentation, "dumpsys accessibility").take(4000))
         val componentNow = readSetting(instrumentation, "enabled_accessibility_services")
         val switchNow = readSetting(instrumentation, "accessibility_enabled")
         assertTrue(
@@ -61,10 +67,13 @@ class ServiceSmokeTest {
      * The component is built from the package under test rather than typed out a second
      * time, so it cannot drift from the applicationId the way a copied literal can.
      */
-    private fun readSetting(instrumentation: Instrumentation, name: String): String {
-        val descriptor = instrumentation.uiAutomation.executeShellCommand("settings get secure $name")
+    private fun readSetting(instrumentation: Instrumentation, name: String): String =
+        shell(instrumentation, "settings get secure $name").trim()
+
+    private fun shell(instrumentation: Instrumentation, command: String): String {
+        val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
         return try {
-            FileInputStream(descriptor.fileDescriptor).use { String(it.readBytes()).trim() }
+            FileInputStream(descriptor.fileDescriptor).use { String(it.readBytes()) }
         } finally {
             descriptor.close()
         }
