@@ -53,6 +53,23 @@ from .practice_page import PAGE as PRACTICE_PAGE
 from .setup_page import PAGE
 
 HOTKEY_KEYS = ("Ctrl", "Alt", "Space")
+# What each key code is called on the page. The hotkey itself is a set of virtual-key
+# codes, because that is what the hook sees.
+KEY_LABELS = {0x11: "Ctrl", 0x12: "Alt", 0x20: "Space", 0x10: "Shift"}
+
+
+def chosen_hotkey(cfg: Any) -> tuple[str, list[str]]:
+    """The hotkey this person chose: its name, and the keys the page draws.
+
+    A name this build does not know reads as the default rather than as nothing, because
+    the page and the hook have to agree about what will actually happen.
+    """
+    from .hotkey import DEFAULT_HOTKEY, PRESETS
+
+    name = str(getattr(cfg, "hotkey", "") or DEFAULT_HOTKEY)
+    if name not in PRESETS:
+        name = DEFAULT_HOTKEY
+    return name, [KEY_LABELS.get(key, "?") for key in PRESETS[name].keys]
 
 # The vendors a person can have a key for, in the order the page offers them. The
 # middle name is the environment variable, which is the only place this product
@@ -919,6 +936,21 @@ def save_local_model(spec: str, path: Path | None = None) -> Path:
     return target
 
 
+def save_hotkey(name: str, path: Path | None = None) -> Path:
+    """Put `hotkey = "<name>"` in the person's config, and nothing else.
+
+    A name this build does not have is refused here rather than written. The hotkey falls
+    back to the default for a name it does not know, so a typo would save cleanly and then
+    silently do nothing - which is the one outcome a settings screen must not produce.
+    """
+    from .hotkey import PRESETS
+
+    if name not in PRESETS:
+        known = ", ".join(sorted(PRESETS))
+        raise ValueError(f"{name!r} is not a hotkey this build has; it has {known}")
+    return _save_line(f'hotkey = "{name}"', "hotkey", name, path)
+
+
 def save_demo(path: Path | None = None, *, enabled: bool = True) -> Path:
     """Put `demo = true` in the person's config, and nothing else.
 
@@ -1440,8 +1472,10 @@ class SetupServer:
             task = {"status": "unread", "tasks": [], "said": [], "errors": []}
         model = self.model() if (measured or press) else (self._model or MODEL_MEASURING)
         found = steps(model, task, self.mode)
+        hotkey_name, hotkey_keys = chosen_hotkey(self.cfg)
         return {
-            "hotkey": list(HOTKEY_KEYS),
+            "hotkey": hotkey_keys,
+            "hotkey_name": hotkey_name,
             "mode": self.mode,
             "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
@@ -1787,6 +1821,33 @@ class SetupServer:
                         self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
                         return
                     self._json(HTTPStatus.OK, {"saved": True, "path": str(demo_path), "state": setup.state()})
+                    return
+                if rest == "api/hotkey":
+                    # The page's own choice. A name this build does not have is refused
+                    # here, and the refusal is shown: the hotkey falls back to the default
+                    # for a name it does not know, so a typo that saved cleanly would be a
+                    # setting that silently does nothing.
+                    from .hotkey import PRESETS, chord_is_free
+
+                    wanted = str(body.get("name", ""))
+                    if wanted in PRESETS:
+                        # Asked before it is saved: a combination another program owns
+                        # would be a setting that is saved and then does nothing.
+                        taken = chord_is_free(PRESETS[wanted])
+                        if taken:
+                            self._json(HTTPStatus.OK, {"saved": False, "error": taken, "state": setup.state()})
+                            return
+                    try:
+                        hotkey_path = save_hotkey(wanted)
+                    except ValueError as exc:
+                        self._json(HTTPStatus.OK, {"saved": False, "error": str(exc), "state": setup.state()})
+                        return
+                    running = getattr(setup, "cfg", None)
+                    if running is not None:
+                        # The running client reads this the next time it starts; the page
+                        # shows it now, so a saved choice is not a page that disagrees.
+                        running.hotkey = wanted
+                    self._json(HTTPStatus.OK, {"saved": True, "path": str(hotkey_path), "state": setup.state()})
                     return
                 if rest == "api/use-key":
                     try:

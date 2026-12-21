@@ -301,7 +301,7 @@ def _prefetch(downloads: Any) -> None:
 
 def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     """The whole thing, on a machine that has the pieces."""
-    from .client.hotkey import KeyboardHook, make_hotkey
+    from .client.hotkey import KeyboardHook, hotkey_for, make_hotkey
     from .voice.mic import MicPump, open_microphone
 
     pieces = real_pieces(language=language)
@@ -317,7 +317,14 @@ def run_real(*, language: str = "") -> int:  # pragma: no cover - needs Windows
     def on_press() -> None:
         session.hold_started()
 
-    state = make_hotkey(on_press, on_release)
+    from drishti import config as config_module
+
+    import sys as _sys
+
+    chosen, hotkey_note = hotkey_for(config_module.load_config())
+    if hotkey_note:
+        print(hotkey_note, file=_sys.stderr, flush=True)
+    state = make_hotkey(on_press, on_release, hotkey=chosen)
     # Transcription runs on the bridge's worker, never in the audio callback. The bridge
     # is closed with everything else: a worker left behind is a daemon thread parked in
     # `queue.get()` for the rest of the process, alive when the interpreter collects.

@@ -377,6 +377,27 @@ def make_hotkey(
     return HotkeyState(on_start=on_start, on_end=on_end, hotkey=chosen, allow_injected=allow_injected)
 
 
+def hotkey_for(cfg: Any, dlls: DllLoader | None = None) -> tuple[Hotkey, str]:
+    """The hotkey to use, and a sentence when the chosen one could not be had.
+
+    A combination something else on this PC already owns is not a hotkey this client can
+    use, and using it anyway would leave the person pressing keys that do nothing - or,
+    worse, doing something in another program every time they call the agent. So the
+    default takes over and the reason is returned to be said out loud. Nothing here is
+    silent: a fallback nobody is told about is the same deaf hotkey one step later.
+    """
+
+    chosen_name = str(getattr(cfg, "hotkey", "") or DEFAULT_HOTKEY)
+    chosen = PRESETS.get(chosen_name, PRESETS[DEFAULT_HOTKEY])
+    taken = chord_is_free(chosen, dlls=dlls)
+    if not taken:
+        return chosen, ""
+    fallback = PRESETS[DEFAULT_HOTKEY]
+    if chosen.name == fallback.name:
+        return chosen, taken
+    return fallback, f"{taken}, so {fallback.label} is what calls it"
+
+
 def chord_is_free(hotkey: Hotkey, dlls: DllLoader | None = None, ident: int = 0xB1) -> str:
     """'' when Windows will let this combination be ours, or the sentence a person reads.
 

@@ -172,3 +172,70 @@ def test_a_chosen_hotkey_can_be_a_name_or_a_preset() -> None:
     assert state.hotkey.kind == "double-tap"
     mine = Hotkey(name="mine", label="mine", kind="chord", keys=(VK_CONTROL, VK_SHIFT, ord("J")))
     assert make_hotkey(lambda: None, lambda: None, hotkey=mine).hotkey is mine
+
+
+def test_a_chosen_hotkey_is_written_to_the_config_and_read_back(tmp_path: Any) -> None:
+    """The settings screen writes the same line a person would, and checks it landed."""
+    import tomllib
+
+    from drishti.client.setup import save_hotkey
+
+    target = tmp_path / "config.toml"
+    target.write_text('provider = "fake:"\n', encoding="utf-8")
+    saved = save_hotkey("double-ctrl", target)
+    body = tomllib.loads(saved.read_text(encoding="utf-8"))
+    assert body["hotkey"] == "double-ctrl", body
+    assert body["provider"] == "fake:", "saving the hotkey dropped another setting"
+
+    from drishti.config import load_config
+
+    assert load_config(saved).hotkey == "double-ctrl"
+
+
+def test_a_hotkey_this_build_does_not_have_is_refused(tmp_path: Any) -> None:
+    """Saved cleanly and then doing nothing is the failure a settings screen must not have."""
+    from drishti.client.setup import save_hotkey
+
+    target = tmp_path / "config.toml"
+    target.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError) as refused:
+        save_hotkey("double-tap-alt", target)
+    assert "double-tap-alt" in str(refused.value), str(refused.value)
+    assert target.read_text(encoding="utf-8") == "", "a refused hotkey was written anyway"
+
+
+def test_a_taken_chord_falls_back_to_the_default_and_says_so() -> None:
+    """Never silently deaf: the person is told which one is being used instead."""
+    from drishti.client.hotkey import hotkey_for
+
+    class User32:
+        def __init__(self, free: bool) -> None:
+            self.free = free
+
+        def RegisterHotKey(self, *args: Any) -> int:  # noqa: N802
+            return 1 if self.free else 0
+
+        def UnregisterHotKey(self, *args: Any) -> int:  # noqa: N802
+            return 1
+
+    taken = type("Dlls", (), {"__call__": lambda self, name: User32(False)})()
+    chosen, said = hotkey_for(type("Cfg", (), {"hotkey": "ctrl+alt+space"})(), dlls=taken)
+    assert chosen.name == "ctrl+alt+space"
+    assert "already taken" in said, said
+
+    free = type("Dlls", (), {"__call__": lambda self, name: User32(True)})()
+    chosen, said = hotkey_for(type("Cfg", (), {"hotkey": "ctrl+alt+space"})(), dlls=free)
+    assert chosen.name == "ctrl+alt+space"
+    assert said == "", said
+
+
+def test_a_double_tap_is_never_refused_for_being_taken() -> None:
+    """Two presses of an ordinary key cannot be owned, so there is nothing to fall back from."""
+    from drishti.client.hotkey import hotkey_for
+
+    def no_dlls(name: str) -> Any:
+        raise AssertionError("a double tap asked Windows for a hotkey it cannot register")
+
+    chosen, said = hotkey_for(type("Cfg", (), {"hotkey": "double-ctrl"})(), dlls=no_dlls)
+    assert chosen.name == "double-ctrl"
+    assert said == "", said
