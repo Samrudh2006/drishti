@@ -153,6 +153,6 @@ Not proven here, and not claimed:
 - **A desktop run.** No test in this file touches a real window. That a lesson learned
   on a Windows desktop reaches the next task's prompt is the same code path the tests
   above cover, but it has not been driven on the runner.
-- **A skill matching on his own phrasing.** The nine shipped skills carry the English
+- **A skill matching on his own phrasing.** The twenty-five shipped skills carry the English
   and Telugu-English phrases they were written with; whether his own words select the
   right one is a measurement nobody has taken.

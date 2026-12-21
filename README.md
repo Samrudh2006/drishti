@@ -152,7 +152,7 @@ Three promises hold across all of that, and [what Drishti will and will not do](
 
 ## Skills, and what it learns
 
-A skill is a folder with a `SKILL.md`: a name, the phrases that select it, and the steps to run. Nine of them ship in `skills/`, and a skill someone imports lands in the data folder and replaces the shipped one by name. When a request matches a skill, the planner is given its steps in order as the plan to follow - not a replay of recorded clicks, because replaying clicks under a request that only resembles the one they were recorded for is how a script types into the wrong window.
+A skill is a folder with a `SKILL.md`: a name, the phrases that select it, and the steps to run. Twenty-five of them ship in `skills/`, and a skill someone imports lands in the data folder and replaces the shipped one by name. When a request matches a skill, the planner is given its steps in order as the plan to follow - not a replay of recorded clicks, because replaying clicks under a request that only resembles the one they were recorded for is how a script types into the wrong window.
 
 Every failed line is also written down: one entry per app, verb and error code, with a count and one line saying what to do instead. A line that fails and succeeds on the retry records that, because the retry is the only evidence about what actually fixes that code. The lessons file keeps the error code and never the client's sentence, since the sentence can carry what was typed. `drishti lessons` prints them, `drishti lessons --forget <app>` drops them, and the prompt says plainly that a lesson is never a reason to skip a confirmation.
 
@@ -376,13 +376,13 @@ The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider 
 
 - **Model latency.** No number here contains a model call: every plan in the latency run is scripted.
 - **A run on a laptop.** Every Windows figure is from a shared CI runner at 1024x768 and 100% scaling. Nothing has measured 150% scaling.
-- **A hand-driven session.** Nobody has sat in front of a Windows machine and used this yet; the one desktop that has run it was driven by a scripted planner.
+- **A hand-driven session that finished a task.** On 20 December 2026 a person drove the installed v0.1.9 client on a Windows laptop, and both Notepad requests stopped at the Ollama provider after about 60.8 to 60.9 seconds with zero commands issued (`docs/hand-drive.md`); a second session that day ran the first-run harness and the element probes, and five of its seven checks failed (`docs/real-laptop-evidence.md`). No task has been completed by hand, and the v0.2.0 installer has not been driven by hand at all.
 - **Microphone speech.** The recogniser is measured on recorded clips; the live path has not met a microphone in this build.
 - **Click accuracy under a model.** By-name targeting is 20 of 20 with a scripted planner. There is no accuracy score for the planner, and this file will not invent one.
 
 ## What it does not do yet
 
-- It has not been driven by hand on a real Windows machine. That is the next thing, and it is not a formality.
+- It has not been driven by hand to a finished task on a real Windows machine. The two sessions on a laptop on 20 December 2026 are what exists, and both stopped short: one at the model provider, one at five failing checks.
 - The picture at the top is cropped, and the crop is honest about why: in that build the typed line came out doubled, `drishti click checkdrishti click check`, which is the typing defect 0.1.8 fixes. The whole capture is `assets/screenshot-windows.png` if you want to see it. The client job runs on every release, so the next clean capture replaces the crop with the full frame.
 - A confirmation has not been answered by a person in this build. On a runner the line is refused rather than clicked.
 - The pill is painted in `drishti talk`, which needs a Windows desktop and has not run on one. The pill's window itself has run there, in the `pill-clock` job (`docs/WINDOWS.md`); what has not is a session painting it. The `serve` path that `run.bat` starts feeds the panel from the session now (`tests/test_session_pill.py`), and what has still never happened is a session painting one on a real desktop.
