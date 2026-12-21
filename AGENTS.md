@@ -5,9 +5,9 @@ The Android app has no product name yet. Nothing in the code, resources, package
 name, undecided".
 
 - applicationId and package: `app.voiceagent` (a placeholder, easy to find and replace).
-- The display name lives in exactly one place: `res/values/strings.xml` -> `app_name`.
+- The display name lives in exactly one place: `voiceagent/app/src/main/res/values/strings.xml` -> `app_name`.
 - The launcher icon is one adaptive-icon resource; replacing it is a file swap, not a sweep.
-- Every user-facing string lives in `res/values/strings.xml`.
+- Every user-facing string lives in `voiceagent/app/src/main/res/values/strings.xml`.
 
 ---
 
