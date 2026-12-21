@@ -68,3 +68,37 @@ def test_an_empty_name_stays_empty_and_an_empty_id_changes_nothing() -> None:
 
 def test_spacing_around_the_same_string_is_still_the_same_string() -> None:
     assert without_its_own_id(" 2001 ", "2001") == ""
+
+
+def test_the_reader_drops_it_at_the_call_site_not_only_in_the_helper() -> None:
+    """The helper being right is not the reader being right.
+
+    This exists because the first version of this change shipped the helper and the import
+    and never called it: the change was inert, the unit tests on the helper passed, and only
+    a lint rule caught it. So the reader is called here, on a stub control, on any platform.
+    """
+    from drishti.structure.uia_win import UiaReader
+
+    class Stub:
+        ControlTypeName = "ButtonControl"
+        AutomationId = "2001"
+        Name = "2001"
+        IsEnabled = True
+        IsOffscreen = False
+        IsPassword = False
+
+        def GetCurrentPattern(self, *args: object) -> None:
+            return None
+
+    reader = UiaReader(auto=None, cache=False)
+    element = reader._element(Stub(), 1)
+    assert element is not None
+    assert element.name == "", f"the reader passed the control's own id on as its name: {element.name!r}"
+    assert element.eid == "2001", "the id must stay on the element, where the gate reads it"
+
+    class Captioned(Stub):
+        AutomationId = "button2001"
+        Name = "2001"
+
+    said = reader._element(Captioned(), 1)
+    assert said is not None and said.name == "2001", "a real caption that differs from the id must survive"

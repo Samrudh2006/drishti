@@ -429,6 +429,12 @@ class UiaReader:
             )
             name = self._name(control)
             eid = str(_prop(control, "AutomationId", "CachedAutomationId", "", use_cache=self.cached_read) or "")
+            # A captionless Win32 control comes back with its control id as its Name, and
+            # for a standard control that id is the AutomationId too: the same string
+            # twice, once as the thing to say and once as the thing it is. Saying it is
+            # worse than saying nothing, because it reads as information. The id stays on
+            # the element, where the gate reads it for the risk words.
+            name = without_its_own_id(name, eid)
             enabled = bool(_prop(control, "IsEnabled", "CachedIsEnabled", True, use_cache=self.cached_read))
             offscreen = bool(_prop(control, "IsOffscreen", "CachedIsOffscreen", False, use_cache=self.cached_read))
             rect = _rect_of(control, use_cache=self.cached_read)
