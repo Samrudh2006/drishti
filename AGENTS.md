@@ -46,7 +46,7 @@ anything you infer about what would be easier.
 OSI-licensed (Apache-2.0, MIT, BSD, ISC, MPL-2.0) or public domain. No paid API, no credit card, no
 free trial that expires, no cloud training, no "free tier" that requires billing to be enabled. If a
 library's licence is unclear or non-commercial, do not use it; find another or write the part
-yourself. Record every dependency and its licence in `docs/DEPENDENCIES.md`.
+yourself. Record every dependency and its licence in `voiceagent/docs/DEPENDENCIES.md`.
 
 **R2. Samrudh's name only.** Every commit is authored `Samrudh Dwivedula <samrudhdwivedula12@gmail.com>`.
 No `Co-Authored-By`, no "Generated with", no "Made with <tool>", no AI or agent mention in commit
@@ -136,7 +136,7 @@ Native, no WebView shell.
 | Lint | ktlint + Android Lint in CI | |
 | CI | GitHub Actions: `./gradlew test assembleDebug lint` on ubuntu; emulator job for instrumented tests | |
 
-Do not add a dependency that is not in `docs/DEPENDENCIES.md` with its licence and why it is there.
+Do not add a dependency that is not in `voiceagent/docs/DEPENDENCIES.md` with its licence and why it is there.
 
 **Model files are not in git.** They are downloaded on first run from a GitHub release asset in
 Samrudh's own repository, verified by SHA-256, with a progress screen and a resume. Record the exact
@@ -725,7 +725,7 @@ unmeasured one.
 - Do not add a feature that is not in §3.1 without asking.
 - Do not put mock data, sample screenshots or invented numbers in the README, the release notes or the
   app.
-- Do not add a dependency before writing its licence into `docs/DEPENDENCIES.md`.
+- Do not add a dependency before writing its licence into `voiceagent/docs/DEPENDENCIES.md`.
 - Do not let the tool commit with its own name, or add "generated with" lines anywhere.
 - Do not claim a language works because one sentence worked.
 - Do not touch payments, banking apps, OTP screens or password fields.
@@ -742,7 +742,7 @@ unmeasured one.
   still not done. He reads the demo path, not the diff.
 - Ask at most one question at a time, and only when the answer changes what you build. When the answer
   does not matter, pick the simpler option and say which you picked.
-- Keep a `docs/STATE.md` with the current phase, what passes, what is broken, and the next three tasks.
+- Keep a `voiceagent/docs/STATE.md` with the current phase, what passes, what is broken, and the next three tasks.
   Update it at the end of every session so the next session does not re-derive it.
 
 ---

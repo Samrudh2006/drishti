@@ -59,7 +59,7 @@ voiceagent/app/src/main/assets/voice/
   selftest/*.wav      16 kHz mono, FLEURS dev, CC-BY-4.0
 tools/fetch_models.sh downloads the model files, pinned by sha256
 tools/fetch_jni.sh    downloads the prebuilt sherpa-onnx Android libraries
-docs/dolphin-finetune.md  the plan for replacing Dolphin's Telugu with his own fine-tune
+voiceagent/voice-module/docs/dolphin-finetune.md  the plan for replacing Dolphin's Telugu with his own fine-tune
 src/test/java/com/voice/SeamTest.kt  tests for the seam and for the scoring instrument
 ```
 
@@ -219,7 +219,7 @@ model was one branch in each file plus a config entry, about ten lines.
 
 ## Tests
 
-`src/test/java/com/voice/SeamTest.kt` and `DownloadTest.kt`, fifteen tests, all
+`voiceagent/app/src/test/java/com/voice/SeamTest.kt` and `DownloadTest.kt`, fifteen tests, all
 passing on the JVM:
 
 - the shipped config validates;
@@ -313,7 +313,7 @@ Consequences, stated plainly: Hindi is degraded in this build rather than
 merely imperfect, English must not go through Dolphin (it does not - it goes
 through Moonshine), and the fix is either a language-forcing path in sherpa-onnx
 (not available today), a Hindi-specific model, or the fine-tune described in
-`docs/dolphin-finetune.md`.
+`voiceagent/voice-module/docs/dolphin-finetune.md`.
 
 ## Not measured
 

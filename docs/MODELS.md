@@ -27,7 +27,7 @@ There is no public ONNX Telugu ASR model as of 21 Dec 2026. The IndicConformer H
 exists publicly; the Telugu equivalent does not, and the Hugging Face index carries only NeMo
 `.nemo` checkpoints for Telugu, which need conversion before an ONNX runtime can load them. Until
 that conversion exists, Telugu speech in is the phone's own recogniser, and the durable path is the
-conversion recorded in `voice-module/docs/dolphin-finetune.md`.
+conversion recorded in `voiceagent/voice-module/docs/dolphin-finetune.md`.
 
 ## The Coqui voice
 

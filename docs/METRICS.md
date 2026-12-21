@@ -22,5 +22,5 @@ Reference device: **none yet**. No phone has run this build, so every row that n
 ## What is measured and can be quoted
 
 - The unit test count and the APK size above; both come from the build itself.
-- Model file sizes in `docs/MODELS.md`, measured by HTTP range request against the published files.
+- Model file sizes in `voiceagent/docs/MODELS.md`, measured by HTTP range request against the published files.
 - Nothing about behaviour on a phone. Not one number.
