@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from drishti.client.setup import SetupServer
 from drishti.client.setup_page import PAGE
 
@@ -52,12 +54,30 @@ def test_a_machine_with_no_microphone_is_told_so_and_typing_stays_open(monkeypat
     assert "typed" in answer["why"], answer["why"]
 
 
-def test_a_microphone_that_will_not_open_says_which_one_and_offers_typing() -> None:
+def test_a_microphone_that_will_not_open_says_which_one_and_offers_typing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sentence is about the device, not about the silence.
+
+    This used to call `hear()` and expect the microphone not to open. That was true on a
+    Linux box with no audio device and false on a macOS runner, where PortAudio opens
+    something and hears nothing - so the same code passed on one host and failed on the
+    other for a reason that had nothing to do with it. The device that will not open is
+    the case the sentence exists for, and it is now the case the test drives.
+    """
+    import drishti.voice.mic as mic
+
+    class Refuses:
+        def __init__(self, *_a: object, **_k: object) -> None:
+            raise OSError("PortAudio: no default input device")
+
+    monkeypatch.setattr(mic, "SoundDeviceSource", Refuses)
     setup = SetupServer.__new__(SetupServer)
     answer = setup.hear(seconds=0.5, device=None)
     assert answer["heard"] is False
     assert answer["peak"] == 0.0
-    assert "did not open" in answer["why"] or "no microphone" in answer["why"].lower(), answer["why"]
+    assert "did not open" in answer["why"], answer["why"]
+    assert "type instead" in answer["why"], answer["why"]
 
 
 def test_the_microphone_screen_offers_a_skip_that_names_the_cost() -> None:
