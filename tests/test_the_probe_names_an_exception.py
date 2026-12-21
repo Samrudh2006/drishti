@@ -31,7 +31,7 @@ CRASH = """
 import ctypes
 import sys
 
-sys.path.insert(0, {root!r})
+sys.path.insert(0, __ROOT__)
 from tests import comtypes_probe
 
 installed = comtypes_probe.watch_exceptions()
@@ -56,7 +56,7 @@ HANDLED = """
 import ctypes
 import sys
 
-sys.path.insert(0, {root!r})
+sys.path.insert(0, __ROOT__)
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 signature = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)
@@ -91,7 +91,7 @@ print("the run finished normally after a handled exception")
 PYTHON_EXCEPTIONS = """
 import sys
 
-sys.path.insert(0, {root!r})
+sys.path.insert(0, __ROOT__)
 from tests import comtypes_probe
 
 installed = comtypes_probe.watch_exceptions()
@@ -137,7 +137,7 @@ def test_a_code_faulthandler_would_ignore_still_gets_a_line() -> None:
 
 @WINDOWS_ONLY
 def test_a_real_access_violation_is_named_before_the_process_dies(tmp_path: Path) -> None:
-    code, text = _run_child(CRASH.format(root=str(ROOT)), tmp_path)
+    code, text = _run_child(CRASH.replace("__ROOT__", repr(str(ROOT))), tmp_path)
     assert "the child survived the fault" not in text
     assert code != 0, "the child did not die of the fault"
     assert "code=0xC0000005" in text, text
@@ -146,7 +146,7 @@ def test_a_real_access_violation_is_named_before_the_process_dies(tmp_path: Path
 
 @WINDOWS_ONLY
 def test_a_handled_exception_is_named_and_the_run_finishes(tmp_path: Path) -> None:
-    code, text = _run_child(HANDLED.format(root=str(ROOT)), tmp_path)
+    code, text = _run_child(HANDLED.replace("__ROOT__", repr(str(ROOT))), tmp_path)
     assert "the run finished normally after a handled exception" in text, text
     assert code == 0
     assert "code=0xE0001234" in text, text
@@ -154,7 +154,7 @@ def test_a_handled_exception_is_named_and_the_run_finishes(tmp_path: Path) -> No
 
 @WINDOWS_ONLY
 def test_python_exceptions_write_no_line(tmp_path: Path) -> None:
-    code, text = _run_child(PYTHON_EXCEPTIONS.format(root=str(ROOT)), tmp_path)
+    code, text = _run_child(PYTHON_EXCEPTIONS.replace("__ROOT__", repr(str(ROOT))), tmp_path)
     assert "the run finished normally" in text, text
     assert code == 0
     assert "seh-probe:" not in text, text
