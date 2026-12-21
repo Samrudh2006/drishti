@@ -1889,6 +1889,48 @@ class SetupServer:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _pill_idle(self) -> None:
+                """The pill's resting eye, drawn by the pill's own renderer.
+
+                The Welcome screen shows the thing the person is about to install. A
+                picture of a pill would be a claim; `eye.render` is the same call the
+                design preview makes, at the resting pose, so what is on the page is the
+                widget's own drawing in his palette. The pill's window cannot be started
+                here without opening a surface, so the body around the eye is the page's
+                and the eye is the pill's - and the page says so.
+                """
+                cached = getattr(self, "_pill_png", None)
+                if cached is None:
+                    try:
+                        from io import BytesIO
+
+                        from PIL import Image
+
+                        from drishti.pill import eye, model as pill_model
+                        from drishti.pill.theme import PillTheme
+
+                        theme = PillTheme()
+                        resting = eye.pose(pill_model.PillModel(), 0.0, theme)
+                        # `eye.draw` looks for the canvas it is handed in the shape the
+                        # pill's window uses (`_image`), and a bare PIL image exposes
+                        # `.im` instead, which is the raw core and cannot composite. One
+                        # wrapper is enough to give it the canvas it expects, and it is
+                        # the same drawing code the pill runs.
+                        class _Canvas:
+                            def __init__(self, picture: Any) -> None:
+                                self._image = picture
+
+                        image = Image.new("RGBA", (192, 96), (0, 0, 0, 0))
+                        eye.draw(_Canvas(image), (0, 0, 192, 96), resting, theme)
+                        buffer = BytesIO()
+                        image.save(buffer, format="PNG")
+                        cached = buffer.getvalue()
+                    except Exception:  # noqa: BLE001 - a missing pillow is a 404, not a crash
+                        self._json(HTTPStatus.NOT_FOUND, {"error": "no pill preview on this machine"})
+                        return
+                    self._pill_png = cached
+                self._send(HTTPStatus.OK, cached, "image/png")
+
             def _asset(self, name: str) -> None:
                 """His marks, served from the package that already ships them.
 
@@ -1971,6 +2013,9 @@ class SetupServer:
                 rest = self._rest(urlsplit(self.path).path)
                 if rest in ("", "/"):
                     self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
+                    return
+                if rest == "pill/idle":
+                    self._pill_idle()
                     return
                 if rest.startswith("assets/"):
                     self._asset(rest[len("assets/"):])
