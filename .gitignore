@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+*.apk
+voice-module/models/*.onnx
+.git-broken/
+
+# bytecode from running the export scripts
+__pycache__/
+*.pyc
+
+# native libraries fetched by voice-module/tools/fetch_jni.sh
+app/src/main/jniLibs/
