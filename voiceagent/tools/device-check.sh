@@ -82,8 +82,12 @@ if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
   kill "$sampler" "$logcat_pid" 2>/dev/null || true
   echo "ACCESSIBILITY: what the manager said while the test ran, last 60 lines:" >&2
   tail -60 a11y-while-testing.log >&2 || true
-  echo "ACCESSIBILITY: the service's own crash, if there was one:" >&2
-  grep -iE "FATAL|AndroidRuntime|AgentAccessibility|Crashed|Unable to start service" logcat-while-testing.log | tail -80 >&2 || true
+  echo "ACCESSIBILITY: the crash buffer, unfiltered:" >&2
+  adb logcat -d -b crash | tail -120 >&2 || true
+  echo "ACCESSIBILITY: every logcat line from the app's own process during the test:" >&2
+  grep -E "app\.drishti|AgentAccessibility" logcat-while-testing.log | tail -200 >&2 || true
+  echo "ACCESSIBILITY: the lines that name a death:" >&2
+  grep -iE "FATAL|AndroidRuntime|died|ANR|killed|Crashed|Unable to start service" logcat-while-testing.log | tail -80 >&2 || true
   echo "ACCESSIBILITY: logcat during the test, accessibility and package lines:" >&2
   grep -iE "accessibility|AgentAccessibility|app\.drishti" logcat-while-testing.log | tail -60 >&2 || true
   echo "ACCESSIBILITY: the instrumented test failed. The settings now:" >&2
