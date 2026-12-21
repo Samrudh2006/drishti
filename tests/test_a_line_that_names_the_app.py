@@ -32,10 +32,22 @@ def test_a_shortcut_is_named_by_the_program_behind_it(monkeypatch: Any) -> None:
     assert stub.open_target("notepad") == "notepad.exe"
 
 
-def test_a_shortcut_that_cannot_be_read_keeps_its_path() -> None:
-    """No program found is not a reason to name one this build has never seen."""
+def test_a_shortcut_that_cannot_be_read_is_named_by_the_name() -> None:
+    """The Start Menu's Notepad entry reads as nothing on the runner: the name still opens.
+
+    A path is not a thing the client can use the way it uses a name, and a plan carrying
+    one says where a menu entry lives rather than what runs. This is the case the runner
+    hit - `shortcuts.target()` returns nothing for that shortcut, and the client's own
+    note says so.
+    """
     stub = Bare([AppEntry("Notepad", SHORTCUT)])
-    assert stub.open_target("notepad") == SHORTCUT
+    assert stub.open_target("notepad") == "Notepad"
+
+
+def test_the_line_a_frame_is_checked_against_is_the_one_that_goes_out() -> None:
+    """The harness compares `open "Notepad"` with what the client carried."""
+    stub = Bare([AppEntry("Notepad", SHORTCUT)])
+    assert f'open "{stub.open_target("notepad")}"' == 'open "Notepad"' 
 
 
 def test_a_program_is_named_by_its_file(monkeypatch: Any) -> None:

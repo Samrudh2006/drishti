@@ -174,7 +174,9 @@ def leaf(path: str) -> str:
     return re.split(r"[\\/]", path.strip())[-1]
 
 
-def open_line_target(target: str, read_shortcut: Callable[[str], str] | None = None) -> str:
+def open_line_target(
+    name: str, target: str, read_shortcut: Callable[[str], str] | None = None
+) -> str:
     """What an `open` line should name for this entry: the app, not where Windows files it.
 
     The brain used to send the path its index found, so `open "Notepad"` reached the
@@ -186,13 +188,19 @@ def open_line_target(target: str, read_shortcut: Callable[[str], str] | None = N
     was called foreign by the harness check (run 50713624821, our-engine (typing) job
     156489550937).
 
-    So an app is named by the program it starts. A shortcut that cannot be read keeps its
-    path, because that path is the one route left to it: the client reads the shortcut
-    itself and falls back to its own table. Naming a program this build could not find
-    would be a refusal where today there is a launch.
+    So an app is named by the program it starts, and when the program cannot be read it
+    is named by the name the person said. A path is never the answer: the client cannot
+    use one the way it uses a name, and a plan that carries one says where a menu entry
+    lives.
+
+    The Start Menu's own Notepad entry is the case that proved this: on the Windows
+    runner `shortcuts.target()` reads nothing out of it (the client says so in its own
+    note - "names no program this can read; the name notepad.exe is known here"), so a
+    path was kept and the frame check called the plan foreign. The name is what the
+    client resolves, by its own table and then the shell.
     """
     if not target.lower().endswith(".lnk"):
-        return leaf(target) or target
+        return leaf(target) or name or target
     if read_shortcut is not None:
         read: Callable[[str], str] = read_shortcut
     else:
@@ -201,8 +209,8 @@ def open_line_target(target: str, read_shortcut: Callable[[str], str] | None = N
         read = shortcuts.target
     program = read(target)
     if program:
-        return leaf(program) or target
-    return target
+        return leaf(program) or name or target
+    return name or target
 
 
 def _ask_which(names: str, language: str) -> str:

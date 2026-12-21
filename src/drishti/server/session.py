@@ -3305,7 +3305,7 @@ class Session:
             # A document or a link is opened by its own address: there is no app name
             # for it, and the client's job is to hand the address to the shell.
             return entry.target
-        return launcher.open_line_target(entry.target)
+        return launcher.open_line_target(entry.name, entry.target)
 
     def _unfinished_app_note(self, name: str = "") -> str:
         """The sentence for a name the index could not be asked about, or "" when it could.
