@@ -215,6 +215,10 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
         raise ValueError("shard selects no test files")
     env = dict(os.environ)
     env["DRISHTI_SHARD_JOURNAL"], env["DRISHTI_SHARD_FATAL"], env["DRISHTI_COM_PROBE_FILE"] = map(str, (journal, fatal, com))
+    # The breadcrumb: the last UI Automation call written before the call that faults. The
+    # abort leaves no faulthandler record (it is an access violation, 0xC0000005), so the
+    # only thing that survives is what was flushed before it.
+    env["DRISHTI_UIA_BREADCRUMB"] = str(evidence / "uia-breadcrumb.log")
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), str(ROOT / "src"), env.get("PYTHONPATH"))))
     entry = [sys.executable, "-u", __file__, "_child", "-o", "addopts="]
@@ -270,6 +274,14 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
         outcome = "incomplete"
         aborts = None
     death = death_record(evidence, actual) if outcome == "primary_abort" else {}
+    if death:
+        crumb = evidence / "uia-breadcrumb.log"
+        if crumb.is_file():
+            lines = crumb.read_text(encoding="utf-8", errors="replace").splitlines()
+            death["uia_last_calls"] = lines[-20:]
+            print("WINDOWS SHARD: the last UI Automation calls before the fault:")
+            for line in lines[-20:]:
+                print(f"  {line}")
     if death:
         print(f"WINDOWS SHARD: the process died with {death.get('windows_hex')}; the machine's "
               f"own record is in death.json and printed below.")

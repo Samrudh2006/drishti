@@ -13,12 +13,36 @@ vtable index crashes the user's machine, and this is not the place to be clever.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from typing import Any, Iterable
 
 from .elements import Element, Rect, ROLE_ACTIONS, dump
 from .reader_worker import Worker
+
+# A breadcrumb for the one failure this module cannot catch. A UIA call on a window that has
+# gone faults with an access violation, which is not an exception: no `except` sees it and
+# faulthandler writes nothing, so the shard process simply disappears with 0xC0000005 and the
+# journal stops mid-test (runs 50869089633, 50873491299, 50881934424). This writes the call
+# about to be made to a file and flushes it before the call, so the last line that survives is
+# the call that killed the process. Off unless DRISHTI_UIA_BREADCRUMB names a file.
+BREADCRUMB_ENV = "DRISHTI_UIA_BREADCRUMB"
+
+
+def breadcrumb(what: str) -> None:
+    """Record the call about to be made, before it can take the process with it."""
+    path = os.environ.get(BREADCRUMB_ENV)
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{time.time():.3f} pid={os.getpid()} {what}\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError:
+        return
+
 
 # How deep a walk goes, and how many elements it may return in total.
 #
@@ -201,6 +225,7 @@ class UiaReader:
             )
         auto = self.auto()
         if not title_contains:
+            breadcrumb("GetForegroundControl")
             return auto.GetForegroundControl()
         # The handle comes from user32, then UI Automation is asked for that window.
         # This used to walk `GetRootControl().GetChildren()` and match on Name, and that
@@ -227,12 +252,14 @@ class UiaReader:
         # gets ReaderDied. If this reintroduces a fault, that is the next thing to look at.
         api = _load("user32")
         for found in list_windows(titles=False):
+            breadcrumb(f"title hwnd={found.hwnd:#x}")
             try:
                 title = _title(api, found.hwnd)
             except Exception:
                 continue
             if title_contains.lower() not in title.lower():
                 continue
+            breadcrumb(f"ControlFromHandle hwnd={found.hwnd:#x}")
             try:
                 return auto.ControlFromHandle(found.hwnd)
             except Exception:
@@ -253,6 +280,7 @@ class UiaReader:
         if auto is None:
             return ""
         try:
+            breadcrumb(f"ControlFromHandle hwnd={hwnd:#x} (window)")
             element = auto.ControlFromHandle(hwnd)
             return str(getattr(element, "CurrentName", "") or "")
         except Exception:
@@ -370,6 +398,7 @@ class UiaReader:
             cached = getattr(control, "GetCachedChildren", None)
             if cached is not None:
                 return list(cached() or [])
+        breadcrumb(f"GetChildren {type(control).__name__}")
         return list(control.GetChildren() or [])
 
     def _name(self, control: Any) -> str:
@@ -601,6 +630,7 @@ def invoke_named(auto: Any, name: str, *, title_contains: str = "") -> tuple[boo
         if current.casefold() == wanted:
             return invoke(control)
         try:
+            breadcrumb(f"GetChildren {type(control).__name__} (walk)")
             queue.extend(list(control.GetChildren() or []))
         except Exception:
             continue

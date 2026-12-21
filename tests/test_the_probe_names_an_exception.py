@@ -111,9 +111,13 @@ print("the run finished normally")
 def _run_child(script: str, tmp_path: Path) -> tuple[int, str]:
     """Run the script with its stderr in a file, and hand back the exit code and that file."""
     log = tmp_path / "child.log"
+    # Both streams into the one file. The probe writes its line to stderr, and the scripts
+    # print what happened to stdout - so reading only stderr meant the three tests that
+    # expect "the run finished normally" could never see it (run 50881934424, shard 3).
     with log.open("wb") as sink:
         done = subprocess.run(
-            [sys.executable, "-c", script], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=sink, timeout=120
+            [sys.executable, "-c", script], cwd=str(ROOT),
+            stdout=sink, stderr=subprocess.STDOUT, timeout=120,
         )
     return done.returncode, log.read_text(encoding="utf-8", errors="replace")
 
