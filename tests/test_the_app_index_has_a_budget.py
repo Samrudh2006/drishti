@@ -242,8 +242,10 @@ def test_the_quick_list_answers_and_the_deep_walk_waits_for_a_miss(monkeypatch: 
             return launcher.ScanReport(seconds=0.4, entries=1)
         return launcher.ScanReport(seconds=60.0, entries=9)
 
-    def fake_quick() -> list[Any]:
-        walked.append("quick")
+    def fake_quick(**kwargs: Any) -> list[Any]:
+        # The quick walk is handed a deadline now, so a stand-in that takes no keyword
+        # would be testing a signature the product no longer has.
+        walked.append(f"quick:{kwargs.get('budget_s')}")
         return [CHROME]
 
     def fake_deep(**kwargs: Any) -> list[Any]:
@@ -263,7 +265,7 @@ def test_the_quick_list_answers_and_the_deep_walk_waits_for_a_miss(monkeypatch: 
         await session.app_index_built()
         # A name the quick list holds opens, and the install trees are not walked for it.
         assert session.open_target("chrome"), "a name the quick list holds did not open"
-        assert walked == ["quick"], f"a name the quick list holds still walked the trees: {walked}"
+        assert walked == ["quick:8.0"], f"a name the quick list holds still walked the trees: {walked}"
         assert getattr(session, "_app_index_deep", None) is None, "the deep walk started with nothing missing"
 
         # A miss earns the walk, and the sentence says the true state while it runs.
@@ -274,7 +276,7 @@ def test_the_quick_list_answers_and_the_deep_walk_waits_for_a_miss(monkeypatch: 
         assert "deeper list is still being read" in str(refused.value), str(refused.value)
         assert getattr(session, "_app_index_deep", None) is not None, "the miss did not start the deep walk"
         await session._app_index_deep
-        assert walked == ["quick", "deep:60.0"], f"the miss did not walk the trees: {walked}"
+        assert walked == ["quick:8.0", "deep:60.0"], f"the miss did not walk the trees: {walked}"
 
         # The name the quick list missed now opens, from the list the walk replaced.
         # The line names the program, not the path the walk found it at - what this test
