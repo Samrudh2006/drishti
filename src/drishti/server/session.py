@@ -3427,7 +3427,11 @@ class Session:
                 await self.fresh()
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
-                    raise instant.InstantError("No screen frame yet: Drishti needs Screen Recording to act.")
+                    if sys.platform == "darwin":
+                        raise instant.InstantError("No screen frame yet: Drishti needs Screen Recording to act.")
+                    raise instant.InstantError(
+                        "No screen frame yet: wait for the client to send a screen capture and try again."
+                    )
                 # A numbered click needs the app's own list; a session without one
                 # (a harness, a client that sends no table) still plans every other
                 # family, and the numbered family refuses in words.

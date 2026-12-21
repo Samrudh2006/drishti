@@ -266,7 +266,8 @@ class Hub:
         except MissingKey as exc:
             await s.emit("error", code="missing_key", message=str(exc))
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError, SyntaxError,
-                struct.error, OSError):
+                struct.error, OSError) as exc:
+            print(f"bad_event: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr, flush=True)
             await s.emit("error", code="bad_event", message="Invalid event or busy session")
 
     async def revoke_all(self) -> int:
