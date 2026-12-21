@@ -1011,8 +1011,8 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
                     "role": el.role or "control",
                     "x": int(round(rect.x * sx)),
                     "y": int(round(rect.y * sy)),
-                    "w": max(1, int(round(rect.w * sx))),
-                    "h": max(1, int(round(rect.h * sy))),
+                    "w": max(1, int(round(rect.width * sx))),
+                    "h": max(1, int(round(rect.height * sy))),
                     "enabled": bool(el.enabled),
                 }
                 if el.name:
