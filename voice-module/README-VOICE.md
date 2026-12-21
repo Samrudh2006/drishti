@@ -81,10 +81,9 @@ because the system voice is not ours and can change under us.
 
 Switching is `"tts": { "engine": "onnx-coqui" }` plus the two file paths, which
 are already in `voice_config.json`. That path also needs
-`com.microsoft.onnxruntime:onnxruntime-android` in Gradle, and the fp16 model in
-`voiceagent/app/src/main/assets/voice/coqui-te/`. **That directory is not in this repository and
-will not be:** model weights are excluded by design, because they are 58 MB of non-source that
-belongs in a release asset with a published sha256. The voice is off by default and this build
+`com.microsoft.onnxruntime:onnxruntime-android` in Gradle, and the fp16 model in the coqui-te model directory under the app's assets. **That directory is not
+in this repository and will not be:** model weights are excluded by design, because they are 58 MB of
+non-source that belongs in a release asset with a published sha256. The voice is off by default and this build
 speaks through the phone's own TTS engine. See `voiceagent/docs/MODELS.md`.
 
 The system engine's own numbers - which languages it reports and its time to

@@ -31,9 +31,9 @@ conversion recorded in `voiceagent/voice-module/docs/dolphin-finetune.md`.
 
 ## The Coqui voice
 
-`voiceagent/app/src/main/assets/voice/coqui-te/` **is not in this repository and will not be**. The
-weights are excluded deliberately: they are not source, they are 58 MB, and they belong in a release
-asset with a published sha256 if they ever ship. The voice is off by default; the phone's own TTS is
+The coqui-te model directory under the app's assets **is not in this repository and will not be**.
+The weights are excluded deliberately: they are not source, they are 58 MB, and they belong in a
+release asset with a published sha256 if they ever ship. The voice is off by default; the phone's own TTS is
 the voice this build speaks with. Anything that needs the model file has to fetch it and verify its
 hash first.
 

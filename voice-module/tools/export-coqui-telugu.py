@@ -59,7 +59,6 @@ onnxruntime, onnx.
 
 import argparse
 import os
-import subprocess
 import sys
 import urllib.request
 
@@ -179,7 +178,7 @@ def main():
         print(f"{tag}: {len(audio) / 22050:.2f} s -> coqui-telugu-{tag}.wav")
         return audio
 
-    fp32 = synth(args.out, "fp32")
+    synth(args.out, "fp32")
 
     # fp16 is the size lever that works; dynamic int8 does not touch the
     # convolutional decoder, which is where this model's bytes are.
