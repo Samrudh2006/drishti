@@ -47,7 +47,18 @@ ALLOWED: dict[str, str] = {
 # explicit relative link. Anything else in backticks (`act/`, `/api/tags`,
 # `favicon-16/24/32/48.png`) is a name or a URL path, not a claim about a file,
 # and counting those would bury the real ones.
-TOP = ("src", "tests", "scripts", "docs", "packaging", "protocol", "clients", "skills", "evals", "assets", ".github")
+#
+# `voiceagent` is here because a directory that is not in this tuple is a directory whose
+# documents are not checked at all, and the first version of this change proved it the
+# expensive way: with the Android tree at the root and `voiceagent` missing from the
+# tuple, a line claiming `voiceagent/docs/NOT-A-FILE.md` was planted in a tracked
+# document and the count did not move - 573 references, 0 unexplained, and the six real
+# ones had stopped being counted rather than being resolved. A guard that stops looking
+# at part of the tree is wrong about that part and nobody knows.
+TOP = (
+    "src", "tests", "scripts", "docs", "packaging", "protocol", "clients", "skills", "evals", "assets", ".github",
+    "voiceagent",
+)
 BACKTICK = re.compile(r"`((?:" + "|".join(TOP) + r")/[A-Za-z0-9_./\-]+)`")
 LINK = re.compile(r"\]\((\.{1,2}/[A-Za-z0-9_./\-]+\.(?:md|py|json|yml|yaml|txt|png|svg|mp4|html))\)")
 

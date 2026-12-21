@@ -1,0 +1,49 @@
+{
+ "source": "FLEURS dev (google/fleurs, CC-BY-4.0), 16 kHz mono, trimmed to the shortest clips per language",
+ "clips": [
+  {
+   "asset": "voice/selftest/te-1.wav",
+   "language": "te",
+   "text": "ఈ రహస్య గ్రామాన్ని చుట్టి రావడానికి ఒక అరగంట సమయం పడుతుంది."
+  },
+  {
+   "asset": "voice/selftest/te-2.wav",
+   "language": "te",
+   "text": "అది నాకు అర్థం కాలేదు. ఖచ్చితంగా న్యాయం కాదు."
+  },
+  {
+   "asset": "voice/selftest/hi-1.wav",
+   "language": "hi",
+   "text": "कुतूहल गाँव में आधे घंटे टहलना समय की हानि नहीं है।"
+  },
+  {
+   "asset": "voice/selftest/hi-2.wav",
+   "language": "hi",
+   "text": "अर्जेंटीना दुनिया में सबसे अच्छी पोलो टीम और खिलाड़ियों के लिए जाना जाता है."
+  },
+  {
+   "asset": "voice/selftest/en-1.wav",
+   "language": "en",
+   "text": "Then, Lakkha Singh took the lead in singing the bhajans."
+  },
+  {
+   "asset": "voice/selftest/en-2.wav",
+   "language": "en",
+   "text": "The East African Islands are in the Indian Ocean off the eastern coast of Africa."
+  }
+ ],
+ "tts": [
+  {
+   "language": "te",
+   "text": "సంగీతం ప్లే చేయి"
+  },
+  {
+   "language": "hi",
+   "text": "संगीत चलाओ"
+  },
+  {
+   "language": "en",
+   "text": "Play the music"
+  }
+ ]
+}
