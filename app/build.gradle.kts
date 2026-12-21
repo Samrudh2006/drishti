@@ -7,7 +7,7 @@ android {
     namespace = "app.voiceagent"
     compileSdk = 34
     defaultConfig {
-        applicationId = "app.voiceagent"
+        applicationId = "app.drishti"
         minSdk = 26
         targetSdk = 34
         versionCode = 4

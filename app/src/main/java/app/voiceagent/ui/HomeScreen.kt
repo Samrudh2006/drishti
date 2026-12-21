@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,14 +59,18 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize().background(Palette.Ink)) {
+    // The header belongs at the top of the screen; what sits between it and Settings is centred in
+    // the space that is left, so a short page reads as composed rather than pinned and abandoned.
+    Box(modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
+        Header()
+    }
     Column(
         modifier = Modifier
             .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        Header()
         StatePanel(state)
         // While a plan is waiting for a yes, the card carries the sentence; printing it twice is
         // the same sentence in two places.
@@ -80,7 +85,9 @@ fun HomeScreen(
             )
         }
         plan?.let { PlanCard(it, onConfirm, onCancel) }
-        CommandRow(phrase, onPhraseChange, onRun)
+        // With a confirmation on screen there is exactly one decision, and it is yes or no. The
+        // command row and its Run button leave the screen until that decision is made.
+        if (plan == null) CommandRow(phrase, onPhraseChange, onRun)
         // With a confirmation on screen there is one decision, yes or no. Speak steps back to a
         // quiet outline so it cannot compete with Confirm.
         val speakingIsPrimary = state != AgentState.CONFIRM
@@ -226,7 +233,8 @@ private fun StepRow(step: StepView) {
         StepStatus.PENDING -> R.string.step_pending
     }
     val colour = when (step.status) {
-        StepStatus.DONE -> Palette.Leaf
+        // Leaf on ink is too dark to read at a glance, and this word is the proof a step landed.
+        StepStatus.DONE -> Palette.Cream
         StepStatus.FAILED -> Palette.Kumkum
         StepStatus.RUNNING -> Palette.Marigold
         else -> Palette.CreamQuiet
@@ -237,7 +245,7 @@ private fun StepRow(step: StepView) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (icon != 0) {
-            Image(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+            Image(painter = painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
         }
         Text(
             text = "${step.id}. ${step.text}",
@@ -245,7 +253,12 @@ private fun StepRow(step: StepView) {
             color = if (step.status == StepStatus.NOT_RUN) Palette.CreamQuiet else Palette.Cream,
             modifier = Modifier.weight(1f),
         )
-        Text(stringResource(word), style = MaterialTheme.typography.bodySmall, color = colour)
+        Text(
+            text = stringResource(word),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (step.status == StepStatus.DONE) androidx.compose.ui.text.font.FontWeight.Medium else null,
+            color = colour,
+        )
     }
 }
 
