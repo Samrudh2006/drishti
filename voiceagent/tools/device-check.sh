@@ -62,6 +62,22 @@ adb shell dumpsys package app.drishti | grep -A2 -i "AccessibilityService" | hea
 echo "ACCESSIBILITY: what the system says it has bound:"
 adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled|installed" | head -30 || true
 
+# Gating, and the thing the product actually claims: the service is bound and it can see a
+# real window. On run 50834880899 this dump held `Bound services:{Service[label=Drishti...]}`
+# and an accessibility window titled Drishti of type TYPE_APPLICATION, focused, so the
+# service was reading a real screen at that moment - and the instrumented test that ran
+# thirty seconds later still failed to see it. The difference between the two is Gradle
+# reinstalling both APKs underneath the bound service, which is why the test below is run
+# with `am instrument` on the APKs this script installed instead of through
+# `connectedDebugAndroidTest`. If this check fails, the service does not bind on this image
+# and nothing after it is worth reading.
+if ! adb shell dumpsys accessibility | grep -q "title=Drishti"; then
+  echo "ACCESSIBILITY: the service is not reading the app's window before the test, so the bind did not happen on this image" >&2
+  adb shell dumpsys accessibility >&2 || true
+  exit 1
+fi
+echo "ACCESSIBILITY: the service is bound and reading the app's window before the test"
+
 # The manager's own view WHILE the test runs. The dump below this line is taken after
 # Gradle has uninstalled the package, so it can only ever show an empty list - three red
 # runs were read as "nothing was ever written" for exactly that reason, and the test's own
@@ -78,7 +94,24 @@ logcat_pid=$!
 ) > a11y-while-testing.log 2>&1 &
 sampler=$!
 
-if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
+# The test APK is installed once, here, and the app APK was installed at the top of this
+# script. `connectedDebugAndroidTest` is deliberately not used: it reinstalls both APKs
+# immediately before it starts the instrumentation, and that reinstall is what killed the
+# process holding the bound service on every run so far. `am instrument` attaches to the
+# app process that is already running with the service bound, which is the state a person's
+# phone is in when they turn the service on.
+test_apk=$(find app/build/outputs/apk/androidTest -name '*androidTest*.apk' | head -1)
+if [ -z "$test_apk" ]; then
+  echo "ACCESSIBILITY: assembleDebugAndroidTest produced no test APK, so this check cannot run" >&2
+  exit 1
+fi
+adb install -r "$test_apk"
+
+adb shell am instrument -w -r -e class app.voiceagent.ServiceSmokeTest \
+  app.drishti.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1 || true
+cat instrument.out
+
+if ! grep -q "^OK (" instrument.out; then
   kill "$sampler" "$logcat_pid" 2>/dev/null || true
   echo "ACCESSIBILITY: what the manager said while the test ran, last 60 lines:" >&2
   tail -60 a11y-while-testing.log >&2 || true
