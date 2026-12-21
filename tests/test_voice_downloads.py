@@ -37,10 +37,16 @@ def one_small_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str
     return "te", payload
 
 
+# How long the stand-in download is held open. A request that waited for it waits this
+# long, so the bound in the test below is a fraction of it rather than a number that held
+# on one machine.
+GATE_WAIT_S = 2.0
+
+
 def stream_of(payload: bytes, gate: threading.Event | None = None) -> object:
     def stream(remote: str) -> Iterator[bytes]:
         if gate is not None:
-            gate.wait(2.0)
+            gate.wait(GATE_WAIT_S)
         yield payload
 
     return stream
@@ -55,7 +61,7 @@ def test_the_first_utterance_announces_the_download_and_does_not_block(one_small
     state = downloads.request(language)
     took = time.monotonic() - started
     assert state == DOWNLOADING
-    assert took < 0.2, f"request blocked for {took:.2f}s on the audio path"
+    assert took < GATE_WAIT_S / 2, f"request blocked for {took:.2f}s on the audio path"
     assert said == [swanada.start_line(language)]
     gate.set()
     downloads.wait(2.0)

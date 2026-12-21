@@ -77,10 +77,13 @@ def test_a_worker_that_will_not_stop_is_reported_not_waited_on_for_ever() -> Non
     bridge = AudioBridge(session).start()
     bridge.on_block(b"one", 0.5)
     time.sleep(0.05)
+    timeout_s = 0.2
     began = time.monotonic()
-    bridge.close(timeout_s=0.2)
+    bridge.close(timeout_s=timeout_s)
     took = time.monotonic() - began
-    assert took < 2.0, f"close() waited {took:.1f}s on a worker that would not stop"
+    # Ten times the timeout it was given, not a flat two seconds: the rule is that close()
+    # comes back about when it said it would, and the number moves with that promise.
+    assert took < timeout_s * 10, f"close() waited {took:.1f}s on a worker that would not stop"
     # And when the session lets go, the worker it reported does stop: the report is not
     # a licence to strand a thread.
     session.release.set()

@@ -225,7 +225,8 @@ def test_the_first_action_does_not_wait_for_the_rest_of_the_reply() -> None:
     action at the far side of that gap; acting as the line completes puts it at
     the near side.
     """
-    provider = SlowReply(['click 10 20', 'done "clicked"'], gap_s=0.6)
+    gap_s = 0.6
+    provider = SlowReply(['click 10 20', 'done "clicked"'], gap_s=gap_s)
     sink = Sink()
     brain = make_brain(provider, sink)
 
@@ -234,7 +235,7 @@ def test_the_first_action_does_not_wait_for_the_rest_of_the_reply() -> None:
     assert sink.first_at is not None, "nothing reached the client at all"
     to_first_action = sink.first_at - started
     print(f"\ntime to first action: {to_first_action * 1000:.0f} ms (reply gap 600 ms)")
-    assert to_first_action < 0.4, (
+    assert to_first_action < gap_s / 2, (
         f"the first action waited {to_first_action * 1000:.0f} ms, which is the whole reply "
         "and not the first line of it"
     )

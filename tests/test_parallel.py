@@ -74,7 +74,8 @@ def test_the_partition_keeps_the_order_of_the_screen_work() -> None:
 
 
 def test_three_file_asks_run_at_the_same_time(store: TaskStore) -> None:
-    lane = ParallelLane(store, run_one=slow(0.2))
+    one_wait = 0.2
+    lane = ParallelLane(store, run_one=slow(one_wait))
     goals = ["make me a docx about tea", "make me a sheet about rent", "make me a pptx about the plan"]
 
     async def go() -> list:
@@ -84,9 +85,10 @@ def test_three_file_asks_run_at_the_same_time(store: TaskStore) -> None:
     results = asyncio.run(go())
     elapsed = time.monotonic() - started
     assert [r.ok for r in results] == [True, True, True]
-    # One after another would be 0.6 s. Three at once is one wait, with room for a
-    # loaded runner.
-    assert elapsed < 0.45
+    # One after another would be three waits. Three at once is one wait plus whatever the
+    # runner adds, and two waits is the line: a runner slow enough to cross it is slow
+    # enough that the result means nothing anyway.
+    assert elapsed < 2 * one_wait
     assert [t.status for t in store.list()] == ["done", "done", "done"]
 
 
