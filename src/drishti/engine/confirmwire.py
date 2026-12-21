@@ -103,6 +103,11 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         if before is not None:
             extra["binding"] = before.binding(point)
     print(f"confirmation: waiting for a reply to {cmd_id} (up to {question.window():.0f} s)", file=sys.stderr, flush=True)
+    # The turn's clock gets the question and the answer, so the wait a person owned and
+    # the wait the product still had after it are two numbers instead of one exclusion.
+    turn = getattr(session, "spoken", None)
+    if turn is not None:
+        turn.mark("question")
     reply = await session.request(
         key,
         "confirm.request",
@@ -113,6 +118,8 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         countdown_s=question.window(),
         **extra,
     )
+    if turn is not None:
+        turn.mark("answered")
     if isinstance(reply, dict) and reply.get("unavailable") is True:
         await session.label("Working")
         return unavailable("The client could not show an interactive confirmation window.")
@@ -140,6 +147,8 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
             approved, why = False, "the control or focus changed while I was asking"
     if approved and (session.cmd_id != cmd_id or getattr(session, "stopping", False)):
         approved, why = False, "the command stopped waiting for an answer"
+    if turn is not None:
+        turn.answer = "yes" if approved else "no"
     await session.label("Working")
     if not approved:
         print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
