@@ -21,10 +21,12 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). Five of the 96 files are byte for byte: .gitignore, deny.toml, rustfmt.toml and
-  two fixtures (core/fixtures/frame.jpg, linux/fixtures/gtk_fixture.py). 61 differ and 30
-  are ours alone; the phases below name what changed and why, and the file-by-file truth
-  is a diff against the pinned commit rather than this paragraph. The clients stay a
+  MIT). Every file under clients/ that differs from the pinned commit is named in the list
+  below with the phase that changed it, and the files that list does not name are unchanged -
+  today .gitignore, deny.toml, rustfmt.toml, core/fixtures/frame.jpg and
+  linux/fixtures/gtk_fixture.py, which is configuration and fixtures and no source file.
+  The list is derived from the tree by a test that compares every file against the pinned
+  commit, so it cannot go stale the way a count in this paragraph would. The clients stay a
   derivative work of the pinned tree even where every file in it has been changed: most of
   the directory still descends from that commit, so the upstream notice in NOTICE is required
   for the directory as a whole, not only for the files that are still unchanged. The phases, in
@@ -544,12 +546,13 @@ Patched upstream files (our changes, not upstream's)
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four files that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
-    * 5 of the 96 files under clients/ are byte-identical to the pinned commit, and
-      all five are configuration or fixtures: .gitignore, deny.toml, rustfmt.toml,
-      core/fixtures/frame.jpg and linux/fixtures/gtk_fixture.py. No source file is
-      untouched. 61 differ, 30 exist only here, and 18 of the 84 files the pinned
-      commit carries are gone. Counted file by file against the pinned checkout on
-      2026-12-21 at `a4951c86`. protocol/drishti-protocol.v1.json began as the
+    * The list above is the whole of it: every file under clients/ that differs from
+      the pinned commit is named there, and the ones it does not name are unchanged -
+      today .gitignore, deny.toml, rustfmt.toml, core/fixtures/frame.jpg and
+      linux/fixtures/gtk_fixture.py. No source file is untouched, and the list is
+      asserted against the tree by `tests/test_documented_provenance.py` rather than
+      counted here, because a count in prose went stale for weeks and said this tree
+      was 74 of 84 upstream's when it was not. protocol/drishti-protocol.v1.json began as the
       pinned document, renamed with nothing else changed (88cda93), then took our
       own name in its ids (ae29ec6), the selection events (9d89213), the confirm
       fields (2e871cf) and the focus fields (4f4b30d), so it is no longer the
