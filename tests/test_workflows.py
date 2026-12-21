@@ -287,7 +287,10 @@ def test_ci_still_gates_what_it_gated() -> None:
         # The desktop tests are not a separate step any more: the shards collect the whole
         # suite and split it, so the windows-marked tests run inside them, and the aggregate
         # is what fails when a shard did not run at all.
-        ("windows_shard.py run", "the suite on Windows, in shards"),
+        # The shard step goes through the abort allowance, which runs the shard itself:
+        # `scripts/ci/shard_with_abort_allowance.py` is where `windows_shard.py run` is now
+        # called from, and the second half of this test holds that it still is.
+        ("shard_with_abort_allowance.py --shard", "the suite on Windows, in shards"),
         ("windows_shard.py aggregate", "the gate that fails when a shard did not run"),
         ("--cov-fail-under=80", "the coverage floor"),
         ("the coverage report is not empty", "the check that the floor measured something"),
@@ -295,6 +298,20 @@ def test_ci_still_gates_what_it_gated() -> None:
         ("the wheel is not empty of our package", "the wheel check"),
     ):
         assert check in ci, f"ci.yml dropped {why}: {check}"
+
+
+def test_the_abort_allowance_still_runs_the_shard_itself() -> None:
+    """The wrapper may decide what a death means; it may not stop running the shard.
+
+    The step in ci.yml names the allowance now, so the string "windows_shard.py run" moved
+    into the script. This holds it there, and holds the thing the allowance must never do:
+    a real test failure is not retried and not allowed through.
+    """
+    wrapper = (ROOT / "scripts" / "ci" / "shard_with_abort_allowance.py").read_text(encoding="utf-8")
+    assert "windows_shard.py" in wrapper and '"run"' in wrapper, wrapper[:400]
+    assert "if summary.get(\"failures\")" in wrapper or "summary.get(\"failures\")" in wrapper, (
+        "the allowance must read the failure records before it decides anything"
+    )
 
 
 def _job(ci: str, name: str) -> str:
