@@ -47,6 +47,14 @@ test "$crashes" -eq 0
 # for nodes from a real screen.
 adb shell settings put secure accessibility_enabled 1
 adb shell settings put secure enabled_accessibility_services app.drishti/app.voiceagent.service.AgentAccessibilityService
+
+# What the system thinks it has bound, said out loud before the test asks. The test waits
+# ten seconds for the service to connect and then fails; without this line the next run
+# only repeats that sentence. `connectedDebugAndroidTest` installs the APKs again, so the
+# question this answers is whether the service was bound before that reinstall happened.
+echo "ACCESSIBILITY: the service as the system sees it, before the instrumented tests:"
+adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled services|installed" | head -20 || true
+
 ./gradlew --no-daemon connectedDebugAndroidTest
 
 echo 'NOT COVERED: Voice ID (no audio injection over adb) and vision (an emulator network is not a phone network)' >> "$GITHUB_STEP_SUMMARY"
