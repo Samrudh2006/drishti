@@ -27,7 +27,7 @@ PAGE = """<!doctype html>
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   /* His type, not the browser's default UI sans: a classic serif for the words, and the
      monospace for keys and commands where a fixed width is the point. */
-  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto;
+  body { position:relative; min-height:100vh; box-sizing:border-box; padding: 40px 20px 56px; max-width: 780px; margin: 0 auto;
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif; }
   h1, h2 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
     letter-spacing:.01em; }
@@ -40,22 +40,30 @@ PAGE = """<!doctype html>
      legend was the only place in the product where his own art looked unclear. In use he
      meets one mark at a time, on the pill, at the moment it means something; onboarding
      does not need to invent the situation that made them ambiguous. */
-  /* The ground. His ink, his marigold, his mark - nothing generated and nothing new:
-     a low warm glow from the top of the window so the top edge is not a flat band, and
-     his eye very large and very faint behind the content. Both are on the two screens
-     that end in empty space (Welcome and Ready) and on no other, because the middle
-     steps are a card and the card is the point. The alphas are set so no label loses
-     contrast: the glow is 14% at its brightest, at the very top, and fades out by 460px,
-     and the watermark is 4.5% at the bottom corner where there is no text. */
-  body.wall::before { content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
-    background:radial-gradient(920px 460px at 50% -140px, rgba(233,161,59,0.14), rgba(233,161,59,0) 72%); }
-  .watermark { position:fixed; right:-140px; bottom:-190px; width:760px; height:760px;
-    z-index:-1; opacity:0.045; pointer-events:none; display:none; }
+  /* The ground. His ink, his marigold, his mark - nothing generated and nothing new.
+     The glow is 22% at its brightest and gone by 520px, which is enough to see on a
+     capture and still leaves every label at its own contrast. The mark sits WHOLE
+     inside the window at 12% with a normal blend: screen blending dissolved the dark
+     half of his drawing into the ink and left a stain, and a mark clipped by the corner
+     loses the shape that makes it readable in the first place. */
+  body.wall::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:radial-gradient(1100px 520px at 50% -120px, rgba(233,161,59,0.22), rgba(233,161,59,0) 74%); }
+  /* Centred in the band under the card, where the screens end in empty space: the whole
+     eye is inside the window and nothing is on top of it, so the lid, the iris and the
+     marigold along the lower lid all survive at 13%. */
+  .watermark { position:absolute; left:50%; margin-left:-230px; bottom:10px; width:460px; height:230px;
+    z-index:0; opacity:0.17; pointer-events:none; display:none; }
   body.wall .watermark { display:block; }
-  .watermark img { width:100%; height:100%; object-fit:contain; mix-blend-mode:screen; }
-  /* The pill the person is about to install, at rest, before setup begins: the eye is
-     drawn by the pill's own renderer (`/pill/idle`), and the body around it is this
-     page's, because the pill's window cannot be started from here. */
+  /* The wallpaper is at the bottom of the stack and the page sits on top of it. Without
+     this the ink painted on the body covers both, and all that shows is the strip below
+     the body's own box - which is what the first attempt looked like. */
+  /* The watermark is positioned against the page, not the window: on Welcome that is the
+     band under the card, and on Ready it is under the last card, so it never sits behind
+     a paragraph. The ink is painted on the body, so the mark needs to be inside that
+     painting context - hence a positive index on the mark and on the content above it. */
+  body.wall .watermark { z-index:0; }
+  body.wall > *:not(.watermark) { position:relative; z-index:1; }
+  .watermark img { width:100%; height:100%; object-fit:contain; }
   .pillpreview { display:inline-flex; align-items:center; gap:12px; padding:7px 18px 7px 8px;
     border-radius:999px; background:rgba(251,241,222,0.07); border:1px solid var(--line);
     margin:0 0 16px; box-shadow:0 6px 18px rgba(0,0,0,0.35); }
@@ -173,7 +181,7 @@ PAGE = """<!doctype html>
   ul.never li:before { content:"✓"; position:absolute; left:0; color:var(--accent); }
 </style>
 
-<div class="watermark"><img data-asset="state-hold.png" alt=""></div>
+<div class="watermark"><img id="wallmark" alt=""></div>
 
 <header>
   <img class="eye" data-asset="drishti-tile.png" alt="Drishti">
@@ -439,6 +447,10 @@ function loadAssets() {
   });
   const pill = document.getElementById("pillidle");
   if (pill) pill.src = BASE + "/pill/idle";
+  // The watermark is the same drawing as the preview: the pill's own renderer at rest,
+  // which keeps the cream sclera and the marigold lid that a flattened state plate loses.
+  const wall = document.getElementById("wallmark");
+  if (wall) wall.src = BASE + "/pill/idle";
 }
 loadAssets();
 const $ = (id) => document.getElementById(id);
