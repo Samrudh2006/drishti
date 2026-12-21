@@ -1,18 +1,14 @@
 name: website
 
+# No path filters, on purpose. "Playwright site checks" is a required check on main, and a
+# required check that only runs when the change touches the site never reports on any other
+# pull request - which leaves that pull request permanently blocked. It happened within
+# minutes of the check being required: #71 and #73 were blocked with every job green because
+# no site run existed for their heads. The job is a minute of runner; a gate that cannot say
+# yes is worse than one that costs a minute.
 on:
   push:
-    paths:
-      - docs/**
-      - tests/site/**
-      - scripts/stamp_assets.py
-      - .github/workflows/site-playwright.yml
   pull_request:
-    paths:
-      - docs/**
-      - tests/site/**
-      - scripts/stamp_assets.py
-      - .github/workflows/site-playwright.yml
   workflow_dispatch:
 
 permissions:
