@@ -976,13 +976,15 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain
-    from .elements import ElementStore, parse_table
+    from .elements import ElementStore, ElementTable, parse_table
     from .intelligence import open_lessons, open_skills
 
     class _LocalElementStore(ElementStore):
         """Reads the foreground window's accessibility tree on Windows/Linux for terminal runs."""
 
-        async def wait_for(self, seq: int, width: int, height: int, timeout: float = 0.3):
+        async def wait_for(
+            self, seq: int, width: int, height: int, timeout: float = 0.3
+        ) -> ElementTable | None:
             if sys.platform not in ("win32", "linux"):
                 return await super().wait_for(seq, width, height, timeout=timeout)
             try:
@@ -1000,13 +1002,17 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             rows = []
             for idx, el in enumerate(found[:400], start=1):
                 rect = el.rect
+                # An element the reader could not place has no rectangle, and a row built
+                # from a missing one would put the control at the origin of the screen.
+                if rect is None:
+                    continue
                 row: dict[str, Any] = {
                     "n": idx,
                     "role": el.role or "control",
                     "x": int(round(rect.x * sx)),
                     "y": int(round(rect.y * sy)),
-                    "w": max(1, int(round(rect.w * sx))),
-                    "h": max(1, int(round(rect.h * sy))),
+                    "w": max(1, int(round(rect.width * sx))),
+                    "h": max(1, int(round(rect.height * sy))),
                     "enabled": bool(el.enabled),
                 }
                 if el.name:

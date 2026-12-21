@@ -629,7 +629,9 @@ class DesktopActor:
           is posted, nothing moves, and the sentence names the app and the reason.
         """
         target = self._background_target(cmd)
-        poster = background.Poster(self._post_desk(), target, self._post_keys())
+        poster = background.Poster(
+            self._post_desk(), target, self._post_keys(), evidence=self._screen_state
+        )
         report = self._post_one(poster, verb, args)
         observation: dict[str, str] = {}
         if report.how == background.POSTED and verb == "type":
@@ -655,6 +657,11 @@ class DesktopActor:
             "via": "pid-events",
             "window": report.window,
             "pointer": "untouched",
+            # Whether the app showed anything after the post. A click whose effect is not
+            # on the screen - a Save that writes a file and leaves the window identical -
+            # is still a click that worked, so this is not a failure; it is the difference
+            # between a post that was seen to land and one that was not.
+            "verified": "no" if report.code == background.POSTED_UNVERIFIED else "yes",
             "did": f"{verb} posted to {report.window}",
             # How many messages went and where, in the words the poster itself used:
             # "posted 3 messages to notepad.exe (pid 1) at (17, 13) in its own
@@ -1232,6 +1239,26 @@ class DesktopActor:
             if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
                 found.append((int(hwnd), titles.get(int(hwnd), "")))
         return found
+
+    def _screen_state(self) -> tuple[Any, ...]:  # pragma: no cover - the screen
+        """What the screen shows now, for a posted click's own evidence.
+
+        The same reader the model is shown, reduced to the things a click can change: a
+        control's identity, its words, its value, whether it is still enabled, and where
+        it is. A dialog opening, a field filling, a control greying out or vanishing all
+        move this; a click whose only effect is off the screen does not, and that is what
+        makes the difference sayable.
+        """
+        return tuple(
+            (
+                str(getattr(element, "eid", "")),
+                str(getattr(element, "name", "")),
+                str(getattr(element, "value", "")),
+                bool(getattr(element, "enabled", True)),
+                getattr(element, "rect", None),
+            )
+            for element in self.elements_now()
+        )
 
     def elements_now(self) -> list[Any]:  # pragma: no cover - the screen
         """The controls on screen now, as the reader sees them.
