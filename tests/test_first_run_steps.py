@@ -99,15 +99,21 @@ def test_the_page_wears_the_palette_the_pill_already_draws() -> None:
     assert "--accent:%s" % brand.MARIGOLD in PAGE
 
 
-def test_the_mark_is_his_eye_and_the_seven_states_are_named() -> None:
+def test_the_mark_is_his_eye_and_one_state_is_shown_not_seven() -> None:
     assert 'data-asset="drishti-tile.png"' in PAGE, "the header mark is not his eye"
     assert 'img.src = BASE + "/assets/"' in PAGE, "a relative asset path drops the page's token"
     assert '<div class="eye"></div>' not in PAGE, "a drawn dot is not his mark"
-    for state in ("hold", "listen", "plan", "confirm", "say", "stopped", "error"):
-        assert 'data-asset="state-%s.png"' % state in PAGE, state
-    # The marks are labelled with the pill's words, not the internal keys.
-    for word in ("READY", "LISTENING", "WORKING", "HEARD YOU", "YOUR TURN", "STOPPED", "ERROR"):
-        assert "<figcaption>%s</figcaption>" % word in PAGE, word
+    # One mark, the one that applies now, not a legend of seven: Ready and Heard you are
+    # the same mark at a usable size, and a legend is the only place they sit side by side.
+    assert 'data-asset="state-hold.png"' in PAGE
+    for other in ("state-listen.png", "state-plan.png", "state-confirm.png", "state-say.png",
+                  "state-stopped.png", "state-error.png"):
+        assert other not in PAGE, other
+    # The words are the pill's own, and the rest are named in the line under the mark.
+    assert '<div class="word">READY</div>' in PAGE
+    assert 'alt="Ready"' in PAGE
+    for word in ("Listening", "Working", "Heard you", "Your turn", "Stopped", "Error"):
+        assert word in PAGE, word
 
 
 def test_the_first_sentence_is_said_once() -> None:

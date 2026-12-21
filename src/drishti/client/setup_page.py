@@ -35,12 +35,15 @@ PAGE = """<!doctype html>
   header { display:flex; align-items:center; gap:12px; margin-bottom: 26px; }
   /* His mark, downscaled and nothing else: no redraw, no simplification. */
   img.eye { width:40px; height:40px; border-radius:9px; flex:0 0 auto; object-fit:contain; }
-  /* Big enough to tell apart at 100%. Seven marks that read as one mark are worse than
-     no marks: the screen would claim a vocabulary it does not teach. */
-  .states { display:flex; gap:20px; flex-wrap:wrap; margin:12px 0 2px; }
-  .states figure { margin:0; text-align:center; font-size:10.5px; letter-spacing:.08em;
-    color:var(--dim); }
-  .states img { width:64px; height:64px; display:block; margin:0 auto 7px; }
+  /* One mark, the one that applies now, drawn large. The seven were shown together here
+     and two of his marks - Ready and Heard you - are the same mark at a usable size, so a
+     legend was the only place in the product where his own art looked unclear. In use he
+     meets one mark at a time, on the pill, at the moment it means something; onboarding
+     does not need to invent the situation that made them ambiguous. */
+  .statehero { display:flex; align-items:center; gap:14px; margin:14px 0 2px; }
+  .statehero img { width:84px; height:84px; display:block; }
+  .statehero .word { font-size:13px; letter-spacing:.14em; color:var(--text); }
+  .statehero .line { font-size:12.5px; color:var(--dim); margin-top:3px; max-width:430px; }
   .stateshead { margin:18px 0 0; font-size:13.5px; color:var(--text); }
   h1 { font-size:19px; font-weight:600; margin:0; letter-spacing:.2px; }
   #chip { margin-left:auto; font-size:13px; color:var(--dim); border:1px solid var(--line);
@@ -229,18 +232,13 @@ PAGE = """<!doctype html>
   <div id="readyrows"></div>
   <ul class="never" id="readynumbers"></ul>
   <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
-  <p class="stateshead">What you will see while it works</p>
-  <!-- The words under the marks are the pill's own (STATE_WORDS in pill/model.py), not the
-       internal keys: the person meets "Listening" on the pill, never "listen", and two
-       vocabularies for one state is how a product starts explaining itself twice. -->
-  <div class="states">
-    <figure><img data-asset="state-hold.png" alt="Ready"><figcaption>READY</figcaption></figure>
-    <figure><img data-asset="state-listen.png" alt="Listening"><figcaption>LISTENING</figcaption></figure>
-    <figure><img data-asset="state-plan.png" alt="Working"><figcaption>WORKING</figcaption></figure>
-    <figure><img data-asset="state-confirm.png" alt="Heard you"><figcaption>HEARD YOU</figcaption></figure>
-    <figure><img data-asset="state-say.png" alt="Your turn"><figcaption>YOUR TURN</figcaption></figure>
-    <figure><img data-asset="state-stopped.png" alt="Stopped"><figcaption>STOPPED</figcaption></figure>
-    <figure><img data-asset="state-error.png" alt="Something went wrong"><figcaption>ERROR</figcaption></figure>
+  <div class="statehero">
+    <img data-asset="state-hold.png" alt="Ready">
+    <div>
+      <div class="word">READY</div>
+      <div class="line">The mark changes as it works: Listening, Working, Heard you, Your turn,
+         Stopped, and Error when something goes wrong.</div>
+    </div>
   </div>
   <div class="wizard">
     <button class="ghost small" id="finish">Done for now</button>
