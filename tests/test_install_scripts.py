@@ -162,6 +162,13 @@ class Harness:
 
 
 @shell_only
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the `bash` on PATH on the Windows runner is WSL's stub, which answers in UTF-16 "
+    "that no distribution is installed ('wsl.exe --install <Distro>') - it is not a shell "
+    "that can parse anything. The script is parsed on Linux and macOS, which is where the "
+    "shell installer runs.",
+)
 def test_the_shell_script_parses() -> None:
     for shell in ("sh", "bash"):
         if shutil.which(shell) is None:
