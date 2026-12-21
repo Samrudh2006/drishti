@@ -12,6 +12,7 @@ of this project and a test that needs one is a test that does not run.
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -153,6 +154,61 @@ def test_an_artifact_is_not_kept_for_ninety_days() -> None:
                 continue
             window = "\n".join(lines[index : index + 8])
             assert "retention-days:" in window, f"{path.name} uploads an artifact with the default retention"
+
+
+def _script_flags(path: Path) -> dict[str, bool]:
+    """Every `--flag` a script's argparse accepts, and whether it has a default."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    flags: dict[str, bool] = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_argument"):
+            continue
+        for arg in node.args:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.startswith("--"):
+                # Required means `required=True`, not "has no default": a store_true flag
+                # has no default and is still optional.
+                flags[arg.value] = any(
+                    keyword.arg == "required" and getattr(keyword.value, "value", False) is True
+                    for keyword in node.keywords
+                )
+    return flags
+
+
+def _uses_subcommands(path: Path) -> bool:
+    """Whether this script takes a subcommand, which makes required flags per-subcommand."""
+    return "add_subparsers" in path.read_text(encoding="utf-8")
+
+
+def test_a_workflow_passes_only_flags_the_script_it_calls_accepts() -> None:
+    """A flag the script does not have is a release that dies at its last step.
+
+    The v0.3.0 installer passed `--pull-timeout 300` to `first_task_measure.py` long
+    after the script stopped taking it - the pull had moved to its own step - and nothing
+    noticed, because that job only runs on a tag. A job that only runs at release time is
+    the last to learn that its inputs changed, so the argument lists are checked here, on
+    every push, from the script's own source rather than from a list kept by hand.
+    """
+    for path in WORKFLOWS:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.lstrip().startswith("#"):
+                continue  # a comment that names a script is not a call to it
+            for match in re.finditer(r"(scripts/ci/[\w_]+\.py)([^\n]*)", line):
+                script = ROOT / match.group(1)
+                if not script.exists():
+                    continue
+                flags = _script_flags(script)
+                passed = set(re.findall(r"--[a-z][a-z0-9-]+", match.group(2)))
+                unknown = passed - set(flags)
+                assert not unknown, (
+                    f"{path.name} passes {sorted(unknown)} to {match.group(1)}, which does not accept them"
+                )
+                # A script with subcommands has a required argument per subcommand, so
+                # "this flag is required" is only true of the subcommand the line names;
+                # the unknown-flag half above is the one that holds for every script.
+                if not _uses_subcommands(script):
+                    required = {flag for flag, is_required in flags.items() if is_required}
+                    missing = required - passed
+                    assert not missing, f"{path.name} calls {match.group(1)} without {sorted(missing)}"
 
 
 def test_the_brain_is_built_once_per_push() -> None:
