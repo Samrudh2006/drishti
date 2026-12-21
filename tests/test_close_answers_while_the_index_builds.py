@@ -46,7 +46,7 @@ def test_a_close_as_the_first_turn_does_not_hold_the_loop(monkeypatch: Any) -> N
     """
     walked: list[float] = []
 
-    def a_walk_that_takes_a_second() -> list[launcher.AppEntry]:
+    def a_walk_that_takes_a_second(**kwargs: Any) -> list[launcher.AppEntry]:
         walked.append(time.monotonic())
         time.sleep(1.0)
         return [CHROME]
