@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import socket
+import pathlib
 from pathlib import Path
 import sys
 import time
@@ -55,7 +56,7 @@ def test_a_dead_child_fails_the_wait_without_using_the_whole_timeout(tmp_path: P
     proc, handle = ci.spawn([sys.executable, "-c", "raise SystemExit(1)"], log)
     try:
         started = time.monotonic()
-        assert ci.wait_for_port(59999, proc, seconds=30.0) is None
+        assert ci.wait_for_port(a_port_nothing_listens_on(), proc, seconds=30.0) is None
         assert time.monotonic() - started < 10.0  # the exit ends the wait, not the clock
     finally:
         proc.wait(timeout=60)
@@ -127,6 +128,25 @@ def test_the_brain_is_started_with_our_engine(tmp_path: Path) -> None:
     proc.wait(timeout=60)
     handle.close()
     assert "engine=ours" in log.read_text(encoding="utf-8", errors="replace")
+
+
+def test_no_wait_names_a_port_it_did_not_prove_closed() -> None:
+    """The class, not the call: 59998 then 59999, both assumed closed and both wrong.
+
+    A fixed port in this file is a claim about every other process on the machine. The
+    two that were here went red on a shared runner a night apart (linux (3.11) job
+    156451556267 at head e1b0820b for 59998), so the rule is read from the source
+    rather than trusted to the next person's memory.
+    """
+    import re
+
+    source = pathlib.Path(__file__).read_text(encoding="utf-8")
+    literal = re.findall(r"wait_for_port\(\s*\d", source)
+    assert not literal, (
+        f"{len(literal)} wait_for_port call(s) name a port number instead of "
+        "a_port_nothing_listens_on(); a fixed port is a claim about every other process "
+        "on the machine"
+    )
 
 
 def test_the_wait_is_used_instead_of_a_sleep() -> None:
