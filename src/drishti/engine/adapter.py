@@ -601,6 +601,15 @@ class OurBrain:
         decider = getattr(self, "decider", None)
 
         def verdict(summary: str) -> float | None:
+            # The table is replaced only when the client sends another, so a verdict asked
+            # for again over the same cache is one read wearing two hats. The searching
+            # frame ended "done with an unverified screen" with the page on screen because
+            # of it: the loop re-read the frame every quarter second for six seconds, and
+            # every verdict compared the table it started with to itself (run 50695301878,
+            # job 156431591722 - the client's own report at the end of that job names the
+            # page's title). Asking for one fresh read first is what the press check has
+            # done since it shipped; the done check never did.
+            self._ask_for_a_fresh_table()
             decided = deterministic_verdict(before, self._rows(), task, summary)
             if decided is not None:
                 return 1.0 if decided else 0.0

@@ -173,3 +173,38 @@ def test_the_done_window_is_at_least_two_capture_intervals() -> None:
     )
     assert done_window_s(None) >= 2.0 * CLIENT_CAPTURE_INTERVAL_S
     assert done_window_s(9.0) == 9.0, "a configured wait longer than the floor was shortened"
+
+
+def test_the_done_check_asks_for_a_fresh_read_before_it_judges() -> None:
+    """THE MUTATION GUARD for the done check: a cached table is not a second read.
+
+    The searching frame ended "done with an unverified screen" with the page on screen
+    (run 50695301878, job 156431591722): the loop re-read the frame every quarter second
+    for its whole window, and every verdict compared the table it started with to the
+    table it started with. `elements.latest` is replaced only when the client sends
+    another, so a check that never asks reads one value twice and calls it evidence -
+    exactly the defect the press check above was given its fresh read for.
+    """
+    from types import SimpleNamespace
+
+    brain = object.__new__(OurBrain)
+    asked: list[str] = []
+    # The shape the store really hands over: a table object whose `elements` is the
+    # number -> row mapping, wrapped in `latest`.
+    table = SimpleNamespace(elements={1: {"role": "button", "title": "Save"}})
+    brain.elements = SimpleNamespace(latest=table)
+
+    def reread() -> None:
+        asked.append("read")
+        # The page arrived: a control that was not in the table before.
+        brain.elements.latest = SimpleNamespace(
+            elements={1: {"role": "button", "title": "Save"}, 2: {"role": "link", "title": "More information"}}
+        )
+
+    brain.reread_elements = reread
+    verdict = brain._done_verdict("open the page")
+
+    score = verdict("opened the page in Chrome")
+
+    assert asked == ["read"], "the done check judged without asking for a fresh table"
+    assert score == 1.0, f"a control that appeared did not settle the claim: {score}"
