@@ -186,6 +186,25 @@ def death_record(evidence: Path, exit_code: int) -> dict[str, Any]:
         lines = []
     said["uia_last_calls"] = lines[-20:]
     said["uia_calls_logged"] = len(lines)
+    # Which process each of those lines came from, and which process is writing this
+    # record. The breadcrumb is shared with the element helper, so "the walk died" and
+    # "the shard died" are two different findings that look the same in a log: shard 4 at
+    # 81c19a50 died with 0xc0000005 while its journal's last event was a passing teardown,
+    # and the breadcrumb's lines all carried a pid that never appears in the journal. One
+    # number here settles that on the next abort instead of an hour of reading.
+    said["pid"] = os.getpid()
+    pids: list[int] = []
+    for line in lines:
+        for part in line.split():
+            if part.startswith("pid="):
+                try:
+                    seen_pid = int(part[4:])
+                except ValueError:
+                    continue
+                if seen_pid not in pids:
+                    pids.append(seen_pid)
+                break
+    said["uia_breadcrumb_pids"] = pids
     if sys.platform != "win32":
         return said
     queries = {

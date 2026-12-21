@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -65,3 +66,26 @@ def test_a_run_with_no_breadcrumb_says_so_rather_than_omitting_the_field(tmp_pat
     said = module.death_record(tmp_path, 3221225477)
     assert said["uia_last_calls"] == []
     assert said["uia_calls_logged"] == 0
+
+
+def test_the_record_says_which_process_the_walk_was_in(tmp_path: Path) -> None:
+    """A shared breadcrumb makes "the walk died" and "the shard died" look identical.
+
+    Shard 4 at 81c19a50 died with 0xc0000005 while its journal's last event was a passing
+    teardown, and every breadcrumb line carried a pid that never appeared in that journal.
+    Whether the fault was in the shard or in the element helper is the whole question, and
+    one number in the record answers it.
+    """
+    module = _shard_module()
+    (tmp_path / "uia-breadcrumb.log").write_text(
+        "1.000 pid=6696 GetChildren PaneControl\n"
+        "2.000 pid=6696 GetChildren ButtonControl\n"
+        "3.000 pid=7001 GetChildren ButtonControl\n",
+        encoding="utf-8",
+    )
+
+    said = module.death_record(tmp_path, 3221225477)
+
+    assert said["pid"] == os.getpid()
+    assert said["uia_breadcrumb_pids"] == [6696, 7001], said["uia_breadcrumb_pids"]
+    assert 6696 not in [said["pid"]], "the record's own pid must be its own"
