@@ -128,6 +128,25 @@ class MainActivity : ComponentActivity() {
                         offers = offers.map { ModelConsent.asrRowText(it, controller.presentInApp(it)) },
                         voices = voices.map { ModelConsent.voiceRowText(it) },
                         line = status,
+                        bubblePermitted = app.voiceagent.overlay.BubbleService.permitted(this@MainActivity),
+                        onShowBubble = {
+                            if (app.voiceagent.overlay.BubbleService.permitted(this@MainActivity)) {
+                                app.voiceagent.overlay.BubbleService.show(this@MainActivity)
+                                status = getString(R.string.action_show_bubble)
+                            } else {
+                                startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:app.drishti"),
+                                    ),
+                                )
+                                status = getString(R.string.bubble_permission_missing)
+                            }
+                        },
+                        onHideBubble = {
+                            app.voiceagent.overlay.BubbleService.hide(this@MainActivity)
+                            status = getString(R.string.action_hide_bubble)
+                        },
                         onBack = { onSettings = false },
                         onSwitchLanguage = {
                             language = when (language) {

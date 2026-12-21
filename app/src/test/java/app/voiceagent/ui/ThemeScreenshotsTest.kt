@@ -1,6 +1,13 @@
 package app.voiceagent.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import app.voiceagent.overlay.BubbleView
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -91,10 +98,25 @@ class ThemeScreenshotsTest {
             offers = listOf("Telugu hearing model: 137.5 MB, on this phone, nothing leaves it"),
             voices = listOf("Phone voice: offline, free"),
             line = "the speaker model is not on the phone yet",
+            bubblePermitted = false,
+            onShowBubble = {},
+            onHideBubble = {},
             onBack = {}, onSwitchLanguage = {}, onThresholdDown = {}, onThresholdUp = {},
             onDownloadSpeaker = {}, onDownloadTelugu = {}, onEnrol = {}, onCheckVoice = {},
             onAskCost = {}, onAskVoice = {}, onReadScreen = {},
         )
+    })
+
+    @Test
+    fun bubble() = shoot("09-bubble", {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Palette.Ink)
+                .padding(24.dp),
+        ) {
+            BubbleView(state = AgentState.HOLD, onTap = {}, onLongPress = {}, onDrag = { _, _ -> })
+        }
     })
 
     /** Every state has his drawing, and no two states share one. */

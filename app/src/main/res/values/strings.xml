@@ -66,5 +66,10 @@
     <string name="action_download_speaker">Download speaker model (26.5 MB)</string>
     <string name="action_download_telugu">Download Telugu hearing model (137.5 MB)</string>
     <string name="action_ask_cost">What will the voice cost me?</string>
+    <string name="bubble_label">Floating bubble</string>
+    <string name="action_show_bubble">Show the bubble</string>
+    <string name="action_hide_bubble">Hide the bubble</string>
+    <string name="bubble_off">The bubble is off. Tap Show the bubble to put it over other apps.</string>
+    <string name="bubble_permission_missing">Android needs permission to draw over other apps before the bubble can appear. This opens that setting.</string>
     <string name="action_ask_voice">Which voice will it speak with?</string>
 </resources>

@@ -34,6 +34,9 @@ fun SettingsScreen(
     offers: List<String>,
     voices: List<String>,
     line: String,
+    bubblePermitted: Boolean,
+    onShowBubble: () -> Unit,
+    onHideBubble: () -> Unit,
     onBack: () -> Unit,
     onSwitchLanguage: () -> Unit,
     onThresholdDown: () -> Unit,
@@ -101,6 +104,21 @@ fun SettingsScreen(
                 onEnrol,
             )
             Secondary(stringResource(R.string.action_check_voice), onCheckVoice)
+        }
+
+        Panel {
+            Text(stringResource(R.string.bubble_label), color = Palette.Cream, style = MaterialTheme.typography.bodyMedium)
+            if (!bubblePermitted) {
+                Text(
+                    stringResource(R.string.bubble_permission_missing),
+                    color = Palette.CreamQuiet,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Secondary(stringResource(R.string.action_show_bubble), onShowBubble)
+                Secondary(stringResource(R.string.action_hide_bubble), onHideBubble)
+            }
         }
 
         Panel {
