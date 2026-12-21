@@ -113,11 +113,14 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The build produced an APK and nothing carried it out of the runner: the only
+      # upload in this workflow was in the emulator job, so a green release job still left
+      # nobody with a file to install. The comment sits above the step rather than inside
+      # `with:` because the retention guard reads the eight lines under `uses:` and a
+      # comment between them hides `retention-days` from it - which is exactly what
+      # happened, and the guard was right to fail.
       - uses: actions/upload-artifact@v7
         with:
-          # The build produced an APK and nothing carried it out of the runner: the only
-          # upload in this workflow was in the emulator job, so a green release job still
-          # left nobody with a file to install.
           name: voiceagent-release
           path: voiceagent/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
