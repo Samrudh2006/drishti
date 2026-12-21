@@ -711,7 +711,15 @@ def _app_index(
     from drishti import launcher
 
     if quick:
-        entries = launcher.scan_quick()
+        # The budget and the stop flag go with it: this is the walk `open <app>` waits on,
+        # and it is the last one in the product that used to run with no deadline at all.
+        # `None` means "the walk's own default" for the deep walk and must never mean
+        # "no deadline" here: this is the walk `open <app>` waits on, and an unbounded
+        # default is the fault this budget exists to end.
+        entries = launcher.scan_quick(
+            budget_s=launcher.SCAN_BUDGET_S if budget_s is None else budget_s,
+            should_stop=should_stop,
+        )
     else:
         entries = launcher.scan() if budget_s is None else launcher.scan(budget_s=budget_s, should_stop=should_stop)
     report = launcher.last_scan()

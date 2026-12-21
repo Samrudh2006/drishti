@@ -55,7 +55,7 @@ def test_the_loop_turns_while_the_app_index_is_built(monkeypatch: Any) -> None:
     """
     walked: list[float] = []
 
-    def a_walk_that_takes_a_second() -> list[launcher.AppEntry]:
+    def a_walk_that_takes_a_second(**kwargs: Any) -> list[launcher.AppEntry]:
         walked.append(time.monotonic())
         time.sleep(1.0)
         return [CHROME]
@@ -98,7 +98,7 @@ def test_the_index_is_the_real_list_and_is_kept(monkeypatch: Any) -> None:
     """
     walks = 0
 
-    def a_walk_that_is_counted() -> list[launcher.AppEntry]:
+    def a_walk_that_is_counted(**kwargs: Any) -> list[launcher.AppEntry]:
         nonlocal walks
         walks += 1
         return [CHROME, launcher.AppEntry(name="notepad", target="notepad.exe", source="app-paths")]
@@ -125,7 +125,7 @@ def test_two_waiters_share_one_build_and_cancelling_one_does_not_cancel_it(monke
     release = threading.Event()
     scans: list[int] = []
 
-    def scan() -> list[launcher.AppEntry]:
+    def scan(**kwargs: Any) -> list[launcher.AppEntry]:
         scans.append(1)
         assert release.wait(5), "the test did not let the scanner finish"
         return [CHROME]
@@ -168,7 +168,7 @@ def test_open_task_is_visible_before_the_app_scan_finishes(monkeypatch: Any, tmp
         original_init(session, *args, **kwargs)
         session.opens_resolve = True
 
-    def slow_scan() -> list[launcher.AppEntry]:
+    def slow_scan(**kwargs: Any) -> list[launcher.AppEntry]:
         entered.set()
         assert release.wait(10), "the test did not let the scanner finish"
         return [launcher.AppEntry("Notepad", "notepad.exe")]

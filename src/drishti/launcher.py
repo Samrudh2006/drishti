@@ -527,7 +527,11 @@ def _dedupe(entries: list[AppEntry]) -> list[AppEntry]:
     return sorted(best.values(), key=lambda entry: entry.name.lower())
 
 
-def scan_quick() -> list[AppEntry]:
+def scan_quick(
+    *,
+    budget_s: float | None = SCAN_BUDGET_S,
+    should_stop: Callable[[], bool] | None = None,
+) -> list[AppEntry]:
     """The list that finishes in about a second: Start Menu, App Paths, uninstall keys.
 
     Measured on windows-latest (run 50668681083): the whole root list returned 21 entries
@@ -536,9 +540,14 @@ def scan_quick() -> list[AppEntry]:
     says the name of is in the Start Menu, and that walk finishes in about a second. The
     deep walk still runs, as the extra that can find a name the shortcuts do not carry.
     """
+    # A deadline, for the same reason the deep walk has one: "about a second" is a
+    # measurement of a Start Menu that answers, not a property of every machine. This walk
+    # is the one `open <app>` waits on, so a slow disk here is a stall in the task path
+    # itself - and it used to pass `budget_s=None`, so the only unbounded walk left in the
+    # product was the one on the path a person actually takes.
     if sys.platform == "win32":
-        return scan_windows(budget_s=None, roots=_WINDOWS_START_MENU)
-    return scan()
+        return scan_windows(budget_s=budget_s, roots=_WINDOWS_START_MENU, should_stop=should_stop)
+    return scan(budget_s=budget_s, should_stop=should_stop)
 
 
 def scan(*, budget_s: float | None = SCAN_BUDGET_S, should_stop: Callable[[], bool] | None = None) -> list[AppEntry]:

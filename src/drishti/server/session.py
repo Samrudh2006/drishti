@@ -3096,7 +3096,15 @@ class Session:
         if self._apps is None:
             from drishti import opening
 
-            self._apps = opening.app_index(data_dir=getattr(self.cfg, "data_dir", None) or None, quick=True)
+            # Said before the read, because this one happens inside the task path: the
+            # person is waiting on a name and the walk is what they are waiting for. The
+            # line is what turns a silence into a wait somebody can see.
+            log("app-index: reading the Start Menu and App Paths for the list of installed apps")
+            self._apps = opening.app_index(
+                data_dir=getattr(self.cfg, "data_dir", None) or None,
+                quick=True,
+                budget_s=self.APP_INDEX_QUICK_BUDGET_S,
+            )
             self._deep_done = False
         return self._apps
 
@@ -3117,6 +3125,12 @@ class Session:
     # now the short list was kept for the rest of the session, so every later `open`
     # answered from a walk that never finished and only a restart cleared it.
     APP_INDEX_BUDGETS: tuple[float, ...] = (8.0, 60.0, 300.0)
+
+    # The deadline the quick walk gets. It is the walk `open <app>` waits on, so it is the
+    # one that must never run unbounded: `launcher.SCAN_BUDGET_S` is the same eight
+    # seconds the deep walk gets first, and the number is here as well because this is
+    # the path a person is standing on when it runs.
+    APP_INDEX_QUICK_BUDGET_S: float = 8.0
 
     async def _build_app_index(self, budget_s: float | None = None, quick: bool = False) -> Any:
         from drishti import launcher, opening
