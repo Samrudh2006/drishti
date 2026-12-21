@@ -38,6 +38,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from drishti import platform_hints
 from drishti.config import DEFAULT_BASE_URLS, Config, key_vendor, split_spec
 from drishti.engine.model_defaults import UPGRADE_MODEL
 from drishti.engine.provider import get_provider, llamacpp, ollama
@@ -690,7 +691,7 @@ def report(
             get = " ".join(commands_for(suggestion.spec))
             lines.append(f"{model} is not there; run `{get}` once. drishti local never downloads it.")
     elif state.server in ("not running", "not installed") and vendor == "ollama":
-        lines.append("Start Ollama with `ollama serve`, or install it: winget install -e --id Ollama.Ollama.")
+        lines.append(platform_hints.ollama_install_hint())
     elif state.server.startswith("misconfigured"):
         lines.append(f"Fix the {vendor} base URL first: {state.server}")
     choice = choose(config, state=state)

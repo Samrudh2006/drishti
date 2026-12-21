@@ -70,6 +70,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
+      # The README names `drishti-client --click-name Save` as the first task on Linux,
+      # and until this change that command did not exist for a source install: only the
+      # tarball's install.sh wrote it. A suite that imports the package passes with the
+      # entry point missing, so this runs the command itself rather than trusting that
+      # the package installed.
+      - name: the commands the README names exist after an editable install
+        run: |
+          drishti-client --help > /dev/null
+          drishti --help > /dev/null
       - name: ruff
         run: ruff check src/drishti tests
       - name: mypy strict (our package only)

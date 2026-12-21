@@ -238,9 +238,28 @@ there is none. It installs into your home directory only - a private environment
 desktop entry and icon in `~/.local/share` - and then runs `drishti first-run`, which
 lists every piece this machine has and names the command for anything missing.
 `drishti-client --click-name Save` reads the focused window, finds the control called
-Save, clicks its centre and prints what it hit; it needs no model. `docs/LINUX.md`
+Save, clicks its centre and prints what it hit; it needs no model. A source install
+has the same command as `python -m drishti.client --click-name Save`. `docs/LINUX.md`
 has the whole page, including what is not there yet: the voice loop is not wired into
 the client on Linux, and input is refused on Wayland.
+
+#### Linux, from a checkout
+
+Until a release carries the Linux tarball, three commands install the same thing from
+the tree. They need Python 3.11 or newer: Ubuntu 22.04's `python3` is 3.10, and
+`pip install -e .` on it stops with `No matching distribution found for
+starlette==1.10.0`, which names a package and not the interpreter.
+
+```
+python3.12 -m venv .venv
+.venv/bin/pip install -e .
+.venv/bin/python -m drishti.client --click-name Save
+```
+
+The last line is the first task and needs no model and no key: it reads the focused
+window's accessibility tree, clicks the control called Save and prints which element
+it hit. It needs a display session with the accessibility bus running
+(`libglib2.0-bin`, `at-spi2-core`); `drishti first-run` names anything missing.
 
 The client is ours. It is built by `.github/workflows/client-exe.yml` and published on this repository's releases page.
 
