@@ -336,6 +336,28 @@ def client_windows(pid: int) -> list[str]:
     return found
 
 
+def flat_capture(path: Path) -> str:
+    """A capture that holds one colour shows no icon, whatever the step decided.
+
+    The check passed on a 160x96 black square because it asserted about windows and
+    never about the picture. This is the picture assertion: more than one distinct
+    colour. It returns a sentence when the capture is flat, and an empty string when
+    there is something in it.
+    """
+    try:
+        from PIL import Image
+    except Exception as exc:  # no Pillow is a note, not a crash
+        return f"(the capture could not be read back: {type(exc).__name__}: {exc})"
+    try:
+        with Image.open(path) as image:
+            colours = image.convert("RGB").getcolors(maxcolors=1 << 20) or []
+    except Exception as exc:
+        return f"{path.name} could not be read back: {type(exc).__name__}: {exc}"
+    if len(colours) <= 1:
+        return f"{path.name} is one flat colour, so it shows no icon"
+    return ""
+
+
 def grab_window(hwnd: int, path: Path) -> bool:
     """A window's own pixels, whether or not something is in front of it.
 
@@ -386,6 +408,14 @@ def grab_window(hwnd: int, path: Path) -> bool:
                 return False
             image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1)
             path.parent.mkdir(parents=True, exist_ok=True)
+            # THE PILL DRAWS ITSELF WITH PER-PIXEL ALPHA, and converting that straight to
+            # RGB throws the alpha away: every transparent pixel became black, so a
+            # 160x96 capture of a small dark pill came back as a 124-byte black square
+            # and read as "the icon is missing". The window had drawn itself; the
+            # capture flattened it. Compositing over a neutral background keeps what it
+            # drew and makes a picture a person can look at.
+            background = Image.new("RGBA", image.size, (236, 236, 236, 255))
+            image = Image.alpha_composite(background, image)
             image.convert("RGB").save(path)
             return True
         finally:
@@ -537,6 +567,13 @@ def check(
                 print("(the pill's rect could not be read, so the rest shot is the whole screen)")
         shots.append(str(out / "0-rest.png"))
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
+        # The picture is part of the evidence, so it is part of the check. A capture
+        # that holds one colour is a check passing on nothing, which is how a black
+        # square was reported as the icon coming up.
+        flat = flat_capture(out / "0-rest.png")
+        if flat:
+            print(f"FAIL: {flat}")
+            return 1
         # The client is a windowed exe: it has no console, so everything it would have
         # printed goes to its own log file. Read it here rather than needing a console.
         for line in client_log(env):
