@@ -38,6 +38,13 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default package list is "tools platform-tools", and the current
+          # cmdline-tools no longer has a package called `tools`: sdkmanager exits 1 with
+          # "Failed to find package 'tools'" and the whole job stops there. The first run
+          # of this workflow died on that step, before the key, the build or the device.
+          # The packages the project actually needs are named here instead.
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - name: the release key
         env:
@@ -100,6 +107,13 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default package list is "tools platform-tools", and the current
+          # cmdline-tools no longer has a package called `tools`: sdkmanager exits 1 with
+          # "Failed to find package 'tools'" and the whole job stops there. The first run
+          # of this workflow died on that step, before the key, the build or the device.
+          # The packages the project actually needs are named here instead.
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - name: enable KVM
         run: |
