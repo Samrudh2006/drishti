@@ -1073,6 +1073,34 @@ def worked(task: dict[str, Any], mode: str) -> tuple[bool, str]:
     return False, ""
 
 
+LINK_DROPPED = (
+    "Drishti lost its connection to the brain, so nothing you type here can run. "
+    "Close this page and start Drishti again. It does not reconnect by itself."
+)
+
+
+def link_state(task: dict[str, Any]) -> dict[str, Any]:
+    """Whether the client still has the brain, as the page reads it.
+
+    The brain already has a sentence for the case it knows about ("I have not looked at
+    the screen: there is no window to ask you in"), and it sends it over the socket the
+    person has just lost - so it never arrives. What the page can see is the client's own
+    record of how the session ended, which is what this reads.
+
+    Measured on 20 December 2026: with the connection gone the page kept saying "The task
+    session is still starting." and `consent: {"needed": false}` while nothing was
+    waiting on anything, so the one sentence a person saw named a cause that had expired.
+
+    The client does not reconnect. A new socket is a new session to the brain, and
+    nothing here tries to be one; what the page owes the person is that fact, plainly,
+    rather than a spinner that never resolves.
+    """
+    closed = str(task.get("closed") or "")
+    if closed.startswith("closed:") or closed.startswith("the brain closed"):
+        return {"connected": False, "why": LINK_DROPPED}
+    return {"connected": True, "why": ""}
+
+
 def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
     """The first run's steps, each answered by a reading rather than a press.
 
@@ -1096,6 +1124,7 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             "One request that worked",
             found,
             evidence
+            or ("" if link_state(task)["connected"] else LINK_DROPPED)
             or {
                 "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
                 "starting": "The task session is still starting.",
@@ -1111,9 +1140,10 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
 def task_state(report: Any) -> dict[str, Any]:
     """What the session has actually done, for the page's last card."""
     if report is None:
-        return {"status": "starting", "tasks": [], "said": [], "errors": []}
+        return {"status": "starting", "tasks": [], "said": [], "errors": [], "closed": ""}
     if not all(isinstance(getattr(report, field, None), list) for field in ("tasks", "said", "errors")):
-        return {"status": "unread", "tasks": [], "said": [], "errors": []}
+        return {"status": "unread", "tasks": [], "said": [], "errors": [],
+                "closed": str(getattr(report, "closed", "") or "")}
     tasks = []
     for task in report.tasks:
         if not isinstance(task, dict):
@@ -1480,6 +1510,7 @@ class SetupServer:
             "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": task,
+            "link": link_state(task),
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
             "machine": self.machine() if measured else (self._machine_reading() or MACHINE_MEASURING),
