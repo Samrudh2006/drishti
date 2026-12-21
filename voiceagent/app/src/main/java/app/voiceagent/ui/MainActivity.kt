@@ -128,6 +128,21 @@ class MainActivity : ComponentActivity() {
                         offers = offers.map { ModelConsent.asrRowText(it, controller.presentInApp(it)) },
                         voices = voices.map { ModelConsent.voiceRowText(it) },
                         line = status,
+                        visionAllowed = app.voiceagent.vision.VisionGate(
+                            app.voiceagent.vision.PrefsVisionStore(this@MainActivity),
+                        ).allowed(),
+                        onVisionOn = {
+                            app.voiceagent.vision.VisionGate(
+                                app.voiceagent.vision.PrefsVisionStore(this@MainActivity),
+                            ).setAllowed(true)
+                            status = getString(R.string.vision_on)
+                        },
+                        onVisionOff = {
+                            app.voiceagent.vision.VisionGate(
+                                app.voiceagent.vision.PrefsVisionStore(this@MainActivity),
+                            ).setAllowed(false)
+                            status = getString(R.string.vision_off)
+                        },
                         bubblePermitted = app.voiceagent.overlay.BubbleService.permitted(this@MainActivity),
                         onShowBubble = {
                             if (app.voiceagent.overlay.BubbleService.permitted(this@MainActivity)) {

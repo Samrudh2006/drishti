@@ -34,6 +34,9 @@ fun SettingsScreen(
     offers: List<String>,
     voices: List<String>,
     line: String,
+    visionAllowed: Boolean,
+    onVisionOn: () -> Unit,
+    onVisionOff: () -> Unit,
     bubblePermitted: Boolean,
     onShowBubble: () -> Unit,
     onHideBubble: () -> Unit,
@@ -104,6 +107,19 @@ fun SettingsScreen(
                 onEnrol,
             )
             Secondary(stringResource(R.string.action_check_voice), onCheckVoice)
+        }
+
+        Panel {
+            Text(stringResource(R.string.vision_title), color = Palette.Cream, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(if (visionAllowed) R.string.vision_on else R.string.vision_off),
+                color = Palette.CreamQuiet,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Secondary(stringResource(R.string.action_vision_on), onVisionOn)
+                Secondary(stringResource(R.string.action_vision_off), onVisionOff)
+            }
         }
 
         Panel {

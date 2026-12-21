@@ -75,5 +75,10 @@
     <string name="channel_bubble_description">Keeps the bubble over other apps while you use it.</string>
     <string name="notification_bubble_title">Drishti is ready</string>
     <string name="notification_bubble_text">Tap to open. Long press the bubble to put it away.</string>
+    <string name="vision_title">Screen pictures</string>
+    <string name="vision_off">Off. It reads the screen as text; it cannot see pictures, colours or layout.</string>
+    <string name="vision_on">On. It may look at the screen as a picture. Nothing leaves the phone.</string>
+    <string name="action_vision_on">Turn on</string>
+    <string name="action_vision_off">Turn off</string>
     <string name="action_ask_voice">Which voice will it speak with?</string>
 </resources>
