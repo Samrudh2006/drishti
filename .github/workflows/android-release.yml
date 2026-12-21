@@ -76,6 +76,64 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  instrumented:
+    # The device proof. The project's own workflow has carried this job since it was
+    # written, but it lives under voiceagent/.github/workflows/, which GitHub never reads,
+    # so ServiceSmokeTest has never run on any image. It runs here, on a real Android
+    # image, in the same dispatched run as the release build.
+    #
+    # What this settles, and what it does not, is `voiceagent/docs/DEVICE-PROOF.md`:
+    # the install and eight of its ten items. Voice ID cannot be settled here at all -
+    # there is no way to inject audio through adb - and vision is only partly settled
+    # because an emulator's network is not a phone's. The run summary says which items
+    # ran, so a green here is never read as more than it is.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: voiceagent
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: the instrumented tests, on an image
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
+            ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            # The first item on the page and the one that makes the rest matter: it opens
+            # and stays open, with nothing in the crash buffer for a minute.
+            adb shell am start -n app.drishti/app.voiceagent.MainActivity
+            sleep 60
+            if adb shell dumpsys activity processes | grep -q 'app.drishti'; then echo "OPEN: the app is still running after a minute"; else echo "OPEN: the app is NOT running after a minute" >&2; exit 1; fi
+            crashes=$(adb logcat -d -b crash | grep -c 'app.drishti' || true)
+            echo "OPEN: $crashes crash-buffer lines for app.drishti"
+            test "$crashes" -eq 0
+            # The accessibility service, enabled the way the page says, then the tests that
+            # ask it for nodes from a real screen.
+            adb shell settings put secure accessibility_enabled 1
+            adb shell settings put secure enabled_accessibility_services app.drishti/app.voiceagent.service.AgentAccessibilityService
+            ./gradlew --no-daemon connectedDebugAndroidTest
+            echo 'NOT COVERED: Voice ID (no audio injection over adb) and vision (an emulator network is not a phone network)' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v7
         with:
           name: voiceagent-release

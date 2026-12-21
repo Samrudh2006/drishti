@@ -48,6 +48,9 @@ PINNED = {
     # into the tree unnoticed.
     "actions/setup-java@v4",
     "android-actions/setup-android@v3",
+    # The emulator that runs the instrumented tests on a real Android image. The project's
+    # own workflow pins the same version for the same job.
+    "reactivecircus/android-emulator-runner@v2",
 }
 
 
