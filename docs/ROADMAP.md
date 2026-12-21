@@ -137,8 +137,8 @@ the lane that fails is named in the run, not in a paragraph.
 
 ### B3. Nothing about our release can be verified by a stranger — M
 
-Our own scorecard reads OpenSSF 5.3 with `Signed-Releases` 0, `Pinned-Dependencies` 0 and
-`Fuzzing` 0. The checksum and the rollback are real; the provenance is not.
+Our own scorecard reads OpenSSF 5.5 with `Signed-Releases` 0, `Pinned-Dependencies` 0 and
+`Fuzzing` 0, and `CII-Best-Practices` 5 because the badge is detected. The checksum and the rollback are real; the provenance is not.
 
 **Work.** Pin every action by commit SHA (and add a test that refuses a tag); attach a build
 provenance attestation to the installer from the existing OIDC identity, and verify it in
