@@ -55,7 +55,11 @@ root.geometry("320x180+150+150")
 pressed = []
 entry = tk.Entry(root)
 entry.pack()
-entry.focus_force()
+# focus_set, not focus_force: focus_force calls SetForegroundWindow, so this app took the
+# foreground back from the window the test had just handed it to. Run 50849794794 recorded
+# FOCUS: foreground=0xb006e target=0xb006e other=0x60014 - the target in front, the
+# precondition false, and the click never attempted.
+entry.focus_set()
 
 def on_press():
     pressed.append("clicked")
@@ -231,6 +235,23 @@ def _paint_report(hwnd: int, box: tuple[int, int, int, int]) -> str:
     )
 
 
+def _settle_foreground(user32, other_window: int, seconds: float = 5.0) -> int:
+    """Bring the person's window to the front and return what the desktop says.
+
+    Windows refuses SetForegroundWindow to a process that is not already in front, so a
+    single call right after the window is created is a request, not a fact: the probe's own
+    focus_force could take it back a moment later. Asking again for a bounded time is what a
+    person would do by clicking the window again, and the caller still asserts the result.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        now = int(user32.GetForegroundWindow() or 0)
+        if now == other_window or time.monotonic() >= deadline:
+            return now
+        user32.SetForegroundWindow(other_window)
+        time.sleep(0.1)
+
+
 def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_moved(probes) -> None:
     """The claim the mode makes, on a real desktop, in the one shape that cannot lie.
 
@@ -276,7 +297,10 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
         f"target_window={target_window:#x} client={desk.to_client(hit, point.x, point.y)}"
     )
 
-    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
+    foreground = _settle_foreground(user32, other_window)
+    assert foreground == other_window, (
+        f"the target was already in front (foreground={foreground:#x}, other={other_window:#x})"
+    )
 
     report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
     assert report.how in (POSTED, INPUT), report
@@ -299,7 +323,10 @@ def test_text_arrives_in_the_focused_field_with_the_app_behind(probes) -> None:
     state, target_window, other_window = probes
     desk, target = _target_of(target_window)
     user32 = _user32()
-    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
+    foreground = _settle_foreground(user32, other_window)
+    assert foreground == other_window, (
+        f"the target was already in front (foreground={foreground:#x}, other={other_window:#x})"
+    )
 
     report = Poster(desk, target, WinKeys()).type("drishti")
     assert report.how in (POSTED, INPUT), report
