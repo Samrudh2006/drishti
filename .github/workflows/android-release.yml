@@ -1,0 +1,84 @@
+name: android-release
+
+# Builds the Android app from this repository and signs it with the release key.
+#
+# The project keeps its own workflow under voiceagent/.github/workflows/, but GitHub only
+# reads workflows at the root of the repository, so that file has never run here. This one
+# does, from the root, with the project's directory as its working directory.
+#
+# The key is not in the repository. It arrives as three repository secrets and is written
+# to the runner's temporary directory for the length of the build. If the secrets are
+# absent - a fork, or a checkout without them - the build still runs and produces an
+# unsigned release, which is the honest outcome for a tree that cannot sign.
+
+on:
+  workflow_dispatch:
+
+# One build at a time, and a replaced run is cancelled: an APK build is minutes long and
+# two of them on the same commit is a queue nobody asked for.
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: voiceagent
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: the release key
+        env:
+          KEYSTORE_B64: ${{ secrets.DRISHTI_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "no DRISHTI_KEYSTORE_B64 secret: the release build will be unsigned" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/drishti-release.jks"
+          echo "DRISHTI_KEYSTORE_PATH=$RUNNER_TEMP/drishti-release.jks" >> "$GITHUB_ENV"
+
+      - name: the native libraries, pinned by size and sha256
+        run: bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
+
+      - name: unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: assemble the release
+        env:
+          DRISHTI_KEYSTORE_PASSWORD: ${{ secrets.DRISHTI_KEYSTORE_PASSWORD }}
+          DRISHTI_KEY_ALIAS: ${{ secrets.DRISHTI_KEY_ALIAS }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: what was built, and what signed it
+        run: |
+          set -euo pipefail
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "apk: $apk"
+          ls -l "$apk"
+          sha256sum "$apk" | tee "$RUNNER_TEMP/apk.sha256"
+          {
+            echo '```'
+            sha256sum "$apk"
+            apksigner verify --print-certs "$apk" || echo "apksigner: not signed, or not verifiable"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voiceagent-release
+          path: voiceagent/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
