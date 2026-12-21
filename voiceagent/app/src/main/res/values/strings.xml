@@ -71,5 +71,9 @@
     <string name="action_hide_bubble">Hide the bubble</string>
     <string name="bubble_off">The bubble is off. Tap Show the bubble to put it over other apps.</string>
     <string name="bubble_permission_missing">Android needs permission to draw over other apps before the bubble can appear. This opens that setting.</string>
+    <string name="channel_bubble">Floating bubble</string>
+    <string name="channel_bubble_description">Keeps the bubble over other apps while you use it.</string>
+    <string name="notification_bubble_title">Drishti is ready</string>
+    <string name="notification_bubble_text">Tap to open. Long press the bubble to put it away.</string>
     <string name="action_ask_voice">Which voice will it speak with?</string>
 </resources>
