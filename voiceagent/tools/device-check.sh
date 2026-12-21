@@ -49,10 +49,11 @@ COMPONENT="app.drishti/app.voiceagent.service.AgentAccessibilityService"
 adb shell settings put secure accessibility_enabled 1
 adb shell settings put secure enabled_accessibility_services "$COMPONENT"
 
-# The test waits ten seconds for the service to connect and then fails with one sentence.
-# These lines answer, in order: is the setting actually on, is the component name the one
-# the package declares, and does the system say it bound anything. Without them a red here
-# reads as the app when three of the four causes are the harness.
+# The test enables the service itself after the APKs are installed, because an install
+# removes the package and clears this setting. These lines are here anyway: they answer,
+# in order, is the setting on for the package as it stands now, is the component name the
+# one the package declares, and does the system say it bound anything - and without them a
+# red here reads as the app when three of the four causes are the harness.
 echo "ACCESSIBILITY: accessibility_enabled = $(adb shell settings get secure accessibility_enabled)"
 echo "ACCESSIBILITY: enabled_accessibility_services = $(adb shell settings get secure enabled_accessibility_services)"
 echo "ACCESSIBILITY: the component this check enables: $COMPONENT"

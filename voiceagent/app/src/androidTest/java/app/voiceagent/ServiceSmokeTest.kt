@@ -1,16 +1,27 @@
 package app.voiceagent
 
+import android.app.Instrumentation
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.voiceagent.service.AgentAccessibilityService
+import java.io.FileInputStream
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Runs on a device or an emulator only. The workflow enables the accessibility service through
- * `settings put secure enabled_accessibility_services` before this runs, so a green here means the
- * service connected and read a real tree - not that the code compiled.
+ * Runs on a device or an emulator only.
+ *
+ * This test enables the accessibility service itself, through the shell, because
+ * `connectedDebugAndroidTest` installs the APKs before it runs and an install removes the
+ * package - which clears the `enabled_accessibility_services` setting and unbinds the
+ * service. A workflow step that enabled it first was enabling it for a package that was
+ * then deleted: the run showed the setting on, the component name right and the service
+ * bound, and ten seconds later the test was waiting for a service its own install had
+ * removed.
+ *
+ * So a green here means the service connected and read a real tree on this device, and it
+ * means that without depending on the order of the steps that installed it.
  */
 @RunWith(AndroidJUnit4::class)
 class ServiceSmokeTest {
@@ -18,6 +29,8 @@ class ServiceSmokeTest {
     @Test
     fun serviceConnectsAndReadsARealTree() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        enableThisService(instrumentation)
+
         instrumentation.uiAutomation.executeShellCommand("am start -a android.settings.SETTINGS").close()
         Thread.sleep(2_000)
 
@@ -33,5 +46,25 @@ class ServiceSmokeTest {
         val snapshot = service!!.snapshot()
         assertTrue("screen was not readable", snapshot.readable)
         assertTrue("tree had no nodes", snapshot.nodes.isNotEmpty())
+    }
+
+    /**
+     * The component is built from the package under test rather than typed out a second
+     * time, so it cannot drift from the applicationId the way a copied literal can.
+     */
+    private fun enableThisService(instrumentation: Instrumentation) {
+        val component = "${instrumentation.targetContext.packageName}" +
+            "/app.voiceagent.service.AgentAccessibilityService"
+        for (command in listOf(
+            "settings put secure accessibility_enabled 1",
+            "settings put secure enabled_accessibility_services $component",
+        )) {
+            val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
+            try {
+                FileInputStream(descriptor.fileDescriptor).use { it.readBytes() }
+            } finally {
+                descriptor.close()
+            }
+        }
     }
 }
