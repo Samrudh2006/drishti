@@ -166,8 +166,11 @@ def test_the_shell_script_parses() -> None:
     for shell in ("sh", "bash"):
         if shutil.which(shell) is None:
             continue
-        result = subprocess.run([shell, "-n", str(SH)], capture_output=True, text=True)
-        assert result.returncode == 0, f"{shell} -n {SH} said: {result.stderr}"
+        # A forward-slash path: on the Windows runner the shell is MINGW's, and it reads
+        # the backslashes in D:\\a\\drishti\\... as escapes, so it was handed a filename that
+        # does not exist and answered 1 with nothing to read (run 50873491299).
+        result = subprocess.run([shell, "-n", SH.as_posix()], capture_output=True, text=True)
+        assert result.returncode == 0, f"{shell} -n {SH.as_posix()} said: {result.stderr}"
 
 
 @shell_only

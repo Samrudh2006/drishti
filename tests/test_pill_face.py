@@ -83,10 +83,12 @@ def test_a_spot_on_a_monitor_that_is_gone_is_clamped_not_restored(tmp_path: Path
     assert face.restore(path, 120, 32, 1920, 1080) == (1800, 900), "the icon came back off-screen"
 
 
-def test_nothing_saved_and_a_broken_file_both_mean_the_caller_picks() -> None:
-    path = face.store(Path("/tmp/does-not-exist-here"))
+def test_nothing_saved_and_a_broken_file_both_mean_the_caller_picks(tmp_path: Path) -> None:
+    # tmp_path, not /tmp: on the Windows runner /tmp does not exist, and this test failed
+    # there on the write rather than on the behaviour it is about.
+    path = face.store(tmp_path / "does-not-exist-here")
     assert face.restore(path, 120, 32, 1920, 1080) is None
-    broken = Path("/tmp/broken-pill-position.json")
+    broken = tmp_path / "broken-pill-position.json"
     broken.write_text("{not json", encoding="utf-8")
     assert face.restore(broken, 120, 32, 1920, 1080) is None
     broken.write_text(json.dumps({"x": "left"}), encoding="utf-8")
