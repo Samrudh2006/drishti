@@ -257,6 +257,19 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
 
     paint = _paint_report(target_window, (left, top, width, height))
     print(f"PAINT: {paint}")
+    # What the posting path will actually see at that point: the window under it, its class,
+    # where its client origin is, and the client point the product will post.
+    point = wintypes.POINT(left + width // 2, top + height // 2)
+    hit = int(user32.WindowFromPoint(point) or 0)
+    class_name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(wintypes.HWND(hit), class_name, 256)
+    hit_rect = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(hit), ctypes.pointer(hit_rect))
+    print(
+        f"POST: screen=({point.x},{point.y}) under={hit:#x} class={class_name.value!r} "
+        f"rect=({int(hit_rect.left)},{int(hit_rect.top)},{int(hit_rect.right)},{int(hit_rect.bottom)}) "
+        f"target_window={target_window:#x} client={desk.to_client(hit, point.x, point.y)}"
+    )
 
     report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
     assert report.how in (POSTED, INPUT), report
