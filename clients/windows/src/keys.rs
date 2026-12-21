@@ -168,7 +168,7 @@ pub const EXTRA_INFO: usize = drishti_client_core::safety::EVENT_TAG as usize;
 /// ([`held_vks`]) and are left out.
 pub fn modifier_guard(is_down: &dyn Fn(u16) -> bool, agent_holds: &[u16]) -> Result<(), String> {
     if MODIFIER_VKS.iter().any(|vk| !agent_holds.contains(vk) && is_down(*vk)) {
-        return Err("bad_command: release Shift, Ctrl, Alt and Win before Freefall types".into());
+        return Err("bad_command: release Shift, Ctrl, Alt and Win before Drishti types".into());
     }
     Ok(())
 }
@@ -240,7 +240,7 @@ pub fn drive(
     let lost = held.lost(still_down);
     if !lost.is_empty() {
         return Err(format!(
-            "bad_command: {} went up outside Freefall; hold {} again",
+            "bad_command: {} went up outside Drishti; hold {} again",
             lost.join(", "),
             if lost.len() == 1 { "it" } else { "them" }
         ));
