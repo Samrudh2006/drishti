@@ -55,10 +55,14 @@ class ServiceSmokeTest {
     private fun enableThisService(instrumentation: Instrumentation) {
         val component = "${instrumentation.targetContext.packageName}" +
             "/app.voiceagent.service.AgentAccessibilityService"
-        // The component first, then the switch. The other order is what the workflow step
-        // used and it bound the service, but the manager re-reads the list when the switch
-        // is set, so the switch belongs last.
+        // The switch is turned off, the component is written, and the switch is turned on
+        // again. The manager re-reads the component list when the switch CHANGES, and
+        // `accessibility_enabled` survives a reinstall while the component list does not -
+        // Gradle reinstalls the app before this test runs, so the switch was already 1 and
+        // writing 1 again was no change at all, which is why the service never bound on run
+        // 50827866555 even though the same two writes from adb bound it minutes earlier.
         for (command in listOf(
+            "settings put secure accessibility_enabled 0",
             "settings put secure enabled_accessibility_services $component",
             "settings put secure accessibility_enabled 1",
         )) {
