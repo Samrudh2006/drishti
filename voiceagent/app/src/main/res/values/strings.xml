@@ -1,13 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The product name lives here and nowhere else. -->
-    <string name="app_name">Voice Agent</string>
-    <string name="service_label">Voice Agent</string>
+    <string name="app_name">Drishti</string>
+    <string name="service_label">Drishti</string>
+    <string name="tagline">Say it. It sees the screen and does it.</string>
     <string name="accessibility_description">Reads the screen so a spoken instruction can be carried out and checked.</string>
     <string name="status_idle">Ready</string>
     <string name="status_service_off">Accessibility service is off</string>
+    <string name="status_service_on">Accessibility service is connected</string>
     <string name="action_read_screen">Read this screen</string>
     <string name="admin_explanation">Only used to turn the screen off when you ask it to lock the phone, and only if the accessibility action is not available. Nothing else.</string>
     <string name="admin_label">Lock the screen</string>
     <string name="admin_description">Lets the assistant lock the phone when you ask it to.</string>
+
+    <!-- The seven states, in his words, and the one line each says about itself. -->
+    <string name="state_hold">Hold</string>
+    <string name="state_hold_detail">Nothing running. Say what you want done.</string>
+    <string name="state_listen">Listen</string>
+    <string name="state_listen_detail">The microphone is open.</string>
+    <string name="state_confirm">Confirm</string>
+    <string name="state_confirm_detail">A step that cannot be undone is waiting for your yes.</string>
+    <string name="state_say">Say</string>
+    <string name="state_say_detail">Speaking the answer.</string>
+    <string name="state_plan">Plan</string>
+    <string name="state_plan_detail">Carrying out the steps, one at a time.</string>
+    <string name="state_stopped">Stopped</string>
+    <string name="state_stopped_detail">You stopped it. The report names what ran and what did not.</string>
+    <string name="state_error">Error</string>
+    <string name="state_error_detail">It refused, or a step did not land.</string>
+
+    <!-- Home -->
+    <string name="action_speak">Speak</string>
+    <string name="action_run">Run</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_settings">Settings</string>
+    <string name="listening_in">Listening in %1$s</string>
+    <string name="language_te">Telugu</string>
+    <string name="language_hi">Hindi</string>
+    <string name="language_en">English</string>
+    <string name="label_language_named">Language: %1$s</string>
+    <string name="command_hint">Command, for example: lock chey</string>
+    <string name="plan_title">Steps</string>
+    <string name="step_done">done</string>
+    <string name="step_running">now</string>
+    <string name="step_not_run">not run</string>
+    <string name="step_failed">did not land</string>
+    <string name="step_pending">waiting</string>
+    <string name="report_ran">Ran: %1$s</string>
+    <string name="report_not_run">Not run: %1$s</string>
+    <string name="report_none_ran">Nothing ran.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="label_language">Language</string>
+    <string name="action_switch_language">Switch language</string>
+    <string name="label_threshold">Threshold: %1$.2f. Lower it if your room is noisy.</string>
+    <string name="action_threshold_down">Lower</string>
+    <string name="action_threshold_up">Raise</string>
+    <string name="label_voice_id">Voice ID: only your voice drives it once you enrol.</string>
+    <string name="action_enrol">Enrol my voice (3 clips)</string>
+    <string name="action_enrol_again">Enrol again (3 clips)</string>
+    <string name="action_check_voice">Check my voice</string>
+    <string name="action_download_speaker">Download speaker model (26.5 MB)</string>
+    <string name="action_download_telugu">Download Telugu hearing model (137.5 MB)</string>
+    <string name="action_ask_cost">What will the voice cost me?</string>
+    <string name="bubble_label">Floating bubble</string>
+    <string name="action_show_bubble">Show the bubble</string>
+    <string name="action_hide_bubble">Hide the bubble</string>
+    <string name="bubble_off">The bubble is off. Tap Show the bubble to put it over other apps.</string>
+    <string name="bubble_permission_missing">Android needs permission to draw over other apps before the bubble can appear. This opens that setting.</string>
+    <string name="action_ask_voice">Which voice will it speak with?</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The product's own palette, from the Windows client's tokens: ink, cream, leaf, marigold, kumkum. -->
+    <color name="ink">#151B2B</color>
+    <color name="cream">#FBF1DE</color>
+    <color name="leaf">#1E5B45</color>
+    <color name="marigold">#E9A13B</color>
+    <color name="kumkum">#C2402E</color>
+    <!-- The exact ground of his eye tile, so the launcher mask and the artwork meet without a seam. -->
+    <color name="launcher_ground">#FAFAF2</color>
+</resources>

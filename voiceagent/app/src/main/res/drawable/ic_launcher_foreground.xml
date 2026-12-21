@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- His eye tile, scaled to the adaptive icon safe zone and never redrawn. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/launcher_tile"
+    android:inset="17%" />
