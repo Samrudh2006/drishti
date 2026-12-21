@@ -252,6 +252,34 @@ def _settle_foreground(user32, other_window: int, seconds: float = 5.0) -> int:
         time.sleep(0.1)
 
 
+def _post_to_the_toplevel(user32, handle: int, x: int, y: int) -> str:
+    """The same click, posted to the window Tk actually owns, and whether it lands.
+
+    The record showed the product posting to a window of class 'Button' that is not the
+    window the fixture started (`under=0x4018c ... target_window=0x90172`). Tk draws its own
+    controls inside the toplevel, so if a click posted there acts and the one posted to the
+    'Button' window does not, the window choice is the defect and the coordinates are not.
+    """
+    from ctypes import wintypes as wt
+
+    point = wt.POINT(int(x), int(y))
+    if not user32.ScreenToClient(wt.HWND(handle), ctypes.byref(point)):
+        return "ScreenToClient refused"
+    parent = int(user32.GetParent(wt.HWND(handle)) or 0)
+    hit_parent = int(user32.GetParent(wt.HWND(int(user32.WindowFromPoint(wt.POINT(int(x), int(y))) or 0))) or 0)
+    for message, wparam in (
+        (0x0200, 0),          # WM_MOUSEMOVE
+        (0x0201, 1),          # WM_LBUTTONDOWN
+        (0x0202, 0),          # WM_LBUTTONUP
+    ):
+        lparam = (point.y << 16) | (point.x & 0xFFFF)
+        user32.PostMessageW(wt.HWND(handle), message, wparam, lparam)
+    return (
+        f"posted to toplevel={handle:#x} at client=({point.x},{point.y}) "
+        f"parent_of_toplevel={parent:#x} parent_of_window_under_point={hit_parent:#x}"
+    )
+
+
 def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_moved(probes) -> None:
     """The claim the mode makes, on a real desktop, in the one shape that cannot lie.
 
@@ -306,7 +334,15 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
     assert report.how in (POSTED, INPUT), report
 
     clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
-    assert "clicked" in clicks, f"the button never acted (report: {report}; PAINT: {paint})"
+    if "clicked" not in clicks:
+        diag = _post_to_the_toplevel(
+            user32, target_window, left + width // 2, top + height // 2
+        )
+        after = _wait_for_text(state.with_suffix(".clicks"), "clicked", seconds=3.0)
+        raise AssertionError(
+            f"the button never acted (report: {report}; PAINT: {paint}; DIAG: {diag}; "
+            f"after posting to the toplevel: {after!r})"
+        )
     if report.how == POSTED:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
             "the report says no focus was taken, and the foreground window changed"
