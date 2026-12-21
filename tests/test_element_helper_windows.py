@@ -97,11 +97,12 @@ root.mainloop()
 
 # The Tk leg above cannot run on a machine whose Tcl/Tk is not usable, and that left the
 # guard silent exactly where the runner needed it. This is the leg that does not need a
-# toolkit: a real Win32 window, built by user32 in a child process, whose one control is a
-# BUTTON with no caption at all. Windows publishes no name for a button with no text, so
-# this is a control that genuinely has no name of its own - not a name we stripped, and not
-# a toolkit standing in for one. The reader must return it with a box and no words, and
-# count it, rather than invent a name from its class or its role.
+# toolkit: a real Win32 window, built by user32 in a child process, with one BUTTON that has
+# no caption. The button was the first guess and it is not the nameless control: measured on
+# run 50890569879, UIA publishes a captionless button's control id as its name, so it came
+# back as "2001". What comes back with no name at all is the window's own client area, which
+# is a real element of a real window and is not something built to suit the test. That is
+# what the test asserts on.
 NAMELESS_TITLE = "drishti-nameless-probe"
 
 NAMELESS_APP = '''
@@ -345,15 +346,24 @@ def nameless_probe_window(tmp_path):
 def test_a_native_control_with_no_name_comes_back_nameless_and_counted(
     nameless_probe_window, tmp_path
 ) -> None:
-    """A real control that Windows gives no name is a box with no words, and it is counted.
+    """A real element Windows gives no name is a box with no words, and it is counted.
 
     This is the leg that runs on a machine whose Tcl/Tk is dead, so the guard against the
-    reader inventing a name has teeth there too. The control is a BUTTON with no caption, no
-    AutomationId and no help text: Windows publishes no name for it, so there is nothing for
-    the reader to pass on and nothing for it to make up. What is asserted is that the table
-    holds the control with a box and no name, that the reader's own count of nameless
-    controls matches the table, and that no element carries a name assembled from its class,
-    its role or the window it sits in.
+    reader inventing a name has teeth there too.
+
+    What Windows actually does, measured on run 50890569879: a BUTTON with no caption, no
+    AutomationId and no help text does NOT come back nameless - UIA publishes its control id
+    as the name, "2001" in this window, which is the same thing it does for a button whose
+    caption is a symbol. So a captionless button is not a control with an empty name, and
+    claiming it as one would be the mistake this file exists to avoid. What is genuinely
+    nameless in a real Win32 window is the window's own client area: the walk returns it with
+    a box and no name at all, and the reader counts it. That is what this leg asserts on -
+    that such an element comes back with a box and no words, that the reader's own count of
+    nameless controls matches the table it returned, and that no element carries a name
+    assembled from its class, its role or the window it sits in.
+
+    The print names every element and its role, so the next reader can see which one it was
+    rather than trusting this docstring.
     """
     from drishti.structure.elements import tree_from_json
     from drishti.structure.reader_process import ProcessReader
@@ -367,7 +377,11 @@ def test_a_native_control_with_no_name_comes_back_nameless_and_counted(
 
     found = tree_from_json(json.loads(dumped.read_text(encoding="utf-8")))
     names = [element.name for element in found]
-    print(f"\nnative nameless table: {len(found)} elements, names {names[:12]}, unnamed {summary['unnamed']}")
+    table = [(element.role, element.name) for element in found]
+    print(
+        f"\nnative nameless table: {len(found)} elements, unnamed {summary['unnamed']}, "
+        f"table {table[:12]}"
+    )
     assert found, "the nameless probe window produced no elements at all"
     assert names[0] == NAMELESS_TITLE, f"the window itself is not named: {names[:5]}"
 
