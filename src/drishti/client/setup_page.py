@@ -12,6 +12,8 @@ it did, so nothing on this page says something happened that did not.
 
 from __future__ import annotations
 
+from .. import brand
+
 PAGE = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -19,15 +21,24 @@ PAGE = """<!doctype html>
 <meta name="theme-color" content="#0e1116">
 <title>Drishti: first run</title>
 <style>
-  :root { color-scheme: dark; --ink:#0e1116; --card:#171c24; --line:#242c38; --text:#e8edf4;
-          --dim:#8b97a8; --accent:#5ee0c8; --warn:#ffb454; --bad:#ff6b6b; --code:#0f141b; }
+  :root { __TOKENS__ }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; background:var(--ink); color:var(--text);
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto; }
+  /* His type, not the browser's default UI sans: a classic serif for the words, and the
+     monospace for keys and commands where a fixed width is the point. */
+  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif; }
+  h1, h2 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+    letter-spacing:.01em; }
+  kbd, code, pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
   header { display:flex; align-items:center; gap:12px; margin-bottom: 26px; }
-  .eye { width:30px; height:30px; border-radius:50%; border:2px solid var(--accent); position:relative; flex:0 0 auto; }
-  .eye::after { content:""; position:absolute; inset:8px; border-radius:50%; background:var(--accent); }
+  /* His mark, downscaled and nothing else: no redraw, no simplification. */
+  img.eye { width:30px; height:30px; border-radius:8px; flex:0 0 auto; object-fit:contain; }
+  .states { display:flex; gap:12px; flex-wrap:wrap; margin:14px 0 2px; }
+  .states figure { margin:0; text-align:center; font-size:10px; letter-spacing:.08em;
+    color:var(--dim); }
+  .states img { width:26px; height:26px; display:block; margin:0 auto 5px; }
   h1 { font-size:19px; font-weight:600; margin:0; letter-spacing:.2px; }
   #chip { margin-left:auto; font-size:13px; color:var(--dim); border:1px solid var(--line);
     border-radius:999px; padding:4px 12px; }
@@ -121,11 +132,11 @@ PAGE = """<!doctype html>
   nav.rail .step .n { display:inline-flex; align-items:center; justify-content:center;
     width:19px; height:19px; border-radius:50%; border:1px solid currentColor;
     font-size:11.5px; flex:0 0 auto; }
-  nav.rail .step.on { color:var(--text); border-color:var(--accent); background:rgba(94,224,200,0.13); }
+  nav.rail .step.on { color:var(--text); border-color:var(--accent); background:var(--accent-wash); }
   nav.rail .step.done { color:var(--text); }
   nav.rail .step.done .n { background:var(--accent); color:#1a1410; border-color:var(--accent); }
   .wizard { display:flex; gap:8px; align-items:center; margin:14px 0 4px; }
-  .meter { height:8px; border-radius:5px; background:rgba(94,224,200,0.15); overflow:hidden; margin:10px 0 6px; }
+  .meter { height:8px; border-radius:5px; background:var(--accent-wash); overflow:hidden; margin:10px 0 6px; }
   .meter > i { display:block; height:100%; width:0%; background:var(--accent); transition:width .08s linear; }
   select.dev { width:100%; padding:8px 9px; border-radius:9px; border:1px solid var(--line);
     background:var(--panel2, #201a16); color:var(--ink); font:inherit; }
@@ -135,7 +146,7 @@ PAGE = """<!doctype html>
 </style>
 
 <header>
-  <div class="eye"></div>
+  <img class="eye" data-asset="drishti-tile.png" alt="Drishti">
   <h1>Drishti</h1>
   <div id="chip">first run</div>
   <button class="ghost small" id="quit">Quit Drishti</button>
@@ -214,6 +225,16 @@ PAGE = """<!doctype html>
      have typed: the request, and the picture of the screen the model needs to plan.</p>
   <div id="readyrows"></div>
   <ul class="never" id="readynumbers"></ul>
+  <p class="sub" style="margin-top:14px">What you will see while it works:</p>
+  <div class="states">
+    <figure><img data-asset="state-hold.png" alt=""><figcaption>HOLD</figcaption></figure>
+    <figure><img data-asset="state-listen.png" alt=""><figcaption>LISTEN</figcaption></figure>
+    <figure><img data-asset="state-plan.png" alt=""><figcaption>PLAN</figcaption></figure>
+    <figure><img data-asset="state-confirm.png" alt=""><figcaption>CONFIRM</figcaption></figure>
+    <figure><img data-asset="state-say.png" alt=""><figcaption>SAY</figcaption></figure>
+    <figure><img data-asset="state-stopped.png" alt=""><figcaption>STOPPED</figcaption></figure>
+    <figure><img data-asset="state-error.png" alt=""><figcaption>ERROR</figcaption></figure>
+  </div>
   <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
   <div class="wizard">
     <button class="ghost small" id="finish">Done for now</button>
@@ -221,8 +242,9 @@ PAGE = """<!doctype html>
 </div>
 
 <div class="card" id="firstaction">
-  <h2>Get to your first task</h2>
-  <p class="lead">Say what you want done. It looks at the screen, then does it.</p>
+  <h2>One real request</h2>
+  <p class="lead">Type what you want done on this machine and watch it happen. This is not a preview:
+     it reads the screen, plans, and does what it can.</p>
   <p class="sub" id="firstnext" role="status">Checking which models are ready&hellip;</p>
   <p class="muted hidden" id="firstreconnect"></p>
   <button class="ghost small hidden" id="retry">Retry</button>
@@ -377,6 +399,14 @@ PAGE = """<!doctype html>
 
 <script>
 const BASE = location.pathname.replace(/\\/+$/, "");
+// The page is served under a token (/s/<token>), so a relative image path drops the
+// token and the mark comes back as a broken image. Every asset is addressed from BASE.
+function loadAssets() {
+  document.querySelectorAll("img[data-asset]").forEach((img) => {
+    img.src = BASE + "/assets/" + img.dataset.asset;
+  });
+}
+loadAssets();
 const $ = (id) => document.getElementById(id);
 let state = null;
 let detail = null;
@@ -1101,3 +1131,28 @@ setInterval(load, 1500);
 </script>
 </html>
 """
+
+
+def _tokens() -> str:
+    """The page's colours, read from the palette the pill and the panel already use.
+
+    The setup page had its own accent - a mint that exists nowhere else in the product -
+    which is how a second theme starts. Nothing here is picked by eye: the ink, cream,
+    marigold, kumkum and leaf come from `drishti.brand`, and the washes are that same
+    cream or marigold at an alpha, so a surface cannot drift away from the palette.
+    """
+    r, g, b = brand.rgb(brand.CREAM)
+
+    def cream(alpha: float) -> str:
+        return f"rgba({r},{g},{b},{alpha})"
+
+    ar, ag, ab = brand.rgb(brand.MARIGOLD)
+    return (
+        f"color-scheme: dark; --ink:{brand.INK}; --card:{cream(0.05)}; --line:{cream(0.14)}; "
+        f"--text:{brand.CREAM}; --dim:{cream(0.62)}; --accent:{brand.MARIGOLD}; "
+        f"--accent-wash:rgba({ar},{ag},{ab},0.16); --leaf:{brand.LEAF}; "
+        f"--warn:{brand.MARIGOLD}; --bad:{brand.KUMKUM}; --code:{cream(0.06)};"
+    )
+
+
+PAGE = PAGE.replace("__TOKENS__", _tokens())

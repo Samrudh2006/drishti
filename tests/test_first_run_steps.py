@@ -84,3 +84,30 @@ def test_the_gate_screen_says_what_it_covers_and_that_no_answer_is_not_a_yes() -
     card = PAGE[start : PAGE.index('id="card-ready"', start)]
     assert "cannot be undone" in card
     assert "No answer is not a yes" in card
+
+
+def test_the_page_wears_the_palette_the_pill_already_draws() -> None:
+    """One palette, one source: the setup page had a mint accent that existed nowhere else.
+
+    A second theme starts with one hand-picked colour. Every colour here comes from
+    `drishti.brand`, and the washes are that palette's own cream and marigold at an alpha.
+    """
+    from drishti import brand
+
+    assert brand.MARIGOLD in PAGE and brand.CREAM in PAGE and brand.INK in PAGE
+    assert "#5ee0c8" not in PAGE.lower(), "the mint accent is back"
+    assert "--accent:%s" % brand.MARIGOLD in PAGE
+
+
+def test_the_mark_is_his_eye_and_the_seven_states_are_named() -> None:
+    assert 'data-asset="drishti-tile.png"' in PAGE, "the header mark is not his eye"
+    assert 'img.src = BASE + "/assets/"' in PAGE, "a relative asset path drops the page's token"
+    assert '<div class="eye"></div>' not in PAGE, "a drawn dot is not his mark"
+    for state in ("hold", "listen", "plan", "confirm", "say", "stopped", "error"):
+        assert 'data-asset="state-%s.png"' % state in PAGE, state
+
+
+def test_the_first_sentence_is_said_once() -> None:
+    """Step 1 and step 3 both opened with the same line, so neither was the first one."""
+    assert PAGE.count("Say what you want done") == 1, "the opening line is said on more than one screen"
+    assert "It looks at the screen, then does it." in PAGE

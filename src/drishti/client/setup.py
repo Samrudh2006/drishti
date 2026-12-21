@@ -1854,6 +1854,27 @@ class SetupServer:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _asset(self, name: str) -> None:
+                """His marks, served from the package that already ships them.
+
+                The page shows the eye and the seven states. A page that draws its own
+                dot instead is the second theme starting, so the images come from the
+                same files the pill draws, downscaled by the browser and not redrawn
+                here. Only a plain name of a known kind is served: this handler answers
+                on a loopback port and a path is not something it should follow.
+                """
+                if not re.fullmatch(r"[a-z0-9-]+\.(png|jpg)", name):
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "no such asset"})
+                    return
+                from importlib.resources import files
+
+                try:
+                    data = (files("drishti.pill") / "assets" / name).read_bytes()
+                except Exception:  # noqa: BLE001 - a missing asset is a 404, not a crash
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "no such asset"})
+                    return
+                self._send(HTTPStatus.OK, data, "image/jpeg" if name.endswith(".jpg") else "image/png")
+
             def _json(self, code: int, payload: dict[str, Any]) -> None:
                 self._send(code, json.dumps(payload).encode(), "application/json")
 
@@ -1915,6 +1936,9 @@ class SetupServer:
                 rest = self._rest(urlsplit(self.path).path)
                 if rest in ("", "/"):
                     self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
+                    return
+                if rest.startswith("assets/"):
+                    self._asset(rest[len("assets/"):])
                     return
                 if rest == "api/state":
                     self._json(HTTPStatus.OK, setup.snapshot())
