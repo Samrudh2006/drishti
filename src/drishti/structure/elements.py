@@ -120,6 +120,24 @@ class Element:
         return name
 
 
+def without_its_own_id(name: str, eid: str) -> str:
+    """The name, unless it is only the control's own id read back as a name.
+
+    Windows does this: a button with no caption comes back from UI Automation with its
+    control id as its Name, "2001", and for a standard Win32 control that id is also its
+    AutomationId. Passing it on is worse than passing nothing - "the button 2001" sounds
+    like information a person could check, and there is none in it - so a name identical
+    to the element's own id is no name at all.
+
+    Identical, not merely numeric: a control genuinely captioned "2001" keeps its caption
+    unless its id is also "2001", and a control captioned "2001" with id "button2001"
+    keeps it too.
+    """
+    if name and eid and name.strip() == eid.strip():
+        return ""
+    return name
+
+
 def _as_int(value: object) -> int:
     """A whole number from a dump: 4, 4.0 and "4" all mean 4."""
     if isinstance(value, bool):

@@ -18,7 +18,7 @@ import sys
 import time
 from typing import Any, Iterable
 
-from .elements import Element, Rect, ROLE_ACTIONS, dump
+from .elements import Element, Rect, ROLE_ACTIONS, dump, without_its_own_id
 from .reader_worker import Worker
 
 # A breadcrumb for the one failure this module cannot catch. A UIA call on a window that has
