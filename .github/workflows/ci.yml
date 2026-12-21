@@ -412,6 +412,49 @@ jobs:
         # nothing in the log, which is how a green job came to be mistaken for a number.
         run: pytest -q -m windows -v -rsf -rA
 
+  windows-hammer:
+    # The access violation is intermittent: it has taken shard 4 at 33%, shard 3 and shard 2
+    # at different tests, and never the same place twice. A fault you cannot summon is one
+    # you cannot fix, so this runs the Windows tests that drive a real window over and over
+    # until it happens, and stops at the first death. Not a gate: a red here means the fault
+    # reproduced and the evidence is worth reading, which is the point of it existing.
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[hammer]')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.9"
+      - name: install (with the UIA client)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,uia]"
+      - name: run the window tests until the fault happens
+        shell: pwsh
+        run: |
+          $env:DRISHTI_UIA_BREADCRUMB = "${{ github.workspace }}\hammer-breadcrumb.log"
+          $tests = "tests/test_element_helper_windows.py", "tests/test_elements_windows.py",
+                   "tests/test_coordinates_windows.py", "tests/test_background_windows.py",
+                   "tests/test_invoke_pattern.py"
+          for ($i = 1; $i -le 25; $i++) {
+            Write-Host "hammer pass $i"
+            python -m pytest -q -x -p no:cacheprovider @tests
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "hammer: pass $i ended with exit code $LASTEXITCODE"
+              Get-Content "$env:DRISHTI_UIA_BREADCRUMB" -Tail 40 -ErrorAction SilentlyContinue
+              exit 1
+            }
+          }
+          Write-Host "hammer: 25 passes, the fault did not happen"
+      - name: keep the breadcrumb either way
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hammer-breadcrumb
+          path: hammer-breadcrumb.log
+          if-no-files-found: warn
+
   windows-312:
     # Not a gate. This tracks one thing: the stdlib abort seen on 3.12.7 at 14% of
     # the suite (Windows fatal exception 0x80000003, thread start under a collection,
