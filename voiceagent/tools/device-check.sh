@@ -78,11 +78,14 @@ if ! adb shell dumpsys accessibility | grep -q "title=Drishti"; then
 fi
 echo "ACCESSIBILITY: the service is bound and reading the app's window before the test"
 
-# The service's own record that it connected, on this image, in the app's process. The
-# switch is turned off and on again so the bind happens inside this window: the manager
-# re-reads the component list when the switch changes, and the log is cleared just below
-# this point for the test's own capture.
-adb logcat -c || true
+# The service's own record that it connected, on this image, in the app's process.
+#
+# The buffer is NOT cleared here. Run 50841325023 cleared it and then required a line the
+# service had already written: the switch was turned off and on again, the manager kept the
+# existing binding (dumpsys showed Bound services with Binding services empty), no second
+# onServiceConnected ever happened, and the check failed on its own instrument while the
+# service was bound and working. The line is searched for in the buffer as it stands, and
+# the toggle stays because a rebind can only add another one.
 adb shell settings put secure accessibility_enabled 0
 adb shell settings put secure enabled_accessibility_services "$COMPONENT"
 adb shell settings put secure accessibility_enabled 1
