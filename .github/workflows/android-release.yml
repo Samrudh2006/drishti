@@ -14,6 +14,12 @@ name: android-release
 on:
   workflow_dispatch:
 
+# One build at a time, and a replaced run is cancelled: an APK build is minutes long and
+# two of them on the same commit is a queue nobody asked for.
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -24,7 +30,7 @@ jobs:
       run:
         working-directory: voiceagent
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v4
         with:
@@ -70,8 +76,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: voiceagent-release
           path: voiceagent/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 7

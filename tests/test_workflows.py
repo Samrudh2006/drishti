@@ -43,6 +43,11 @@ PINNED = {
     # change misses the cache rather than serving stale artifacts.
     "dtolnay/rust-toolchain@stable",
     "Swatinem/rust-cache@v2",
+    # The Android release build: a JDK and the SDK on the runner, which the app's own
+    # workflow also uses, pinned here like every other action so a version cannot drift
+    # into the tree unnoticed.
+    "actions/setup-java@v4",
+    "android-actions/setup-android@v3",
 }
 
 
