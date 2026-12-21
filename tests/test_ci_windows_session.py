@@ -546,12 +546,14 @@ def _a_waiting_stand_in(monkeypatch: Any, *, recapture: Any) -> Any:
     # on, so a fake clock there changes the loop as well as the code under test.
     monkeypatch.setattr(ci, "FRAME_EVERY_S", 0.2)
     sent: list[bytes] = []
+    said: list[Any] = []
 
     class FakeHarness:
         size = (960, 600)
 
         def __init__(self) -> None:
             self.recapture = recapture
+            self.said = said
             self.result = SimpleNamespace(
                 plans=[], tasks=[], said=[], errors=[], commands=[], labels=[], other=[], steps=[], done_titles=[], states=[]
             )
@@ -560,14 +562,15 @@ def _a_waiting_stand_in(monkeypatch: Any, *, recapture: Any) -> Any:
             await asyncio.sleep(0.05)
             return self.result
 
-        async def frame(self, jpeg: bytes, changed_rect: Any = None) -> int:
+        async def frame(self, jpeg: bytes, changed_rect: Any = None, unchanged: Any = None) -> int:
             sent.append(jpeg)
+            said.append(unchanged)
             return len(sent)
 
         async def approve_plan(self, *, approved: bool = True) -> None:
             return None
 
-    return ci, FakeHarness(), sent
+    return ci, FakeHarness(), sent, said
 
 
 def test_the_stand_in_keeps_the_screen_fresh_while_it_waits(monkeypatch: Any) -> None:
@@ -580,18 +583,23 @@ def test_the_stand_in_keeps_the_screen_fresh_while_it_waits(monkeypatch: Any) ->
     """
     import asyncio
 
-    ci, harness, sent = _a_waiting_stand_in(monkeypatch, recapture=lambda: b"jpeg")
+    ci, harness, sent, said = _a_waiting_stand_in(monkeypatch, recapture=lambda: b"jpeg")
     seen: dict[str, Any] = {}
     asyncio.run(ci.pump_and_answer(harness, seen, 1.0, lambda result: False))
     assert len(sent) >= 2, f"the stand-in sent {len(sent)} frame(s) in a second of waiting"
     assert seen["frames"] == len(sent), seen
+    # The same pixels twice is the client's answer that the screen held still. The first
+    # frame has nothing to compare against, so it says "changed" rather than guessing -
+    # and the rest, being the same bytes, say the screen held still.
+    assert said[0] is False, said
+    assert all(flag is True for flag in said[1:]), said
 
 
 def test_a_stand_in_that_cannot_photograph_sends_nothing(monkeypatch: Any) -> None:
     """No recapture is the older behaviour, and it stays a supported one."""
     import asyncio
 
-    ci, harness, sent = _a_waiting_stand_in(monkeypatch, recapture=None)
+    ci, harness, sent, _said = _a_waiting_stand_in(monkeypatch, recapture=None)
     seen: dict[str, Any] = {}
     asyncio.run(ci.pump_and_answer(harness, seen, 1.0, lambda result: False))
     assert sent == [], sent
