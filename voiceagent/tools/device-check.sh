@@ -21,12 +21,22 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 # The first item on the page and the one that makes the rest matter: it opens and stays
 # open, with nothing in the crash buffer for a minute.
-adb shell am start -n app.drishti/app.voiceagent.MainActivity
+# The launcher activity is .ui.MainActivity under the app.voiceagent namespace, so the
+# component is app.drishti/app.voiceagent.ui.MainActivity. The first version of this
+# check named app.voiceagent.MainActivity, which does not exist: am start answered
+# "Error type 3 ... does not exist" and the job failed having installed a perfectly good
+# APK and never opened it.
+adb shell am start -n app.drishti/app.voiceagent.ui.MainActivity
 sleep 60
 if adb shell dumpsys activity processes | grep -q 'app.drishti'; then
   echo "OPEN: the app is still running after a minute"
 else
   echo "OPEN: the app is NOT running after a minute" >&2
+  # A red that says only "not running" costs the next person the same hour this cost.
+  echo "OPEN: crash buffer, last 40 lines:" >&2
+  adb logcat -d -b crash | tail -40 >&2 || true
+  echo "OPEN: main buffer, last 40 lines:" >&2
+  adb logcat -d | tail -40 >&2 || true
   exit 1
 fi
 crashes=$(adb logcat -d -b crash | grep -c 'app.drishti' || true)
