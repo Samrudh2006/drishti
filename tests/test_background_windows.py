@@ -57,6 +57,26 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
+# Without these, ctypes assumes c_int everywhere and truncates the 64-bit window handle on
+# the way back: the window is created and every later call gets a handle that belongs to
+# nothing, so the first run of this probe opened no window at all.
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+]
+user32.RegisterClassW.restype = wintypes.ATOM
+user32.RegisterClassW.argtypes = [ctypes.c_void_p]
+user32.DefWindowProcW.restype = ctypes.c_ssize_t
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetMessageW.restype = ctypes.c_int
+user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+
 
 class WNDCLASSW(ctypes.Structure):
     _fields_ = [
@@ -117,7 +137,8 @@ def main():
     klass.hInstance = hinstance
     klass.hbrBackground = wintypes.HBRUSH(6)  # COLOR_WINDOW + 1
     klass.lpszClassName = "DrishtiNativeProbe"
-    user32.RegisterClassW(ctypes.byref(klass))
+    if not user32.RegisterClassW(ctypes.byref(klass)):
+        raise SystemExit("RegisterClassW refused: " + str(ctypes.get_last_error()))
 
     hwnd = user32.CreateWindowExW(
         0, "DrishtiNativeProbe", "drishti-native-probe", WS_OVERLAPPEDWINDOW,
@@ -127,6 +148,8 @@ def main():
         0, "BUTTON", "Save", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
         20, 20, 120, 32, hwnd, BUTTON_ID, hinstance, None,
     )
+    if not hwnd or not button:
+        raise SystemExit(f"CreateWindowExW gave hwnd={hwnd} button={button}")
     user32.ShowWindow(hwnd, SW_SHOW)
     record(button)
     threading.Thread(target=keep_recording, args=(button,), daemon=True).start()
@@ -245,10 +268,26 @@ def _wait_for_text(path: Path, wanted: str, seconds: float = 5.0) -> str:
     return text
 
 
+def _probe_errors(tmp_path: Path) -> str:
+    said = []
+    for path in sorted(tmp_path.glob("probe_*.err")):
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+        if text:
+            said.append(f"{path.name}: {text[-400:]}")
+    return " | ".join(said) or "(the probe wrote nothing to stderr)"
+
+
 def _start(script: str, tmp_path: Path, *args: str) -> subprocess.Popen[bytes]:
     path = tmp_path / f"probe_{len(list(tmp_path.iterdir()))}.py"
     path.write_text(script, encoding="utf-8")
-    return subprocess.Popen([sys.executable, str(path), *args])  # noqa: S603 - fixed argv, no shell
+    # The probe's own stderr, kept: a probe that dies before it opens its window used to
+    # report only "no window appeared", which is the same sentence for a crash, a refused
+    # class registration and a truncated handle.
+    errors = path.with_suffix(".err")
+    return subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, str(path), *args],
+        stderr=errors.open("wb"),
+    )
 
 
 @pytest.fixture
@@ -302,7 +341,8 @@ def native_probes(tmp_path: Path):
         if not target_window or not other_window:
             pytest.skip(
                 "the runner gave no desktop to open a window on, so background posting "
-                "cannot be checked here"
+                "cannot be checked here; the native probe said: "
+                + _probe_errors(tmp_path)
             )
         user32 = _user32()
         user32.SetForegroundWindow(other_window)
