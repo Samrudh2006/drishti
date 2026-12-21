@@ -69,6 +69,19 @@ data class StepResult(
     val settledAtMs: Long,
 )
 
+data class RunReport(
+    val goal: String,
+    /** Steps that were attempted and verified. */
+    val done: List<Int>,
+    /** The step that was attempted and did not land, if any. */
+    val failedStep: Int?,
+    /** Steps that were never attempted. */
+    val notRun: List<Int>,
+    val stopped: Boolean,
+    val verified: Boolean,
+    val failureReason: String?,
+)
+
 data class RunResult(
     val plan: Plan,
     val steps: List<StepResult>,
@@ -78,4 +91,35 @@ data class RunResult(
     /** An empty plan claims nothing: verified requires at least one step that passed. */
     val verified: Boolean get() = steps.isNotEmpty() && steps.size == plan.steps.size &&
         steps.all { it.verification.verdict == Verdict.VERIFIED }
+
+    /** Which steps ran, which did not, and why. A half-done task is a real outcome. */
+    fun report(): RunReport {
+        val attempted = steps.map { it.step.id }
+        val done = steps.filter { it.verification.verdict == Verdict.VERIFIED }.map { it.step.id }
+        val failed = steps.firstOrNull { it.verification.verdict != Verdict.VERIFIED }
+        val notRun = plan.steps.map { it.id }.filterNot { attempted.contains(it) }
+        return RunReport(
+            goal = plan.goal,
+            done = done,
+            failedStep = failed?.step?.id,
+            notRun = notRun,
+            stopped = stopped,
+            verified = verified,
+            failureReason = failed?.verification?.let { "${it.verdict} at step ${failed.step.id}: ${it.reason}" },
+        )
+    }
+
+    /** What he hears. Names the evidence when it worked, and the exact step when it did not. */
+    fun spokenSummary(): String {
+        val r = report()
+        return when {
+            r.verified -> spokenAnswer
+            r.stopped -> "Stopped. Done: ${r.done.joinToString(", ").ifEmpty { "nothing" }}. " +
+                "Not done: ${r.notRun.joinToString(", ").ifEmpty { "nothing left" }}."
+            else -> "Done: ${r.done.joinToString(", ").ifEmpty { "nothing" }}. " +
+                (r.failedStep?.let { "Step $it ran but did not land. " } ?: "") +
+                "Not done: ${r.notRun.joinToString(", ").ifEmpty { "nothing left" }}. " +
+                (r.failureReason ?: "")
+        }
+    }
 }
