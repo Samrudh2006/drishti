@@ -5,6 +5,8 @@ import app.voiceagent.brain.IntentMatch
 import app.voiceagent.brain.RecipeMatcher
 import app.voiceagent.service.AgentAccessibilityService
 import app.voiceagent.service.ServiceScreenGateway
+import app.voiceagent.skills.SkillMatcher
+import app.voiceagent.voice.LanguageRouter
 
 /**
  * Typed phrase to answer, with no model in the path: matcher, plan, executor, verifier. The text
@@ -13,6 +15,8 @@ import app.voiceagent.service.ServiceScreenGateway
 class AgentRunner(
     private val context: Context,
     private val matcher: RecipeMatcher = RecipeMatcher(),
+    private val skills: SkillMatcher = SkillMatcher(),
+    private val router: LanguageRouter = LanguageRouter(),
     private val authorisation: RunAuthorisation = RunAuthorisation(),
 ) {
 
@@ -30,13 +34,21 @@ class AgentRunner(
     fun prepare(phrase: String): Outcome {
         val service = AgentAccessibilityService.instance
             ?: return Outcome.Refused("the accessibility service is not connected, so it cannot see or act on the screen")
-        val match: IntentMatch = matcher.match(phrase)
-            ?: return Outcome.Refused("no recipe matched that. The model that would plan it is not in this build yet")
-        val plan = matcher.planFor(match, phrase)
+        val match: IntentMatch? = matcher.match(phrase)
+        val plan = if (match != null) {
+            matcher.planFor(match, phrase)
+        } else {
+            // Recipes first, then the skill library; only then would a model be asked, and it is
+            // not in this build.
+            val language = router.route(phrase)
+            val hit = skills.match(phrase, language)
+                ?: return Outcome.Refused("no recipe or skill matched that. The model that would plan it is not in this build yet")
+            skills.planFor(hit, phrase)
+        }
         if (plan.steps.isEmpty()) return Outcome.Refused("that recipe only reads the screen, and reading is not wired to speech yet")
         val token = authorisation.gate().request(plan)
         return if (token != null) {
-            Outcome.Ready(plan, token, confirmSentence(plan, match))
+            Outcome.Ready(plan, token, confirmSentence(plan, match?.slots ?: emptyMap()))
         } else {
             Outcome.Ready(plan, null, "")
         }
@@ -56,9 +68,9 @@ class AgentRunner(
     }
 
     /** Names the target and the consequence in one sentence, as the confirmation gate requires. */
-    private fun confirmSentence(plan: Plan, match: IntentMatch): String {
-        val target = match.slots["contact"] ?: match.slots["song"] ?: "this phone"
-        val words = match.slots["text"]
+    private fun confirmSentence(plan: Plan, slots: Map<String, String>): String {
+        val target = slots["contact"] ?: slots["song"] ?: "this phone"
+        val words = slots["text"]
         return if (words != null) "Send \"$words\" to $target?" else "Lock the phone?"
     }
 }
