@@ -241,6 +241,7 @@ class Harness:
         *,
         changed_rect: Iterable[int] | None = None,
         captured: float | None = None,
+        unchanged: bool | None = None,
     ) -> int:
         """Send one frame, stamped with when the picture was taken.
 
@@ -267,6 +268,15 @@ class Harness:
         }
         if changed_rect is not None:
             meta["changed_rect"] = list(changed_rect)
+        # The client's own answer to "are these the pixels you sent last time?". The
+        # shipped client sends it (`client/app.py`), and the brain uses it to know a
+        # still screen is still the screen: without it, a frame that arrives with the
+        # same pixels looks like a new picture of a screen nobody has re-read, and a
+        # line read from one seconds ago is refused as stale while nothing has moved.
+        # A stand-in that leaves it out is not neutral - it makes the brain behave as
+        # if the screen were never re-read.
+        if unchanged is not None:
+            meta["unchanged"] = bool(unchanged)
         await self.send("media.frame.meta", meta)
         return self._seq
 

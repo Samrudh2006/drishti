@@ -569,6 +569,7 @@ async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, st
     answered = len(harness.result.plans)
     seen.setdefault("plans_answered", 0)
     last_frame = time.monotonic()
+    last_pixels: bytes | None = None
     while time.monotonic() < deadline:
         await harness.pump(seconds=0.5, stop_when=stop_when)
         if stop_when(harness.result):
@@ -581,7 +582,22 @@ async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, st
         # is still a supported one - and because the fakes in the tests predate this.
         fresh = getattr(harness, "recapture", None)
         if fresh is not None and time.monotonic() - last_frame >= FRAME_EVERY_S:
-            await harness.frame(fresh(), changed_rect=[0, 0, harness.size[0], harness.size[1]])
+            pixels = fresh()
+            # The shipped client answers "are these the pixels you sent last time?" on
+            # every frame, and the brain needs that answer to know a still screen is
+            # still the screen. This stand-in never sent it, so a screen that had not
+            # moved looked like a picture nobody had re-read and the type line was
+            # refused for its age (run 50722169402, our-engine (typing-into) job
+            # 156516709379, 2.3 s). Sending the answer is what makes the stand-in
+            # faithful here; it does not make the staleness check easier to pass,
+            # because a screen that really did change still says so.
+            same = last_pixels is not None and pixels == last_pixels
+            await harness.frame(
+                pixels,
+                changed_rect=None if same else [0, 0, harness.size[0], harness.size[1]],
+                unchanged=same,
+            )
+            last_pixels = pixels
             seen["frames"] = int(seen.get("frames", 0)) + 1
             last_frame = time.monotonic()
 
