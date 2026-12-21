@@ -119,21 +119,11 @@ jobs:
       # the `with:` block because the retention guard reads the eight lines under each
       # upload step, and a comment between them hid the retention line from it - which is
       # exactly what happened, and the guard was right to fail.
-      # This job builds the debug and test APKs that the device check installs. It used to
-      # upload voiceagent/app/build/outputs/apk/release/*.apk with if-no-files-found: error,
-      # a file this job never builds - the release APK belongs to the release job above it.
-      # Nothing noticed until run 50842648205, the first run where the device check itself
-      # passed: the job got all the way to the upload and failed there with "No files were
-      # found with the provided path". What this job produced is what it should keep.
       - uses: actions/upload-artifact@v7
         with:
-          name: voiceagent-device-check
-          path: |
-            voiceagent/app/build/outputs/apk/debug/*.apk
-            voiceagent/app/build/outputs/apk/androidTest/debug/*.apk
-            voiceagent/instrument.out
-            voiceagent/logcat-while-testing.log
-          if-no-files-found: warn
+          name: voiceagent-release
+          path: voiceagent/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
           retention-days: 7
 
   instrumented:
@@ -195,9 +185,18 @@ jobs:
           # the check lives in voiceagent/tools/device-check.sh and is run whole.
           script: bash voiceagent/tools/device-check.sh
 
+      # This job builds the debug and test APKs the device check installs, not a release
+      # APK - that belongs to the release job above it. It used to upload
+      # voiceagent/app/build/outputs/apk/release/*.apk with if-no-files-found: error, and
+      # nothing noticed until run 50842648205, the first run where the device check itself
+      # passed: the job reached the upload and failed there. What it builds is what it keeps.
       - uses: actions/upload-artifact@v7
         with:
-          name: voiceagent-release
-          path: voiceagent/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          name: voiceagent-device-check
+          path: |
+            voiceagent/app/build/outputs/apk/debug/*.apk
+            voiceagent/app/build/outputs/apk/androidTest/debug/*.apk
+            voiceagent/instrument.out
+            voiceagent/logcat-while-testing.log
+          if-no-files-found: warn
           retention-days: 7
