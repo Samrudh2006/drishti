@@ -35,7 +35,7 @@ from contextlib import aclosing
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, platform_hints
 from .config import Config, ConfigError, ensure_config_dir, load_config, split_spec
 from .config import key_vendor as _key_vendor
 from .deliver import Refusal, build, route
@@ -2319,7 +2319,7 @@ def _machine_checks() -> list[tuple[str, bool, str]]:
         detail = str(exc)
     checks.append(("engine", engine, detail))
     client = shutil.which("drishti-client") or shutil.which("drishti-client.exe")
-    checks.append(("windows client", bool(client), client or "not on PATH; install Drishti from the Windows installer"))
+    checks.append(("windows client", bool(client), client or platform_hints.client_install_hint()))
     checks.append(("ffmpeg (mp4)", bool(shutil.which("ffmpeg")), shutil.which("ffmpeg") or "optional"))
     try:
         import faster_whisper  # noqa: F401
@@ -3123,7 +3123,7 @@ def _cmd_elements(args: argparse.Namespace) -> int:
         )
         return 0
     if not args.from_json:
-        print("nothing to read: give a dumped tree with --from-json, or read a live window with --dump")
+        print(platform_hints.live_tree_hint())
         return 2
     try:
         payload = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
