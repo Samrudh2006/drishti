@@ -15,8 +15,34 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
+    signingConfigs {
+        // The release key is the app's identity: Android only accepts an update signed by the
+        // same key, so it is not in this repository and never will be. It is read from the
+        // environment, which CI fills from repository secrets, so a checkout with no secrets
+        // still builds - it just produces an unsigned release, which is what a fork gets.
+        create("release") {
+            val storePath = System.getenv("DRISHTI_KEYSTORE_PATH")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("DRISHTI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DRISHTI_KEY_ALIAS")
+                keyPassword = System.getenv("DRISHTI_KEYSTORE_PASSWORD")
+                // v1 as well as v2/v3: the v1 certificate is the one a person can read out of
+                // the APK with keytool and check against the fingerprint they were given.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            val release = signingConfigs.findByName("release")
+            if (release?.storeFile != null) {
+                signingConfig = release
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
