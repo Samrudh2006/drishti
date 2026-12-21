@@ -81,6 +81,16 @@ SPANS: dict[str, tuple[str, str]] = {
 
 SEGMENTS = tuple(SPANS)
 
+# The ask, when a turn stopped for one. Not a segment above, because the wait between the
+# question and the answer is the person's think time and the scorecard refuses a turn that
+# stopped for a confirmation rather than averaging that wait in. It is recorded anyway, for
+# two reasons: "the wait after the question is the person's, not the product's" was a
+# sentence with no number behind it, and `after_yes_ms` - the answer to the client carrying
+# the line out - is the product's own cost. A yes that needs a fresh plan shows up there as
+# a whole planning segment; a yes that lets the line run shows up as the transport alone.
+ASK_SPANS: dict[str, tuple[str, str]] = {"confirmation": ("question", "answered")}
+ASK_MARKS = ("question", "answered")
+
 # The two segments that only exist when a model was asked. The instant lane answers
 # from code, so these are not zero - they are absent, and the table prints a dash.
 PLANNED_ONLY = ("context", "planning")
@@ -107,6 +117,9 @@ class Turn:
     notes: list[str] = field(default_factory=list)
     marks: dict[str, float] = field(default_factory=dict)
     confirmed: bool = False
+    # What the person said, when the turn asked: "yes", "no", or "" for a turn that never
+    # asked. The marks say when; this says what, and the two are read together.
+    answer: str = ""
 
     # ---------------------------------------------------------------- writing
     def mark(self, name: str, at: float | None = None) -> None:
@@ -128,6 +141,21 @@ class Turn:
 
     def segments(self) -> dict[str, float | None]:
         return {name: self.segment(name) for name in SEGMENTS}
+
+    def confirmation(self) -> float | None:
+        """How long the person had the question: the gap they owned, not the product's."""
+        start, end = ASK_SPANS["confirmation"]
+        a, b = self.marks.get(start), self.marks.get(end)
+        if a is None or b is None:
+            return None
+        return round((b - a) * 1000.0, 1)
+
+    def after_yes(self) -> float | None:
+        """The answer to the client carrying the line out: what the yes cost the product."""
+        a, b = self.marks.get("answered"), self.marks.get("executed")
+        if a is None or b is None:
+            return None
+        return round((b - a) * 1000.0, 1)
 
     def total(self) -> float | None:
         a, b = self.marks.get("heard_end"), self.marks.get("executed")
@@ -172,8 +200,12 @@ class Turn:
             "model": self.model,
             "outcome": self.outcome,
             "confirmed": self.confirmed,
+            "answer": self.answer,
             "notes": list(self.notes),
             "marks": {name: self.marks[name] for name in MARKS if name in self.marks},
+            "ask_marks": {name: self.marks[name] for name in ASK_MARKS if name in self.marks},
+            "confirmation_ms": self.confirmation(),
+            "after_yes_ms": self.after_yes(),
             "segments_ms": self.segments(),
             "other_ms": self.other(),
             "total_ms": self.total(),
@@ -263,6 +295,38 @@ def problems(turns: Iterable[Turn]) -> list[str]:
     return [f"{index}: {turn.problem()}" for index, turn in enumerate(turns) if turn.problem()]
 
 
+def ask_table(turns: Iterable[Turn]) -> str:
+    """What the confirmations cost, in the two numbers the ask marks make available.
+
+    Printed beside the refused turns rather than inside the published table: a turn
+    that asked is still refused for the average, because the wait between the question
+    and the answer is the person's. The second row is the product's own cost, and it is
+    the number that says whether a yes costs another plan.
+    """
+    asked = [turn for turn in turns if turn.confirmation() is not None]
+    if not asked:
+        return "no turn asked a question"
+    lines = [f"asked {len(asked)} time(s): "
+             + ", ".join(f"{answer or 'unrecorded'} {count}" for answer, count in sorted(_answers(asked).items()))]
+    waits = [value for turn in asked if (value := turn.confirmation()) is not None]
+    lines.append(f"{'confirmation':<12}{len(waits):>4}{percentiles(waits)['p50']:>10.1f}"
+                 f"{percentiles(waits)['p95']:>10.1f}   ms   the person's wait, out of the average")
+    after = [value for turn in asked if turn.answer == "yes" and (value := turn.after_yes()) is not None]
+    if after:
+        lines.append(f"{'after the yes':<12}{len(after):>4}{percentiles(after)['p50']:>10.1f}"
+                     f"{percentiles(after)['p95']:>10.1f}   ms   the answer to the line running")
+    else:
+        lines.append("after the yes  -   no yes was answered, so there is no after-the-yes cost")
+    return "\n".join(lines)
+
+
+def _answers(turns: Iterable[Turn]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for turn in turns:
+        counts[turn.answer or ""] = counts.get(turn.answer or "", 0) + 1
+    return counts
+
+
 def table(rows: Mapping[str, Mapping[str, float]]) -> str:
     """The published table: one line per segment, a dash where nothing was measured."""
     head = f"{'segment':<12}{'n':>4}{'p50':>10}{'p95':>10}{'min':>10}{'max':>10}   ms"
@@ -296,7 +360,9 @@ def load(path: str | Path) -> list[Turn]:
                 outcome=str(raw.get("outcome", "ok")),
                 confirmed=bool(raw.get("confirmed", False)),
                 notes=[str(n) for n in raw.get("notes", []) or []],
-                marks={k: float(v) for k, v in (raw.get("marks") or {}).items()},
+                answer=str(raw.get("answer", "")),
+                marks={k: float(v) for k, v in (raw.get("marks") or {}).items()}
+                | {k: float(v) for k, v in (raw.get("ask_marks") or {}).items()},
             )
         )
     return turns

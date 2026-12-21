@@ -65,6 +65,12 @@ def definition() -> str:
         start, end = spoken.SPANS[name]
         lines.append(f"  {name:<12} {start} -> {end}")
     lines.append(f"  {'total':<12} heard_end -> executed")
+    lines.append("")
+    lines.append("A turn that stopped to ask is refused from that table, and the ask has its own row:")
+    for name in spoken.ASK_SPANS:
+        start, end = spoken.ASK_SPANS[name]
+        lines.append(f"  {name:<12} {start} -> {end}")
+    lines.append(f"  {'after_yes':<12} answered -> executed   what the yes cost the product")
     return "\n".join(lines)
 
 
@@ -192,6 +198,11 @@ async def measure(args: argparse.Namespace) -> int:
         print(f"refused, and why ({len(bad)}):")
         for reason in bad:
             print(f"  {reason}")
+    if any(turn.confirmation() is not None for turn in lane):
+        # A turn that asked is refused for the average above. These are the numbers it
+        # is refused for, and the one that says what a yes cost the product.
+        print()
+        print(spoken.ask_table(lane))
     if others:
         print(f"{len(others)} turn(s) took the other lane and are not in this table")
     if not lane:
