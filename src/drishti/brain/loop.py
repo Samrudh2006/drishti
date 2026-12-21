@@ -1410,7 +1410,14 @@ class Brain:
         if self.cfg.compact_prompt:
             # A small local model answering on its own: the static prompt it was
             # measured with, which names the four verbs that lane uses and nothing
-            # else. Everything below the prompt is unchanged.
+            # else. When UIA elements are available, skip screenshots cleanly; when
+            # UIA returns zero useful controls, keep the frame for on-demand vision.
+            from drishti.engine.vision_tier import choose_tier
+
+            tier = choose_tier(useful_elements=len(table) if table else 0, verification_failed=False)
+            if not tier.send_screenshot and images:
+                self._log("vision-tier", use_vision=False, reason=tier.reason, dropped=len(images))
+                images = []
             prompt = compact_system_prompt(self.cfg.platform)
         else:
             prompt = system_prompt(
