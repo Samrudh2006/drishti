@@ -16,6 +16,10 @@ suggests for that GPU, and what a local server on this machine currently has.
 
 The suggestion comes from the VRAM of the largest single GPU it can measure.
 
+The model a fresh install gets is `qwen2.5:1.5b` (986 MB), and it is **provisional**: it is
+the default until the ten-model benchmark runs and the winner is confirmed. The table below is
+a suggestion for what else a machine of a given size can run, not a decision.
+
 | VRAM measured | Size class | Example model | Get it with |
 | --- | --- | --- | --- |
 | 24 GB and up | 30B+ class | `qwen3-vl:32b` | `ollama pull qwen3-vl:32b` |

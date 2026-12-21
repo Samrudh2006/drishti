@@ -118,7 +118,7 @@ def pick_local_model_for_hardware(*, ram_gb: float, vram_gb: float = 0.0) -> tup
 def local_model(cfg: config_module.Config) -> tuple[str, str]:
     """Offer the first-run default unless the person picked a model or tier."""
     if not (cfg.local_llm or cfg.local_tier):
-        return LOCAL_MODEL, "the default for a fresh install"
+        return LOCAL_MODEL, "the default for a fresh install, provisional until the ten-model benchmark picks the winner"
     try:
         from ..engine import local_llm
 
