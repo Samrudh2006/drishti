@@ -41,8 +41,9 @@ answer, and the caller that falls back says so.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, replace
-from typing import Protocol, Sequence
+from typing import Any, Callable, Protocol, Sequence
 
 from .events import SCROLL_PX_PER_LINE
 
@@ -302,6 +303,36 @@ def fell_back(window: str, because: str) -> Report:
     return Report(how=INPUT, window=window, code=POST_REFUSED, words=because)
 
 
+# How long a posted click waits for the app to show something before the answer says it
+# saw nothing. Long enough for a button that opens a dialog, short enough not to stall a
+# line whose effect is not on the screen at all.
+EVIDENCE_WINDOW_S = 1.0
+POSTED_UNVERIFIED = "posted_unverified"
+
+
+def unverified(window: str, count: int, at: tuple[int, int] | None = None) -> Report:
+    """The messages went, and the app showed nothing either way.
+
+    This is a fourth answer, and it exists because a click whose only effect is off the
+    screen - a Save that writes a file and leaves the window identical - is a click that
+    worked. Calling it a failure would abandon it and move the pointer, which is worse
+    than the sentence this replaces. Calling it a clean post would be a claim nothing
+    supports. So the sentence says exactly what happened, and the code says the same to
+    the caller.
+    """
+    where = f" at ({at[0]}, {at[1]}) in its own coordinates" if at else ""
+    return Report(
+        how=POSTED,
+        window=window,
+        code=POSTED_UNVERIFIED,
+        words=(
+            f"posted {count} message{'s' if count != 1 else ''} to {window}{where}; "
+            f"the app showed nothing either way in {EVIDENCE_WINDOW_S:.1f}s, so this is "
+            f"unverified - the messages were delivered and nothing on the screen changed"
+        ),
+    )
+
+
 def refused(code: str, words: str) -> Report:
     return Report(how=REFUSED, code=code, words=words)
 
@@ -317,10 +348,20 @@ class Poster:
     and releases properly.
     """
 
-    def __init__(self, desk: Desk, target: Target, keys: Keys) -> None:
+    def __init__(
+        self,
+        desk: Desk,
+        target: Target,
+        keys: Keys,
+        evidence: Callable[[], Any] | None = None,
+    ) -> None:
         self.desk = desk
         self.target = target
         self.keys = keys
+        # What the app looks like right now, if the caller can see it. A click is the one
+        # line whose effect a posted message cannot report by itself, so the answer is
+        # checked against the screen when the caller can read one.
+        self.evidence = evidence
         self.posted_count = 0
         self.typing_handle = 0
         # The point the last mouse message carried, in the posted window's coordinates,
@@ -426,11 +467,30 @@ class Poster:
         for _ in range(max(1, count)):
             messages.append(mouse_msg(down, x, y, flag))
             messages.append(mouse_msg(up, x, y, 0))
+        before = self.evidence() if self.evidence is not None else None
         why = self._post_all(handle, messages)
         if why:
             return fell_back(self.desk.name(handle), f"{self.desk.name(handle)} refused posted input: {why}")
         self.window = self.desk.name(handle)
+        if before is not None and self.evidence is not None:
+            after = self._wait_for_change(before)
+            if after == before:
+                return unverified(self.window, self.posted_count, at=self.last_client)
         return posted(self.window, self.posted_count, at=self.last_client)
+
+    def _wait_for_change(self, before: Any) -> Any:
+        """What the app looks like once it has had a moment to react, or the same thing.
+
+        Polled rather than read once, for the same reason the typed text is polled: the
+        app reacts on its own thread, and a single read straight after the post can land
+        before the dialog has opened.
+        """
+        deadline = time.monotonic() + EVIDENCE_WINDOW_S
+        while True:
+            now = self.evidence() if self.evidence is not None else before
+            if now != before or time.monotonic() >= deadline:
+                return now
+            time.sleep(0.1)
 
     def scroll(self, x: float, y: float, dx: int, dy: int) -> Report:
         """A wheel message at the point, in the planner's own units.

@@ -268,6 +268,22 @@ def _wait_for_text(path: Path, wanted: str, seconds: float = 5.0) -> str:
     return text
 
 
+def _screen_state() -> tuple:
+    """What the screen shows now, in the same shape the product uses for its evidence."""
+    from drishti.structure.reader import read_elements
+
+    return tuple(
+        (
+            str(getattr(element, "eid", "")),
+            str(getattr(element, "name", "")),
+            str(getattr(element, "value", "")),
+            bool(getattr(element, "enabled", True)),
+            getattr(element, "rect", None),
+        )
+        for element in read_elements()
+    )
+
+
 def _probe_errors(tmp_path: Path) -> str:
     said = []
     for path in sorted(tmp_path.glob("probe_*.err")):
@@ -533,8 +549,20 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
         f"the target was already in front (foreground={foreground:#x}, other={other_window:#x})"
     )
 
-    report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
+    report = Poster(desk, target, WinKeys(), evidence=_screen_state).click(
+        left + width // 2, top + height // 2
+    )
     assert report.how in (POSTED, INPUT), report
+    # The negative control for the claim. Tk does not act on posted mouse messages, so the
+    # app shows nothing either way; the product may say it posted, and it may not say the
+    # post was verified. Run 50855277236: posted, posted after activation, all nothing, and
+    # a real pointer click that worked at once.
+    assert report.code == "posted_unverified" or report.how == INPUT, report
+    if report.code == "posted_unverified":
+        assert "unverified" in report.words, report
+    assert int(user32.GetForegroundWindow() or 0) == other_window, (
+        "the pointer was not meant to move, and the foreground window changed"
+    )
 
     clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
     if "clicked" not in clicks:
@@ -580,11 +608,16 @@ def test_a_click_in_a_native_app_lands_without_taking_the_focus(native_probes) -
         f"the target was already in front (foreground={foreground:#x}, other={other_window:#x})"
     )
 
-    report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
+    report = Poster(desk, target, WinKeys(), evidence=_screen_state).click(
+        left + width // 2, top + height // 2
+    )
     assert report.how in (POSTED, INPUT), report
 
     clicks = _wait_for_text(state.with_suffix(".clicks"), "clicked")
     assert "clicked" in clicks, f"the button never acted (report: {report})"
+    # This button's only effect is a file, so nothing on the screen changes: the product
+    # must say so rather than claim it saw the click land.
+    assert report.code in ("", "posted_unverified"), report
     if report.how == POSTED:
         assert int(user32.GetForegroundWindow() or 0) == other_window, (
             "the report says no focus was taken, and the foreground window changed"
