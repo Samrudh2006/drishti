@@ -173,7 +173,12 @@ def test_an_answer_from_a_helper_without_the_unnamed_count_reads_as_zero(tmp_pat
 def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -> None:
     """The one distinction this whole change exists for, tested from the parent's side."""
     deaths: list[dict[str, Any]] = []
-    reader = ProcessReader(argv=child(tmp_path, "crash-once"), on_death=deaths.append)
+    # A generous deadline on purpose. The child is a fresh Python interpreter that has to
+    # start and fault, and on a loaded CI runner that has taken longer than the 3 s default
+    # twice in one night (linux 3.12, runs 50802943095 and 50834741257): the test then
+    # failed on a timeout it was never about. What it asserts is unchanged - the death has
+    # to be reported as a death, with its exit code and its sentence.
+    reader = ProcessReader(argv=child(tmp_path, "crash-once"), on_death=deaths.append, timeout_s=20.0)
     try:
         root = reader.window()
         pump = reader._pump_thread
