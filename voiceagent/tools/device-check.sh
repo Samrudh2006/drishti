@@ -62,7 +62,26 @@ adb shell dumpsys package app.drishti | grep -A2 -i "AccessibilityService" | hea
 echo "ACCESSIBILITY: what the system says it has bound:"
 adb shell dumpsys accessibility | grep -iE "Service\[|bound|enabled|installed" | head -30 || true
 
+# The manager's own view WHILE the test runs. The dump below this line is taken after
+# Gradle has uninstalled the package, so it can only ever show an empty list - three red
+# runs were read as "nothing was ever written" for exactly that reason, and the test's own
+# println does not reach this log. This samples the manager every two seconds during the
+# test and keeps what it said about our package.
+adb logcat -c || true
+(
+  for _ in $(seq 1 300); do
+    adb shell dumpsys accessibility 2>/dev/null | grep -iE "Bound services|Enabled services|app\.drishti"
+    sleep 2
+  done
+) > a11y-while-testing.log 2>&1 &
+sampler=$!
+
 if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
+  kill "$sampler" 2>/dev/null || true
+  echo "ACCESSIBILITY: what the manager said while the test ran, last 60 lines:" >&2
+  tail -60 a11y-while-testing.log >&2 || true
+  echo "ACCESSIBILITY: logcat during the test, accessibility and package lines:" >&2
+  adb logcat -d | grep -iE "accessibility|AgentAccessibility|app\.drishti" | tail -60 >&2 || true
   echo "ACCESSIBILITY: the instrumented test failed. The settings now:" >&2
   adb shell settings get secure accessibility_enabled >&2 || true
   adb shell settings get secure enabled_accessibility_services >&2 || true
@@ -72,5 +91,7 @@ if ! ./gradlew --no-daemon connectedDebugAndroidTest; then
   adb logcat -d | grep -iE "accessibilityservice|AgentAccessibility|app\.drishti" | tail -40 >&2 || true
   exit 1
 fi
+
+kill "$sampler" 2>/dev/null || true
 
 echo 'NOT COVERED: Voice ID (no audio injection over adb) and vision (an emulator network is not a phone network)' >> "$GITHUB_STEP_SUMMARY"
