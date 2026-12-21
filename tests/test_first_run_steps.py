@@ -105,6 +105,9 @@ def test_the_mark_is_his_eye_and_the_seven_states_are_named() -> None:
     assert '<div class="eye"></div>' not in PAGE, "a drawn dot is not his mark"
     for state in ("hold", "listen", "plan", "confirm", "say", "stopped", "error"):
         assert 'data-asset="state-%s.png"' % state in PAGE, state
+    # The marks are labelled with the pill's words, not the internal keys.
+    for word in ("READY", "LISTENING", "WORKING", "HEARD YOU", "YOUR TURN", "STOPPED", "ERROR"):
+        assert "<figcaption>%s</figcaption>" % word in PAGE, word
 
 
 def test_the_first_sentence_is_said_once() -> None:

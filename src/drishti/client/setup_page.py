@@ -34,11 +34,14 @@ PAGE = """<!doctype html>
   kbd, code, pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
   header { display:flex; align-items:center; gap:12px; margin-bottom: 26px; }
   /* His mark, downscaled and nothing else: no redraw, no simplification. */
-  img.eye { width:30px; height:30px; border-radius:8px; flex:0 0 auto; object-fit:contain; }
-  .states { display:flex; gap:12px; flex-wrap:wrap; margin:14px 0 2px; }
-  .states figure { margin:0; text-align:center; font-size:10px; letter-spacing:.08em;
+  img.eye { width:40px; height:40px; border-radius:9px; flex:0 0 auto; object-fit:contain; }
+  /* Big enough to tell apart at 100%. Seven marks that read as one mark are worse than
+     no marks: the screen would claim a vocabulary it does not teach. */
+  .states { display:flex; gap:20px; flex-wrap:wrap; margin:12px 0 2px; }
+  .states figure { margin:0; text-align:center; font-size:10.5px; letter-spacing:.08em;
     color:var(--dim); }
-  .states img { width:26px; height:26px; display:block; margin:0 auto 5px; }
+  .states img { width:64px; height:64px; display:block; margin:0 auto 7px; }
+  .stateshead { margin:18px 0 0; font-size:13.5px; color:var(--text); }
   h1 { font-size:19px; font-weight:600; margin:0; letter-spacing:.2px; }
   #chip { margin-left:auto; font-size:13px; color:var(--dim); border:1px solid var(--line);
     border-radius:999px; padding:4px 12px; }
@@ -225,17 +228,20 @@ PAGE = """<!doctype html>
      have typed: the request, and the picture of the screen the model needs to plan.</p>
   <div id="readyrows"></div>
   <ul class="never" id="readynumbers"></ul>
-  <p class="sub" style="margin-top:14px">What you will see while it works:</p>
-  <div class="states">
-    <figure><img data-asset="state-hold.png" alt=""><figcaption>HOLD</figcaption></figure>
-    <figure><img data-asset="state-listen.png" alt=""><figcaption>LISTEN</figcaption></figure>
-    <figure><img data-asset="state-plan.png" alt=""><figcaption>PLAN</figcaption></figure>
-    <figure><img data-asset="state-confirm.png" alt=""><figcaption>CONFIRM</figcaption></figure>
-    <figure><img data-asset="state-say.png" alt=""><figcaption>SAY</figcaption></figure>
-    <figure><img data-asset="state-stopped.png" alt=""><figcaption>STOPPED</figcaption></figure>
-    <figure><img data-asset="state-error.png" alt=""><figcaption>ERROR</figcaption></figure>
-  </div>
   <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
+  <p class="stateshead">What you will see while it works</p>
+  <!-- The words under the marks are the pill's own (STATE_WORDS in pill/model.py), not the
+       internal keys: the person meets "Listening" on the pill, never "listen", and two
+       vocabularies for one state is how a product starts explaining itself twice. -->
+  <div class="states">
+    <figure><img data-asset="state-hold.png" alt="Ready"><figcaption>READY</figcaption></figure>
+    <figure><img data-asset="state-listen.png" alt="Listening"><figcaption>LISTENING</figcaption></figure>
+    <figure><img data-asset="state-plan.png" alt="Working"><figcaption>WORKING</figcaption></figure>
+    <figure><img data-asset="state-confirm.png" alt="Heard you"><figcaption>HEARD YOU</figcaption></figure>
+    <figure><img data-asset="state-say.png" alt="Your turn"><figcaption>YOUR TURN</figcaption></figure>
+    <figure><img data-asset="state-stopped.png" alt="Stopped"><figcaption>STOPPED</figcaption></figure>
+    <figure><img data-asset="state-error.png" alt="Something went wrong"><figcaption>ERROR</figcaption></figure>
+  </div>
   <div class="wizard">
     <button class="ghost small" id="finish">Done for now</button>
   </div>
