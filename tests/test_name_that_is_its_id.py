@@ -32,10 +32,33 @@ def test_an_ordinary_caption_that_equals_its_own_id_is_dropped_too() -> None:
     """Identical is identical: the rule does not stop at digits.
 
     A control captioned "Save" whose AutomationId is also "Save" is indistinguishable from
-    a captionless one by the strings alone, so it is treated the same way. That is the
-    price of the rule and it is written down here rather than discovered later.
+    a captionless one by the strings alone, so it is treated the same way, and that would
+    soften the gate for a "Delete" with AutomationId "Delete" if the id were dropped with
+    it. It is not: the reader stops saying the id, the row keeps carrying it, and
+    `element_names` still reads it for the risk words. The next test holds that half.
     """
     assert without_its_own_id("Save", "Save") == ""
+
+
+def test_the_gate_still_reads_the_id_for_risk_even_though_the_reader_will_not_say_it() -> None:
+    """The id is evidence for the machine and never a word spoken to the person.
+
+    A control with no caption whose AutomationId is "Delete" is unnamed - the reader
+    returns no name for it - and must still be as dangerous as a button captioned
+    "Delete". The id travels on the row as `eid`, so the gate's name list reads it even
+    though no sentence a person reads will contain it.
+    """
+    from drishti.engine.commands import element_names
+    from drishti.engine.tiers import IRREVERSIBLE, of
+    from drishti.engine.commands import Command
+
+    row = {"role": "AXButton", "title": "", "eid": "Delete"}
+    assert without_its_own_id("Delete", "Delete") == ""
+    assert "Delete" in element_names(row), element_names(row)
+
+    cmd = Command(verb="el_press", args={"element": row}, raw="press it")
+    tier, why = of(cmd, targets=[row], platform="windows")
+    assert tier == IRREVERSIBLE, (tier, why)
 
 
 def test_an_empty_name_stays_empty_and_an_empty_id_changes_nothing() -> None:
