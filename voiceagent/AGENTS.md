@@ -58,8 +58,8 @@ a debug-only demo screen that is labelled on screen and cannot be reached in a r
 screenshot, a log line, a metric or a README table must come from a real run on a real device or
 emulator. Never invent a number, a screenshot, a test result or a benchmark.
 
-**R4. Nothing named freefall, and no code from it.** No file, class, string, asset or comment may
-carry that name or that project's identifiers. Do not copy code from it or from any repository whose
+**R4. Nothing named after the upstream project we are not to name, and no code from it.** No file,
+class, string, asset or comment may carry that name or that project's identifiers. Do not copy code from it or from any repository whose
 licence you have not checked and recorded. Writing your own version of an idea is fine; lifting code
 is not.
 
@@ -712,7 +712,7 @@ unmeasured one.
 - [ ] Onboarding completes on a phone that never had the app, without help.
 - [ ] `docs/METRICS.md` has every number, or says "not measured".
 - [ ] README states what it cannot do, including the Play Store restriction.
-- [ ] No commit, file or string mentions an AI tool or freefall; every commit is Samrudh's.
+- [ ] No commit, file or string mentions an AI tool or that upstream project's name; every commit is Samrudh's.
 
 ---
 
