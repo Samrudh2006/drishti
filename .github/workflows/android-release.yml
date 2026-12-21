@@ -130,6 +130,11 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
+            # The action runs this from the repository root, not from the job's default
+            # working directory - `defaults.run.working-directory` is for `run:` steps and
+            # does not reach into another action. Without this line the first command
+            # fails with "voice-module/tools/fetch_jni.sh: No such file or directory".
+            cd voiceagent
             bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
             ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
             adb install -r app/build/outputs/apk/debug/app-debug.apk
