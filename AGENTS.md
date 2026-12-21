@@ -140,7 +140,7 @@ Do not add a dependency that is not in `docs/DEPENDENCIES.md` with its licence a
 
 **Model files are not in git.** They are downloaded on first run from a GitHub release asset in
 Samrudh's own repository, verified by SHA-256, with a progress screen and a resume. Record the exact
-file names, sizes and hashes in `docs/MODELS.md`.
+file names, sizes and hashes in `voiceagent/docs/MODELS.md`.
 
 ---
 
@@ -485,7 +485,7 @@ does not fit a phone, and a server voice is a v2 decision, not an assumption.
 | action → verdict | 700 ms | 1.5 s |
 | "play a song", whole task | 8 s | 14 s |
 
-If a target is missed on the reference phone, write the measured number in `docs/METRICS.md` and say
+If a target is missed on the reference phone, write the measured number in `voiceagent/docs/METRICS.md` and say
 what is slow. Do not adjust the target to match the result.
 
 ---
@@ -675,14 +675,14 @@ Do not start the next phase until the gate passes.
 | 6 | Pill overlay, confirm sheet, onboarding with the five permission steps | Samrudh installs the APK on a phone that has never had it, and reaches the self-test without help |
 | 7 | The five recipes end to end on real apps | 10 runs per recipe on his phone; every run's verdicts in the log; successes and failures both recorded |
 | 8 | Data, redaction, privacy screen, offline flavour | `aapt dump permissions` shows no INTERNET in the offline APK; redaction tests pass; "delete everything" leaves nothing |
-| 9 | Benchmark harness + `docs/METRICS.md` filled | Every row in §16 has a number or the word "not measured" |
+| 9 | Benchmark harness + `voiceagent/docs/METRICS.md` filled | Every row in §16 has a number or the word "not measured" |
 | 10 | Release: signed APK, README, install guide, release notes | A person who has never installed an APK can follow the guide and pass the self-test |
 
 ---
 
 ## 16. Metrics you must produce
 
-Every row goes into `docs/METRICS.md` with a link to its run log in `metrics/runs/`. No row may be
+Every row goes into `voiceagent/docs/METRICS.md` with a link to its run log in `metrics/runs/`. No row may be
 filled from memory or from a single lucky run.
 
 | Metric | How | Runs |
@@ -710,7 +710,7 @@ unmeasured one.
 - [ ] Telugu, Hindi, English and Tenglish each have a measured WER and a working end-to-end path.
 - [ ] The offline flavour has no INTERNET permission.
 - [ ] Onboarding completes on a phone that never had the app, without help.
-- [ ] `docs/METRICS.md` has every number, or says "not measured".
+- [ ] `voiceagent/docs/METRICS.md` has every number, or says "not measured".
 - [ ] README states what it cannot do, including the Play Store restriction.
 - [ ] No commit, file or string mentions an AI tool or that upstream project's name; every commit is Samrudh's.
 

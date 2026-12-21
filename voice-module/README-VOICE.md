@@ -46,14 +46,14 @@ src/main/java/com/voice/
   EngineFactory.kt    the only place a family name maps to an implementation
   SherpaOnnxAsr.kt    the one implementation, config-driven
   VoiceConfig.kt      config model and JSON parser
-  ModelStore.kt       one-off copy of assets/voice -> filesDir/voice, measured
+  ModelStore.kt       one-off copy of voiceagent/app/src/main/assets/voice -> filesDir/voice, measured
   VadGate.kt          silero VAD wrapper producing complete utterances
   AudioSource.kt      16 kHz mono capture in 20 ms frames
   TtsEngine.kt        system TTS wrapper with availability and timing
   VoicePipeline.kt    mic -> VAD -> recogniser -> callback, with stage timings
   VoiceBenchmark.kt   on-device measurement, emits one JSON object
   Cer.kt              the scoring instrument, identical to the one used to pick the model
-assets/voice/
+voiceagent/app/src/main/assets/voice/
   voice_config.json   models, routing, VAD and TTS settings
   selftest.json       six real clips with reference transcripts, and TTS phrases
   selftest/*.wav      16 kHz mono, FLEURS dev, CC-BY-4.0
@@ -82,7 +82,10 @@ because the system voice is not ours and can change under us.
 Switching is `"tts": { "engine": "onnx-coqui" }` plus the two file paths, which
 are already in `voice_config.json`. That path also needs
 `com.microsoft.onnxruntime:onnxruntime-android` in Gradle, and the fp16 model in
-`assets/voice/coqui-te/`.
+`voiceagent/app/src/main/assets/voice/coqui-te/`. **That directory is not in this repository and
+will not be:** model weights are excluded by design, because they are 58 MB of non-source that
+belongs in a release asset with a published sha256. The voice is off by default and this build
+speaks through the phone's own TTS engine. See `voiceagent/docs/MODELS.md`.
 
 The system engine's own numbers - which languages it reports and its time to
 first audio against total time - are measured by `VoiceBenchmark` on the device,
@@ -131,7 +134,7 @@ between a 240 MB download and a 500 MB one.
    `QnnConfig.kt`, `HomophoneReplacerConfig.kt`, `KaldiModelConfig.kt`) from
    `sherpa-onnx/kotlin-api`. They are Apache-2.0.
 3. `tools/fetch_jni.sh app/src/main/jniLibs 2.0.4` for the native libraries.
-4. `tools/fetch_models.sh app/src/main/assets/voice` for the models.
+4. `tools/fetch_models.sh voiceagent/app/src/main/assets/voice` for the models.
 5. Manifest: `<uses-permission android:name="android.permission.RECORD_AUDIO"/>`
    and, for Android 11 and later, the package-visibility query or the TTS
    engine will not be found:
@@ -202,7 +205,7 @@ A model satisfies the seam when it has:
    passes the language into the recogniser config, so Telugu must be a language
    the checkpoint knows.
 5. **A measured win, on the same instrument.** Add its clips to
-   `assets/voice/selftest.json` and run `VoiceBenchmark`: the comparison is
+   `voiceagent/app/src/main/assets/voice/selftest.json` and run `VoiceBenchmark`: the comparison is
    `Cer.kt` against the same FLEURS reference transcripts that produced
    Dolphin's 0.258. A model that arrives with its own benchmark number cannot
    be judged, and a number produced by a different normalisation is not a
