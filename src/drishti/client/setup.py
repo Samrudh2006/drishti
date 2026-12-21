@@ -1443,6 +1443,91 @@ class SetupServer:
                 self._speech = speech_state(self.cfg or config_module.load_config(), exe=self._speech_exe)
             return self._speech
 
+    # --------------------------------------------------------------- the microphone
+    def mic_devices(self) -> dict[str, Any]:
+        """The inputs this machine has, and the sentence when it has none.
+
+        A microphone screen on a machine with no microphone library is a screen that
+        fails in front of the person on their first run. So the answer is a list when
+        there is one and the reason when there is not, and typing stays open either way.
+        """
+        try:
+            import sounddevice
+        except Exception as exc:  # noqa: BLE001 - a missing extra is an answer, not a crash
+            return {
+                "available": False,
+                "devices": [],
+                "chosen": None,
+                "why": "This build has no microphone library, so Drishti cannot hear you "
+                       f"({type(exc).__name__}). Every request can be typed instead.",
+            }
+        try:
+            rows = list(sounddevice.query_devices())
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "available": False,
+                "devices": [],
+                "chosen": None,
+                "why": f"The list of microphones could not be read ({exc}). Every request can be typed instead.",
+            }
+        devices = [
+            {"index": index, "name": str(row.get("name") or f"input {index}")}
+            for index, row in enumerate(rows)
+            if int(row.get("max_input_channels") or 0) > 0
+        ]
+        return {
+            "available": bool(devices),
+            "devices": devices,
+            "chosen": devices[0]["index"] if devices else None,
+            "why": "" if devices else "No microphone is plugged in. Every request can be typed instead.",
+        }
+
+    def hear(self, *, seconds: float = 2.0, device: int | None = None) -> dict[str, Any]:
+        """Listen for a moment and say what it heard, in a sentence and a peak.
+
+        The microphone screen's only proof is not that a device exists - it is that
+        this device carried this person's voice. A peak is a number; the sentence is
+        what the screen shows, because a number is not something a person can act on.
+        """
+        from ..voice.mic import MicPump, SoundDeviceSource
+
+        try:
+            source = SoundDeviceSource(device=device)
+        except Exception as exc:  # noqa: BLE001 - a device that will not open says so
+            return {
+                "heard": False,
+                "peak": 0.0,
+                "device": device,
+                "why": f"The microphone did not open ({exc}). Pick another one above, or type instead.",
+            }
+        peak = 0.0
+        blocks = 0
+        try:
+            pump = MicPump(source, lambda block, level: None)
+            until = time.monotonic() + max(0.5, min(5.0, float(seconds)))
+            while time.monotonic() < until:
+                level = pump.run_once()
+                blocks += 1
+                if level:
+                    peak = max(peak, float(level))
+        finally:
+            try:
+                source.close()
+            except Exception:  # noqa: BLE001 - a close that fails is not a failed check
+                pass
+        heard = peak >= 0.01
+        return {
+            "heard": heard,
+            "peak": round(peak, 3),
+            "device": device,
+            "blocks": blocks,
+            "why": (
+                "We heard you. This microphone works."
+                if heard
+                else "We heard nothing. Check that this is the microphone you speak into, then try again."
+            ),
+        }
+
     def state(self) -> dict[str, Any]:
         """Everything the page shows, measured now.
 
@@ -1750,6 +1835,9 @@ class SetupServer:
                 if rest == "api/state":
                     self._json(HTTPStatus.OK, setup.snapshot())
                     return
+                if rest == "api/mics":
+                    self._json(HTTPStatus.OK, setup.mic_devices())
+                    return
                 if rest == "practice" and setup.practice is not None:
                     self._send(HTTPStatus.OK, PRACTICE_PAGE.encode(), "text/html; charset=utf-8")
                     return
@@ -1797,6 +1885,17 @@ class SetupServer:
                     return
                 rest = self._rest(urlsplit(self.path).path)
                 body = self._body()
+                if rest == "api/mic":
+                    device = body.get("device")
+                    seconds = body.get("seconds", 2.0)
+                    self._json(
+                        HTTPStatus.OK,
+                        setup.hear(
+                            seconds=float(seconds) if isinstance(seconds, (int, float)) else 2.0,
+                            device=int(device) if isinstance(device, (int, float)) else None,
+                        ),
+                    )
+                    return
                 if rest == "api/check":
                     setup.model(again=True)
                     setup.machine(again=True)
