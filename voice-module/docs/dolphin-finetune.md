@@ -17,7 +17,7 @@ Verified by reading the released files, not assumed:
   `bpe.model`, `units.txt`. Licence **Apache-2.0** on both the weights and the
   code repository, so derivative weights are allowed; the notice has to travel
   with them.
-- **Model code**: `dolphin/model.py` in the repo is the complete torch module,
+- **Model code**: the model definition module inside that project's repository in the repo is the complete torch module,
   including global CMVN loading and the joint CTC/attention forward. `search.py`
   and `tokenizer.py` are there too.
 - **`train.yaml` is a full ESPnet training config**: `e_branchformer` encoder,

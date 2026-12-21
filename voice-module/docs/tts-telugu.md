@@ -30,7 +30,7 @@ The Coqui voice is the faster of the two and the only one whose licence allows
 shipping. It runs as a TorchScript module (`torch.jit.load`) with a character
 tokenizer, both in the model repo. It is also 333 MB fp32, which is far too big
 for an APK: an int8 ONNX export would land near 85 MB, and that export is
-**EXPORTED.** `tools/export-coqui-telugu.py` now produces a working ONNX model:
+**EXPORTED.** an export script that is not in this repository; the conversion was done outside it and is not reproducible from here now produces a working ONNX model:
 114.2 MB fp32, 58.0 MB fp16, both running in onnxruntime and producing Telugu
 audio. The route that works is to rebuild the Coqui `Vits` model in Python from
 the scripted module's `state_dict()` (0 missing, 0 unexpected keys) and export a
@@ -85,7 +85,7 @@ and that remains the right v1 answer: free, offline, streaming, zero bytes.
 
 For the record, the earlier dead end:
 
-`tools/export-coqui-telugu.py` reproduces the attempt. The shipped module is a
+an export script that is not in this repository; the conversion was done outside it and is not reproducible from here reproduces the attempt. The shipped module is a
 TorchScript archive whose forward contains a control-flow branch, and the ONNX
 exporter cannot translate it:
 

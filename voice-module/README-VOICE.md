@@ -226,7 +226,7 @@ passing on the JVM:
 - every language resolves to the configured engine, and an unrouted language resolves to nothing;
 - **swapping in a whisper-family model is a config edit**: the same file with one extra engine entry and `routing.te` moved scores zero code changes and validates;
 - a missing file role, a routing entry pointing at a missing engine, and an unknown family are all rejected at load with a message that names the problem;
-- `Cer` reproduces the recorded self-test scores from `src/test/resources/cer-recorded.tsv`, so a change to the instrument cannot pass silently;
+- `Cer` reproduces the recorded self-test scores from `voiceagent/app/src/test/resources/cer-recorded.tsv`, so a change to the instrument cannot pass silently;
 - a downloaded engine with no `download` block, and therefore no size to show, is rejected at load;
 - a full verified download completes and leaves no `.part` file;
 - a download resumes from the bytes already on disk and does not refetch them, including through a 302 redirect (Hugging Face always redirects to its CDN, and the redirect is followed by hand so the Range header survives);
