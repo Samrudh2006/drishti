@@ -21,9 +21,7 @@ import pytest
 
 from drishti.client.hotkey import (
     DEFAULT_HOTKEY,
-    DOUBLE_TAP_S,
     PRESETS,
-    TAP_MAX_S,
     VK_CONTROL,
     VK_MENU,
     VK_SPACE,
@@ -96,9 +94,15 @@ def test_a_ctrl_press_with_another_key_in_it_is_a_shortcut_not_a_tap() -> None:
 
 
 def test_two_taps_too_far_apart_are_two_taps() -> None:
+    """A third of a second apart is two taps, not one.
+
+    The gap is written as seconds, not as `DOUBLE_TAP_S + something`: a test that steps
+    back from the constant it is testing moves with it, so widening the window to thirty
+    seconds leaves the test passing. That shape was here, and this is the fix.
+    """
     state, said, now = a_state()
     a_tap(state, now, at=100.0)
-    a_tap(state, now, at=100.0 + DOUBLE_TAP_S + 0.05)
+    a_tap(state, now, at=100.35)
     assert said == [], f"two separate taps fired the hotkey: {said}"
 
 
@@ -109,9 +113,12 @@ def test_a_long_ctrl_press_is_a_hold_not_a_tap() -> None:
     the length of the first press can keep this from firing - which is the rule under
     test. Put the second press before the first one ended and the clock alone would pass
     the test, mutation or not.
+
+    The half second is written as half a second, not as `TAP_MAX_S + 0.1`, for the same
+    reason as the test above: a press that grows with the bound never tests the bound.
     """
     state, said, now = a_state()
-    a_tap(state, now, at=100.0, last=TAP_MAX_S + 0.1)  # a press from 100.0 to 100.5
+    a_tap(state, now, at=100.0, last=0.5)  # a press from 100.0 to 100.5, well past a tap
     a_tap(state, now, at=100.6)
     assert said == [], f"a held Ctrl counted as a tap: {said}"
 
