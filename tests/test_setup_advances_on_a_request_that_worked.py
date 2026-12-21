@@ -195,6 +195,28 @@ def test_a_press_reads_the_model_and_leaves_the_slow_rows_as_they_were(
     assert state["speech"] == setup.SPEECH_MEASURING, "an unread row says it has not been read"
 
 
+def test_a_press_takes_no_memory_or_disk_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A press reads the model and nothing else, and the Ready numbers are readings too.
+
+    The count above covers the three rows the page shows; memory and disk are the two the
+    Ready card shows, and they are taken the same way. A press that took them would put a
+    machine check behind the close button, which is what `for_press` exists to stop.
+    """
+    monkeypatch.setenv("DRISHTI_TEST_KEY", "sk-or-a-key")
+    page_ = page(task=report({"title": "open Notepad", "state": "done"}), key=True)
+
+    def refuse(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a press took a memory or disk reading")
+
+    page_.memory = refuse  # type: ignore[method-assign]
+    page_.free_disk = refuse  # type: ignore[method-assign]
+
+    state = page_.for_press()
+
+    assert state["complete"] is True
+    assert state["ready"] == setup.READY_MEASURING
+
+
 def test_the_marker_is_not_written_when_only_the_page_was_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DRISHTI_TEST_KEY", "sk-or-a-key")
     page_ = page(task=report({"title": "open Notepad", "state": "active"}), key=True)

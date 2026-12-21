@@ -737,6 +737,16 @@ SPEECH_MEASURING: dict[str, Any] = {
     "detail": "Checking how voice is set up. You can type now.",
     "measuring": True,
 }
+READY_MEASURING: dict[str, Any] = {
+    "memory_gb": 0,
+    "memory_free_gb": 0,
+    "disk_free_gb": 0,
+    "model_gb": 0,
+    "fits": False,
+    "why": "Reading this machine's numbers. The model still downloads; the size is on the model screen.",
+    "errors": [],
+    "measuring": True,
+}
 
 
 def _probe_local(spec: str, cfg: Any) -> Any:
@@ -1396,6 +1406,10 @@ class SetupServer:
             on_ready=lambda: self.speech(again=True),
         )
         self._local: dict[str, Any] | None = None
+        # The two numbers the Ready screen shows. They are readings of the machine like
+        # the four above, so they are taken off the request path and answered from here.
+        self._memory: dict[str, Any] | None = None
+        self._disk: dict[str, Any] | None = None
 
     # -- the reading the page shows
     def model(self, *, again: bool = False) -> Model:
@@ -1451,6 +1465,10 @@ class SetupServer:
         says "ready" without a number is decoration: the person is deciding whether to
         spend 1.9 GB of their disk and their afternoon, and the numbers are the decision.
         """
+        self._memory = self._memory_reading()
+        return self._memory
+
+    def _memory_reading(self) -> dict[str, Any]:
         try:
             if sys.platform == "win32":
                 import ctypes
@@ -1484,6 +1502,10 @@ class SetupServer:
 
     def free_disk(self) -> dict[str, Any]:
         """How much space is left where the models are kept, in bytes."""
+        self._disk = self._disk_reading()
+        return self._disk
+
+    def _disk_reading(self) -> dict[str, Any]:
         try:
             target = Path.home()
             usage = shutil.disk_usage(str(target))
@@ -1491,16 +1513,28 @@ class SetupServer:
         except Exception as exc:  # noqa: BLE001
             return {"total": 0, "free": 0, "where": "", "why": f"the disk reading failed ({exc})"}
 
-    def ready_numbers(self) -> dict[str, Any]:
+    def ready_numbers(self, *, measured: bool = True) -> dict[str, Any]:
         """The three numbers the Ready screen puts next to each other, and the verdict.
 
         Memory, free disk and the size of the model this machine would run. The verdict
         is about the download, not about the machine being good: a person with a small
         disk can still use a key, and the sentence says which.
+
+        `measured` is the page's own flag, for the reason `snapshot` and `for_press` give:
+        a request from the page may not take a reading, and memory and disk are readings
+        like the other four. False answers from what has already been taken and says so
+        with `READY_MEASURING` until the background measurement fills it in. It reads the
+        caches, never the methods: calling `local()` here is what put a real reading on
+        the poll's `local` row and took the "measuring" key off it.
         """
-        memory = self.memory()
-        disk = self.free_disk()
-        local = self.local()
+        if measured:
+            memory: dict[str, Any] | None = self.memory()
+            disk: dict[str, Any] | None = self.free_disk()
+            local: dict[str, Any] | None = self.local()
+        else:
+            memory, disk, local = self._memory, self._disk, self._local
+        if memory is None or disk is None or local is None:
+            return dict(READY_MEASURING)
         gb = 1024 ** 3
         want = int(local.get("bytes") or 0)
         if not want:
@@ -1679,7 +1713,7 @@ class SetupServer:
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": task,
             "link": link_state(task),
-            "ready": self.ready_numbers(),
+            "ready": self.ready_numbers(measured=measured),
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
             "machine": self.machine() if measured else (self._machine_reading() or MACHINE_MEASURING),
@@ -1740,7 +1774,7 @@ class SetupServer:
         return self.url()
 
     def _measure_in_background(self) -> None:
-        """Take the four readings once, off the request path.
+        """Take the readings once, off the request path.
 
         Called when the server starts, so the page's first poll usually finds them ready.
         It is not a race the page can lose: `snapshot` answers without them and the page
@@ -1758,7 +1792,8 @@ class SetupServer:
     def _measure(self) -> None:
         with self._measure_lock:
             try:
-                for read in (self.model, self.machine, self.local, self.speech):
+                for read in (self.model, self.machine, self.local, self.speech,
+                             self.memory, self.free_disk):
                     if self._measure_stop.is_set():
                         # The server is stopping. A reading is worth a row on a page nobody
                         # is looking at any more, and it is not worth a thread that outlives

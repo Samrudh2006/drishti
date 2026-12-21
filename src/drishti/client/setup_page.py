@@ -871,6 +871,13 @@ function renderReady(r) {
   const box = $("readynumbers");
   if (!box) return;
   box.innerHTML = "";
+  // The readings are taken off the request path, so the first poll has none of them yet.
+  // That is not the same thing as a machine whose numbers could not be read, and the
+  // sentence below would say the wrong one of the two.
+  if (r && r.measuring) {
+    text("readysteps", r.why || "Reading this machine's numbers.");
+    return;
+  }
   if (!r || (!r.memory_gb && !r.disk_free_gb)) {
     text("readysteps", "The numbers for this machine could not be read. The model still downloads; the size is on the model screen.");
     return;
