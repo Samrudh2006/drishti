@@ -210,10 +210,16 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
           python-version: "3.11.9"
-      - name: Tk starts, and ttk loads (the overlay test needs both)
+      - name: Tk, when this image has it (reported, not required)
+        # The image's Tcl/Tk comes and goes between runner builds, and this step used to
+        # fail the whole job when it went: nothing below it ran, so every row this job
+        # prints printed nothing. A missing toolkit is a gap in the image, not a fault in
+        # the product. It is reported here, the tests that need it skip with their reason,
+        # and the measurements that do not need it - the native probe windows - run
+        # either way.
         run: |
-          python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()"
-          python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')"
+          python -c "import tkinter; r = tkinter.Tk(); print('Tk', r.tk.call('info', 'patchlevel')); r.destroy()" || echo "no usable Tk on this image: the Tk legs will skip with their reason, and the native legs carry their measurements"
+          python -c "import tkinter, tkinter.ttk; r = tkinter.Tk(); tkinter.ttk.Style(r); r.destroy(); print('tk ok')" || true
       # The manifest only collects, but collection imports every test module, so it needs
       # the same extra the shards do: a module that imports `uiautomation` at module scope
       # would error at collection here and the manifest would disagree with the shards.
@@ -400,7 +406,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,uia]"
       - name: the client pieces that need a real desktop
-        run: pytest -q -m windows -v -rsf
+        # `-rA` because these tests measure and print: the rectangle a window reports
+        # against the one UI Automation gives for it, the table a nameless control comes
+        # back in. Without it pytest captures a passing test's output and the row prints
+        # nothing in the log, which is how a green job came to be mistaken for a number.
+        run: pytest -q -m windows -v -rsf -rA
 
   windows-312:
     # Not a gate. This tracks one thing: the stdlib abort seen on 3.12.7 at 14% of
