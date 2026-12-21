@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import app.voiceagent.screen.Snapshot
 import java.util.concurrent.atomic.AtomicLong
@@ -22,6 +23,11 @@ class AgentAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         connected = true
+        // One line, in the app's own log, so a device check can prove from outside that the
+        // service connected. An instrumented test cannot prove this: it takes over the
+        // app's process, and the framework's bind to this service never completes while
+        // instrumentation owns that process (runs 50834880899 and 50840019951).
+        Log.i(TAG, "connected")
     }
 
     override fun onDestroy() {
@@ -47,6 +53,7 @@ class AgentAccessibilityService : AccessibilityService() {
             null
         }
         val snapshot = reader.read(root, s, now)
+        Log.d(TAG, "read ${snapshot.nodes.size} node(s)")
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         return snapshot.copy(
@@ -73,6 +80,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        const val TAG = "AgentAccessibility"
         @Volatile var instance: AgentAccessibilityService? = null
         @Volatile var connected: Boolean = false
         @Volatile var lastEventAtMs: Long = 0L
