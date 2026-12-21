@@ -61,6 +61,10 @@ def test_the_loop_turns_while_the_app_index_is_built(monkeypatch: Any) -> None:
         return [CHROME]
 
     monkeypatch.setattr(launcher, "scan", a_walk_that_takes_a_second)
+    # The session asks for the quick walk first, and on Windows that is scan_quick - so a
+    # test that patched only scan was answered from the runner's real Start Menu (run
+    # 50876130967, shard 3).
+    monkeypatch.setattr(launcher, "scan_quick", a_walk_that_takes_a_second)
     opening._cache.clear()
 
     session = a_session_with_no_index()
@@ -104,6 +108,7 @@ def test_the_index_is_the_real_list_and_is_kept(monkeypatch: Any) -> None:
         return [CHROME, launcher.AppEntry(name="notepad", target="notepad.exe", source="app-paths")]
 
     monkeypatch.setattr(launcher, "scan", a_walk_that_is_counted)
+    monkeypatch.setattr(launcher, "scan_quick", a_walk_that_is_counted)
     opening._cache.clear()
 
     session = a_session_with_no_index()
@@ -132,6 +137,7 @@ def test_two_waiters_share_one_build_and_cancelling_one_does_not_cancel_it(monke
 
     monkeypatch.setattr(opening, "_cache", {})
     monkeypatch.setattr(launcher, "scan", scan)
+    monkeypatch.setattr(launcher, "scan_quick", scan)
     session = a_session_with_no_index()
 
     async def wait() -> None:
@@ -176,6 +182,7 @@ def test_open_task_is_visible_before_the_app_scan_finishes(monkeypatch: Any, tmp
     monkeypatch.setattr(Session, "__init__", windows_resolution)
     monkeypatch.setattr(opening, "_cache", {})
     monkeypatch.setattr(launcher, "scan", slow_scan)
+    monkeypatch.setattr(launcher, "scan_quick", slow_scan)
 
     async def run() -> None:
         hub = Hub(Config(provider="fake:demo", done_needs_change=False, data_dir=str(tmp_path)))

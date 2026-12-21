@@ -30,7 +30,11 @@ def test_a_missing_piece_is_refused_with_the_list() -> None:
     with pytest.raises(CannotBuild) as err:
         require_ready()
     assert err.value.reasons
-    assert any("Windows" in reason or "extra" in reason for reason in err.value.reasons)
+    # Which piece is missing depends on the machine - the Windows extra on one, a model or a
+    # microphone on another - so requiring the word "Windows" here asserted that this machine
+    # was missing the piece the author happened to think of. What the refusal promises is the
+    # list, and that every line names the piece and what to do about it.
+    assert all(":" in reason for reason in err.value.reasons), err.value.reasons
 
 
 def test_the_error_message_carries_the_reasons() -> None:
