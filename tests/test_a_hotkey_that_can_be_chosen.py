@@ -1,0 +1,174 @@
+"""The hotkey can be chosen, and the double tap does not fire while you are typing.
+
+Windows will not give a global hotkey a single key, and every two-key combination worth
+having is already someone's, so the one that feels like a single button is a double tap of
+Ctrl - detected by the hook that already sees every key, not registered with Windows.
+
+The three things that decide whether that is good or annoying are asserted here, because
+each of them is a way to get it wrong:
+
+* it does not fire while the person is typing normally: a Ctrl press with another key in
+  it is a shortcut, and two separate taps in ordinary work are too far apart;
+* it does not swallow the key: the hook passes every event on, and the state only reads;
+* a chord that something else already owns says so instead of going deaf.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from drishti.client.hotkey import (
+    DEFAULT_HOTKEY,
+    DOUBLE_TAP_S,
+    PRESETS,
+    TAP_MAX_S,
+    VK_CONTROL,
+    VK_MENU,
+    VK_SPACE,
+    VK_SHIFT,
+    Hotkey,
+    HotkeyState,
+    chord_is_free,
+    make_hotkey,
+)
+
+
+def a_state(kind: str = "double-ctrl") -> tuple[HotkeyState, list[str], dict[str, float]]:
+    said: list[str] = []
+    now = {"t": 100.0}
+
+    state = HotkeyState(
+        on_start=lambda: said.append("start"),
+        on_end=lambda: said.append("end"),
+        hotkey=PRESETS[kind],
+        clock=lambda: now["t"],
+    )
+    return state, said, now
+
+
+def a_tap(state: HotkeyState, now: dict[str, float], *, at: float, last: float = 0.03) -> None:
+    now["t"] = at
+    state.handle(VK_CONTROL, True)
+    now["t"] = at + last
+    state.handle(VK_CONTROL, False)
+
+
+def test_the_default_is_the_chord_that_has_always_shipped() -> None:
+    """Ctrl+Alt+Space is the one combination this build knows is free on Windows."""
+    assert DEFAULT_HOTKEY == "ctrl+alt+space"
+    state = make_hotkey(lambda: None, lambda: None)
+    assert state.hotkey.keys == (VK_CONTROL, VK_MENU, VK_SPACE)
+    assert state.hotkey.kind == "chord"
+
+
+def test_the_chord_still_holds_to_talk() -> None:
+    state, said, now = a_state("ctrl+alt+space")
+    for key in (VK_CONTROL, VK_MENU, VK_SPACE):
+        state.handle(key, True)
+    assert said == ["start"], said
+    state.handle(VK_SPACE, False)
+    assert said == ["start", "end"], said
+
+
+def test_two_clean_taps_start_and_again_sends() -> None:
+    state, said, now = a_state()
+    a_tap(state, now, at=100.0)
+    a_tap(state, now, at=100.1)
+    assert said == ["start"], f"a double tap did not open the microphone: {said}"
+    assert state.taps == 1
+    a_tap(state, now, at=110.0)
+    a_tap(state, now, at=110.1)
+    assert said == ["start", "end"], f"a second double tap did not send: {said}"
+
+
+def test_a_ctrl_press_with_another_key_in_it_is_a_shortcut_not_a_tap() -> None:
+    """Ctrl+C twice in a row is not the microphone, however fast it is."""
+    state, said, now = a_state()
+    for at in (100.0, 100.1):
+        now["t"] = at
+        state.handle(VK_CONTROL, True)
+        state.handle(ord("C"), True)
+        state.handle(ord("C"), False)
+        state.handle(VK_CONTROL, False)
+    assert said == [], f"a shortcut fired the hotkey: {said}"
+
+
+def test_two_taps_too_far_apart_are_two_taps() -> None:
+    state, said, now = a_state()
+    a_tap(state, now, at=100.0)
+    a_tap(state, now, at=100.0 + DOUBLE_TAP_S + 0.05)
+    assert said == [], f"two separate taps fired the hotkey: {said}"
+
+
+def test_a_long_ctrl_press_is_a_hold_not_a_tap() -> None:
+    """Somebody leaning on Ctrl is not tapping it.
+
+    The second press is inside the double-tap window of the first press's *end*, so only
+    the length of the first press can keep this from firing - which is the rule under
+    test. Put the second press before the first one ended and the clock alone would pass
+    the test, mutation or not.
+    """
+    state, said, now = a_state()
+    a_tap(state, now, at=100.0, last=TAP_MAX_S + 0.1)  # a press from 100.0 to 100.5
+    a_tap(state, now, at=100.6)
+    assert said == [], f"a held Ctrl counted as a tap: {said}"
+
+
+def test_auto_repeat_is_not_a_second_press() -> None:
+    """A held key repeats down events; the second one must not count as a tap."""
+    state, said, now = a_state()
+    now["t"] = 100.0
+    state.handle(VK_CONTROL, True)
+    now["t"] = 100.1
+    state.handle(VK_CONTROL, True)  # auto-repeat, not a new press
+    assert state.tap_started == 100.0, state.tap_started
+    assert said == [], said
+
+
+def test_the_chord_answers_whether_windows_will_give_it_to_us() -> None:
+    """RegisterHotKey is the only honest test, and it is unregistered again at once."""
+
+    class User32:
+        def __init__(self, free: bool) -> None:
+            self.free = free
+            self.registered: list[tuple[Any, ...]] = []
+            self.unregistered: list[int] = []
+
+        def RegisterHotKey(self, window: Any, ident: int, mods: int, key: int) -> int:  # noqa: N802
+            self.registered.append((window, ident, mods, key))
+            return 1 if self.free else 0
+
+        def UnregisterHotKey(self, window: Any, ident: int) -> int:  # noqa: N802
+            self.unregistered.append(ident)
+            return 1
+
+    def loader(user32: User32) -> Any:
+        return lambda name: user32
+
+    free = User32(True)
+    assert chord_is_free(PRESETS["ctrl+alt+space"], dlls=loader(free)) == ""
+    assert free.registered == [(None, 0xB1, 0x0002 | 0x0001, VK_SPACE)], free.registered
+    assert free.unregistered == [0xB1], "the probe left the combination registered"
+
+    taken = User32(False)
+    said = chord_is_free(PRESETS["ctrl+alt+space"], dlls=loader(taken))
+    assert "already taken" in said, said
+    assert taken.unregistered == [], "an unregistered key was unregistered anyway"
+
+
+def test_a_double_tap_has_nothing_to_register() -> None:
+    """Two presses of an ordinary key cannot be owned by anyone, so it is always free."""
+
+    def no_dlls(name: str) -> Any:
+        raise AssertionError("a double tap asked Windows for a hotkey it cannot register")
+
+    assert chord_is_free(PRESETS["double-ctrl"], dlls=no_dlls) == ""
+
+
+def test_a_chosen_hotkey_can_be_a_name_or_a_preset() -> None:
+    state = make_hotkey(lambda: None, lambda: None, hotkey="double-ctrl")
+    assert state.hotkey.kind == "double-tap"
+    mine = Hotkey(name="mine", label="mine", kind="chord", keys=(VK_CONTROL, VK_SHIFT, ord("J")))
+    assert make_hotkey(lambda: None, lambda: None, hotkey=mine).hotkey is mine

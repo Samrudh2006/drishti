@@ -35,6 +35,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import threading
+import time
 from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass, field
@@ -46,6 +47,50 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt
 VK_SPACE = 0x20
 VK_SHIFT = 0x10
+
+# A double tap: how far apart the two presses may be, and how long one press may last
+# before it is a hold rather than a tap. A person's quick double press is about 150 ms
+# apart; 300 is loose enough for a slow one and short enough that two separate taps in
+# ordinary work do not fire it.
+DOUBLE_TAP_S = 0.3
+TAP_MAX_S = 0.4
+
+
+@dataclass(frozen=True)
+class Hotkey:
+    """One way to call the agent: the keys, and how they have to be pressed.
+
+    `kind` is the whole difference. A chord is held - the microphone is open while the
+    keys are down - and it is what Windows' own hotkey mechanism can carry. A double tap
+    cannot be held and cannot be registered with Windows at all: it is detected by the
+    hook below, and it toggles, because there is nothing to hold.
+    """
+
+    name: str
+    label: str
+    kind: str  # "chord" | "double-tap"
+    keys: tuple[int, ...] = ()
+
+
+PRESETS: dict[str, Hotkey] = {
+    "ctrl+alt+space": Hotkey(
+        name="ctrl+alt+space",
+        label="Ctrl + Alt + Space: hold the three keys while you talk",
+        kind="chord",
+        keys=(VK_CONTROL, VK_MENU, VK_SPACE),
+    ),
+    # The one that feels like a single button, and the reason it is a double tap: Windows
+    # will not give a global hotkey a single key, and every two-key combination worth
+    # having is already someone's - Ctrl+Space is the IME toggle and an editor's
+    # completion, Alt+Space is the window menu, Win+Space switches keyboard layout.
+    "double-ctrl": Hotkey(
+        name="double-ctrl",
+        label="Double-tap Ctrl: tap it twice to start, twice again to send",
+        kind="double-tap",
+        keys=(VK_CONTROL,),
+    ),
+}
+DEFAULT_HOTKEY = "ctrl+alt+space"
 
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
@@ -76,12 +121,24 @@ class HOTKEYINPUT(ctypes.Structure):
 
 @dataclass
 class HotkeyState:
-    """Which keys are down, and whether the talk chord is being held."""
+    """Which keys are down, and whether the microphone is open because of them."""
 
     on_start: Callable[[], None]
     on_end: Callable[[], None]
+    # The hotkey this person chose. The default is the chord that has always shipped,
+    # which is the one combination this build knows is free on Windows.
+    hotkey: Hotkey = PRESETS[DEFAULT_HOTKEY]
+    # Where "now" comes from, so a test can drive the tap window instead of sleeping.
+    clock: Callable[[], float] = time.monotonic
     keys: set[int] = field(default_factory=set)
     holding: bool = False
+    # A double tap, tracked across events: when the Ctrl press being watched started,
+    # whether anything else was pressed while it was down (which makes it a shortcut and
+    # not a tap), and when the last clean tap ended.
+    tap_started: float | None = None
+    tap_clean: bool = True
+    last_tap: float | None = None
+    taps: int = 0
     started: int = 0
     ended: int = 0
     ignored: int = 0
@@ -97,10 +154,15 @@ class HotkeyState:
     accepted_injected: int = 0
 
     def chord(self) -> bool:
-        return VK_CONTROL in self.keys and VK_MENU in self.keys and VK_SPACE in self.keys
+        return all(key in self.keys for key in self.hotkey.keys)
 
     def key_down(self, vk: int) -> None:
+        if vk in self.keys:  # auto-repeat is not a second press
+            return
         self.keys.add(vk)
+        if self.hotkey.kind == "double-tap":
+            self._tap_down(vk)
+            return
         if not self.holding and self.chord():
             self.holding = True
             self.started += 1
@@ -108,14 +170,60 @@ class HotkeyState:
 
     def key_up(self, vk: int) -> None:
         self.keys.discard(vk)
+        if self.hotkey.kind == "double-tap":
+            self._tap_up(vk)
+            return
         if self.holding and not self.chord():
             self.holding = False
             self.ended += 1
             self.on_end()
 
+    # ------------------------------------------------------------- a double tap
+    def _tap_down(self, vk: int) -> None:
+        """One key went down: a tap starts here, and a second tap fires the hotkey.
+
+        Nothing else may be pressed between the two: a Ctrl press with another key while
+        it is down is a shortcut (Ctrl+C), and firing the microphone in the middle of
+        somebody's editing is the failure this rule exists to prevent.
+        """
+        now = self.clock()
+        if vk != self.hotkey.keys[0]:
+            self.tap_clean = False
+            return
+        self.tap_started = now
+        self.tap_clean = True
+        last = self.last_tap
+        if last is not None and 0.0 <= now - last <= DOUBLE_TAP_S:
+            self.last_tap = None
+            self._toggle()
+
+    def _tap_up(self, vk: int) -> None:
+        if vk != self.hotkey.keys[0] or self.tap_started is None:
+            return
+        now = self.clock()
+        held = now - self.tap_started
+        self.last_tap = now if (self.tap_clean and 0.0 <= held <= TAP_MAX_S) else None
+        self.tap_started = None
+        self.tap_clean = True
+
+    def _toggle(self) -> None:
+        """A double tap: start talking, or send what was said."""
+        self.taps += 1
+        if self.holding:
+            self.holding = False
+            self.ended += 1
+            self.on_end()
+            return
+        self.holding = True
+        self.started += 1
+        self.on_start()
+
     def reset(self) -> None:
-        """Focus changed or the hook was re-armed: forget the held keys."""
+        """Focus changed or the hook was re-armed: forget the held keys and any tap."""
         self.keys.clear()
+        self.tap_started = None
+        self.last_tap = None
+        self.tap_clean = True
         if self.holding:
             self.holding = False
             self.ended += 1
@@ -259,9 +367,43 @@ def _no_wake(*_args: Any) -> int:
 
 
 def make_hotkey(
-    on_start: Callable[[], None], on_end: Callable[[], None], *, allow_injected: bool = False
+    on_start: Callable[[], None],
+    on_end: Callable[[], None],
+    *,
+    allow_injected: bool = False,
+    hotkey: Hotkey | str | None = None,
 ) -> HotkeyState:
-    return HotkeyState(on_start=on_start, on_end=on_end, allow_injected=allow_injected)
+    chosen = PRESETS[DEFAULT_HOTKEY] if hotkey is None else (PRESETS[hotkey] if isinstance(hotkey, str) else hotkey)
+    return HotkeyState(on_start=on_start, on_end=on_end, hotkey=chosen, allow_injected=allow_injected)
+
+
+def chord_is_free(hotkey: Hotkey, dlls: DllLoader | None = None, ident: int = 0xB1) -> str:
+    """'' when Windows will let this combination be ours, or the sentence a person reads.
+
+    RegisterHotKey is the only honest test: a combination another program has taken fails
+    there. One that succeeds is unregistered again at once, because this client does not
+    want the key swallowed - the hook below never swallows anything - it only wants to
+    know whether the combination is free before it becomes the way to call the agent.
+
+    A double tap has nothing to register: it is two presses of an ordinary key, and no
+    program can own those. It is always free.
+    """
+    if hotkey.kind != "chord" or len(hotkey.keys) < 2:
+        return ""
+    loader = dlls or _dll
+    if dlls is None and not _on_windows():
+        return ""
+    mods = 0
+    for key in hotkey.keys[:-1]:
+        mods |= {VK_CONTROL: 0x0002, VK_MENU: 0x0001, VK_SHIFT: 0x0004}.get(key, 0)
+    try:
+        user32 = loader("user32")
+    except Exception as exc:  # noqa: BLE001 - a machine with no user32 cannot say either
+        return f"this machine cannot be asked whether {hotkey.label} is free ({type(exc).__name__})"
+    if not user32.RegisterHotKey(None, ident, mods, hotkey.keys[-1]):
+        return f"{hotkey.label} is already taken by something else on this PC"
+    user32.UnregisterHotKey(None, ident)
+    return ""
 
 
 def chord_unreachable(state: HotkeyState) -> str | None:
