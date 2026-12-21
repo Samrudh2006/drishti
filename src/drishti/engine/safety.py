@@ -759,6 +759,15 @@ class SafetyGate:
         about when they say yes. A window that moved gives a different key and the
         question is put again: a control that is no longer where it was is not one
         anybody has answered about.
+
+        KNOWN GAP, and it is a deliberate one: the identity is absolute place, so a
+        control inside a list that has been scrolled asks again at every scroll offset.
+        The fix is to key on the parent control and the ordinal among that parent's
+        children, which element rows do not carry yet (they carry eid, role, name, rect,
+        actions, value and depth, and `eid` for a nameless control falls back to
+        `role:name`). That work is tracked separately. Until then this asks more often
+        than it should, which is the safe direction for a floor that only fires on
+        actions that may not come back.
         """
         elements = self._elements(cmd, targets)
         element = elements[0] if elements else None

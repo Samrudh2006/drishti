@@ -45,6 +45,24 @@ drishti permissions clear Chrome
 
 A file that cannot be read answers the default for every app. It never reads as `free`.
 
+### The unnamed-control floor
+
+An action that may not come back, on a control with no name of its own, is asked about in
+words that say so: "..., and the control it acts on had no name of its own, so I am asking
+first". It is narrow on purpose. A reversible action on an unnamed control gets no ask,
+because a person can see what happened and undo it. A control whose only name belongs to
+an ancestor is unnamed for this purpose, because `button in "Settings"` does not say which
+button.
+
+The yes is remembered for that control and that task, and it is cleared when the next task
+starts: state that outlived its task would be a promise nobody made. What identifies the
+control is the app, its role, the nearest named ancestor and **its absolute place on the
+screen** - so a control in a list that has been scrolled is a different place and asks
+again. That is the safe direction (an extra question rather than none) and it is a known
+gap: the identity should be the parent control and the ordinal among that parent's
+children, which the element rows do not carry yet.
+`tests/test_unnamed_control_floor.py` holds the rule, the lifetime and the moved control.
+
 A target the recovery ladder had to infer (`structure/ladder.py`, rungs `contained` and
 `beside`) carries the same tier as an exact one, and inference never lowers it: a
 recovered "Delete" or "Close" is irreversible and asks at every level, and a label found
