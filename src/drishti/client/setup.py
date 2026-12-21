@@ -737,6 +737,16 @@ SPEECH_MEASURING: dict[str, Any] = {
     "detail": "Checking how voice is set up. You can type now.",
     "measuring": True,
 }
+READY_MEASURING: dict[str, Any] = {
+    "memory_gb": 0,
+    "memory_free_gb": 0,
+    "disk_free_gb": 0,
+    "model_gb": 0,
+    "fits": False,
+    "why": "Reading this machine's numbers. The model still downloads; the size is on the model screen.",
+    "errors": [],
+    "measuring": True,
+}
 
 
 def _probe_local(spec: str, cfg: Any) -> Any:
@@ -1073,6 +1083,34 @@ def worked(task: dict[str, Any], mode: str) -> tuple[bool, str]:
     return False, ""
 
 
+LINK_DROPPED = (
+    "Drishti lost its connection to the brain, so nothing you type here can run. "
+    "Close this page and start Drishti again. It does not reconnect by itself."
+)
+
+
+def link_state(task: dict[str, Any]) -> dict[str, Any]:
+    """Whether the client still has the brain, as the page reads it.
+
+    The brain already has a sentence for the case it knows about ("I have not looked at
+    the screen: there is no window to ask you in"), and it sends it over the socket the
+    person has just lost - so it never arrives. What the page can see is the client's own
+    record of how the session ended, which is what this reads.
+
+    Measured on 20 December 2026: with the connection gone the page kept saying "The task
+    session is still starting." and `consent: {"needed": false}` while nothing was
+    waiting on anything, so the one sentence a person saw named a cause that had expired.
+
+    The client does not reconnect. A new socket is a new session to the brain, and
+    nothing here tries to be one; what the page owes the person is that fact, plainly,
+    rather than a spinner that never resolves.
+    """
+    closed = str(task.get("closed") or "")
+    if closed.startswith("closed:") or closed.startswith("the brain closed"):
+        return {"connected": False, "why": LINK_DROPPED}
+    return {"connected": True, "why": ""}
+
+
 def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
     """The first run's steps, each answered by a reading rather than a press.
 
@@ -1096,6 +1134,7 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
             "One request that worked",
             found,
             evidence
+            or ("" if link_state(task)["connected"] else LINK_DROPPED)
             or {
                 "unread": "Drishti couldn't read the task result. Check the app you asked it to use.",
                 "starting": "The task session is still starting.",
@@ -1111,9 +1150,10 @@ def steps(model: Model, task: dict[str, Any], mode: str) -> list[Step]:
 def task_state(report: Any) -> dict[str, Any]:
     """What the session has actually done, for the page's last card."""
     if report is None:
-        return {"status": "starting", "tasks": [], "said": [], "errors": []}
+        return {"status": "starting", "tasks": [], "said": [], "errors": [], "closed": ""}
     if not all(isinstance(getattr(report, field, None), list) for field in ("tasks", "said", "errors")):
-        return {"status": "unread", "tasks": [], "said": [], "errors": []}
+        return {"status": "unread", "tasks": [], "said": [], "errors": [],
+                "closed": str(getattr(report, "closed", "") or "")}
     tasks = []
     for task in report.tasks:
         if not isinstance(task, dict):
@@ -1366,6 +1406,10 @@ class SetupServer:
             on_ready=lambda: self.speech(again=True),
         )
         self._local: dict[str, Any] | None = None
+        # The two numbers the Ready screen shows. They are readings of the machine like
+        # the four above, so they are taken off the request path and answered from here.
+        self._memory: dict[str, Any] | None = None
+        self._disk: dict[str, Any] | None = None
 
     # -- the reading the page shows
     def model(self, *, again: bool = False) -> Model:
@@ -1412,6 +1456,194 @@ class SetupServer:
             if self._speech is None or again:
                 self._speech = speech_state(self.cfg or config_module.load_config(), exe=self._speech_exe)
             return self._speech
+
+    # ------------------------------------------------------------- what it needs
+    def memory(self) -> dict[str, Any]:
+        """How much memory this machine has, total and free, in bytes.
+
+        The Ready screen compares it with the model it is about to download. A row that
+        says "ready" without a number is decoration: the person is deciding whether to
+        spend 1.9 GB of their disk and their afternoon, and the numbers are the decision.
+        """
+        self._memory = self._memory_reading()
+        return self._memory
+
+    def _memory_reading(self) -> dict[str, Any]:
+        try:
+            if sys.platform == "win32":
+                import ctypes
+
+                class _Status(ctypes.Structure):
+                    _fields_ = [
+                        ("length", ctypes.c_ulong),
+                        ("load", ctypes.c_ulong),
+                        ("total", ctypes.c_ulonglong),
+                        ("free", ctypes.c_ulonglong),
+                        ("total_page", ctypes.c_ulonglong),
+                        ("free_page", ctypes.c_ulonglong),
+                        ("total_virtual", ctypes.c_ulonglong),
+                        ("free_virtual", ctypes.c_ulonglong),
+                        ("extended", ctypes.c_ulonglong),
+                    ]
+
+                status = _Status()
+                status.length = ctypes.sizeof(_Status)
+                if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+                    raise OSError("GlobalMemoryStatusEx said no")
+                return {"total": int(status.total), "free": int(status.free), "why": ""}
+            page = int(os.sysconf("SC_PAGE_SIZE"))
+            return {
+                "total": page * int(os.sysconf("SC_PHYS_PAGES")),
+                "free": page * int(os.sysconf("SC_AVPHYS_PAGES")),
+                "why": "",
+            }
+        except Exception as exc:  # noqa: BLE001 - a reading that fails is not a machine with no memory
+            return {"total": 0, "free": 0, "why": f"the memory reading failed ({exc})"}
+
+    def free_disk(self) -> dict[str, Any]:
+        """How much space is left where the models are kept, in bytes."""
+        self._disk = self._disk_reading()
+        return self._disk
+
+    def _disk_reading(self) -> dict[str, Any]:
+        try:
+            target = Path.home()
+            usage = shutil.disk_usage(str(target))
+            return {"total": int(usage.total), "free": int(usage.free), "where": str(target), "why": ""}
+        except Exception as exc:  # noqa: BLE001
+            return {"total": 0, "free": 0, "where": "", "why": f"the disk reading failed ({exc})"}
+
+    def ready_numbers(self, *, measured: bool = True) -> dict[str, Any]:
+        """The three numbers the Ready screen puts next to each other, and the verdict.
+
+        Memory, free disk and the size of the model this machine would run. The verdict
+        is about the download, not about the machine being good: a person with a small
+        disk can still use a key, and the sentence says which.
+
+        `measured` is the page's own flag, for the reason `snapshot` and `for_press` give:
+        a request from the page may not take a reading, and memory and disk are readings
+        like the other four. False answers from what has already been taken and says so
+        with `READY_MEASURING` until the background measurement fills it in. It reads the
+        caches, never the methods: calling `local()` here is what put a real reading on
+        the poll's `local` row and took the "measuring" key off it.
+        """
+        if measured:
+            memory: dict[str, Any] | None = self.memory()
+            disk: dict[str, Any] | None = self.free_disk()
+            local: dict[str, Any] | None = self.local()
+        else:
+            memory, disk, local = self._memory, self._disk, self._local
+        if memory is None or disk is None or local is None:
+            return dict(READY_MEASURING)
+        gb = 1024 ** 3
+        want = int(local.get("bytes") or 0)
+        if not want:
+            spec = str(local.get("spec") or LOCAL_MODEL)
+            want = int(model_defaults.bytes_for(spec) or 0) if hasattr(model_defaults, "bytes_for") else 0
+        fits = bool(want) and disk["free"] >= want + gb  # the model, and a gigabyte to run it in
+        if not want:
+            why = "This machine has no local model chosen yet, so there is nothing to download."
+        elif fits:
+            why = f"The model is {want / gb:.1f} GB and there is {disk['free'] / gb:.1f} GB free. It fits."
+        else:
+            why = (
+                f"The model is {want / gb:.1f} GB and there is {disk['free'] / gb:.1f} GB free, "
+                "so it will not fit. A key needs no download and no space."
+            )
+        return {
+            "memory_gb": round(memory["total"] / gb, 1) if memory["total"] else 0,
+            "memory_free_gb": round(memory["free"] / gb, 1) if memory["free"] else 0,
+            "disk_free_gb": round(disk["free"] / gb, 1) if disk["free"] else 0,
+            "model_gb": round(want / gb, 1) if want else 0,
+            "fits": fits,
+            "why": why,
+            "errors": [line for line in (memory["why"], disk["why"]) if line],
+        }
+
+    # --------------------------------------------------------------- the microphone
+    def mic_devices(self) -> dict[str, Any]:
+        """The inputs this machine has, and the sentence when it has none.
+
+        A microphone screen on a machine with no microphone library is a screen that
+        fails in front of the person on their first run. So the answer is a list when
+        there is one and the reason when there is not, and typing stays open either way.
+        """
+        try:
+            import sounddevice
+        except Exception as exc:  # noqa: BLE001 - a missing extra is an answer, not a crash
+            return {
+                "available": False,
+                "devices": [],
+                "chosen": None,
+                "why": "This build has no microphone library, so Drishti cannot hear you "
+                       f"({type(exc).__name__}). Every request can be typed instead.",
+            }
+        try:
+            rows = list(sounddevice.query_devices())
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "available": False,
+                "devices": [],
+                "chosen": None,
+                "why": f"The list of microphones could not be read ({exc}). Every request can be typed instead.",
+            }
+        devices = [
+            {"index": index, "name": str(row.get("name") or f"input {index}")}
+            for index, row in enumerate(rows)
+            if int(row.get("max_input_channels") or 0) > 0
+        ]
+        return {
+            "available": bool(devices),
+            "devices": devices,
+            "chosen": devices[0]["index"] if devices else None,
+            "why": "" if devices else "No microphone is plugged in. Every request can be typed instead.",
+        }
+
+    def hear(self, *, seconds: float = 2.0, device: int | None = None) -> dict[str, Any]:
+        """Listen for a moment and say what it heard, in a sentence and a peak.
+
+        The microphone screen's only proof is not that a device exists - it is that
+        this device carried this person's voice. A peak is a number; the sentence is
+        what the screen shows, because a number is not something a person can act on.
+        """
+        from ..voice.mic import MicPump, SoundDeviceSource
+
+        try:
+            source = SoundDeviceSource(device=device)
+        except Exception as exc:  # noqa: BLE001 - a device that will not open says so
+            return {
+                "heard": False,
+                "peak": 0.0,
+                "device": device,
+                "why": f"The microphone did not open ({exc}). Pick another one above, or type instead.",
+            }
+        peak = 0.0
+        blocks = 0
+        try:
+            pump = MicPump(source, lambda block, level: None)
+            until = time.monotonic() + max(0.5, min(5.0, float(seconds)))
+            while time.monotonic() < until:
+                level = pump.run_once()
+                blocks += 1
+                if level:
+                    peak = max(peak, float(level))
+        finally:
+            try:
+                source.close()
+            except Exception:  # noqa: BLE001 - a close that fails is not a failed check
+                pass
+        heard = peak >= 0.01
+        return {
+            "heard": heard,
+            "peak": round(peak, 3),
+            "device": device,
+            "blocks": blocks,
+            "why": (
+                "We heard you. This microphone works."
+                if heard
+                else "We heard nothing. Check that this is the microphone you speak into, then try again."
+            ),
+        }
 
     def state(self) -> dict[str, Any]:
         """Everything the page shows, measured now.
@@ -1480,6 +1712,8 @@ class SetupServer:
             "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": task,
+            "link": link_state(task),
+            "ready": self.ready_numbers(measured=measured),
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
             "machine": self.machine() if measured else (self._machine_reading() or MACHINE_MEASURING),
@@ -1540,7 +1774,7 @@ class SetupServer:
         return self.url()
 
     def _measure_in_background(self) -> None:
-        """Take the four readings once, off the request path.
+        """Take the readings once, off the request path.
 
         Called when the server starts, so the page's first poll usually finds them ready.
         It is not a race the page can lose: `snapshot` answers without them and the page
@@ -1558,7 +1792,8 @@ class SetupServer:
     def _measure(self) -> None:
         with self._measure_lock:
             try:
-                for read in (self.model, self.machine, self.local, self.speech):
+                for read in (self.model, self.machine, self.local, self.speech,
+                             self.memory, self.free_disk):
                     if self._measure_stop.is_set():
                         # The server is stopping. A reading is worth a row on a page nobody
                         # is looking at any more, and it is not worth a thread that outlives
@@ -1654,6 +1889,27 @@ class SetupServer:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def _asset(self, name: str) -> None:
+                """His marks, served from the package that already ships them.
+
+                The page shows the eye and the seven states. A page that draws its own
+                dot instead is the second theme starting, so the images come from the
+                same files the pill draws, downscaled by the browser and not redrawn
+                here. Only a plain name of a known kind is served: this handler answers
+                on a loopback port and a path is not something it should follow.
+                """
+                if not re.fullmatch(r"[a-z0-9-]+\.(png|jpg)", name):
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "no such asset"})
+                    return
+                from importlib.resources import files
+
+                try:
+                    data = (files("drishti.pill") / "assets" / name).read_bytes()
+                except Exception:  # noqa: BLE001 - a missing asset is a 404, not a crash
+                    self._json(HTTPStatus.NOT_FOUND, {"error": "no such asset"})
+                    return
+                self._send(HTTPStatus.OK, data, "image/jpeg" if name.endswith(".jpg") else "image/png")
+
             def _json(self, code: int, payload: dict[str, Any]) -> None:
                 self._send(code, json.dumps(payload).encode(), "application/json")
 
@@ -1716,8 +1972,14 @@ class SetupServer:
                 if rest in ("", "/"):
                     self._send(HTTPStatus.OK, PAGE.encode(), "text/html; charset=utf-8")
                     return
+                if rest.startswith("assets/"):
+                    self._asset(rest[len("assets/"):])
+                    return
                 if rest == "api/state":
                     self._json(HTTPStatus.OK, setup.snapshot())
+                    return
+                if rest == "api/mics":
+                    self._json(HTTPStatus.OK, setup.mic_devices())
                     return
                 if rest == "practice" and setup.practice is not None:
                     self._send(HTTPStatus.OK, PRACTICE_PAGE.encode(), "text/html; charset=utf-8")
@@ -1766,6 +2028,17 @@ class SetupServer:
                     return
                 rest = self._rest(urlsplit(self.path).path)
                 body = self._body()
+                if rest == "api/mic":
+                    device = body.get("device")
+                    seconds = body.get("seconds", 2.0)
+                    self._json(
+                        HTTPStatus.OK,
+                        setup.hear(
+                            seconds=float(seconds) if isinstance(seconds, (int, float)) else 2.0,
+                            device=int(device) if isinstance(device, (int, float)) else None,
+                        ),
+                    )
+                    return
                 if rest == "api/check":
                     setup.model(again=True)
                     setup.machine(again=True)

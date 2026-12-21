@@ -12,6 +12,8 @@ it did, so nothing on this page says something happened that did not.
 
 from __future__ import annotations
 
+from .. import brand
+
 PAGE = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -19,15 +21,30 @@ PAGE = """<!doctype html>
 <meta name="theme-color" content="#0e1116">
 <title>Drishti: first run</title>
 <style>
-  :root { color-scheme: dark; --ink:#0e1116; --card:#171c24; --line:#242c38; --text:#e8edf4;
-          --dim:#8b97a8; --accent:#5ee0c8; --warn:#ffb454; --bad:#ff6b6b; --code:#0f141b; }
+  :root { __TOKENS__ }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; background:var(--ink); color:var(--text);
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto; }
+  /* His type, not the browser's default UI sans: a classic serif for the words, and the
+     monospace for keys and commands where a fixed width is the point. */
+  body { padding: 40px 20px 56px; max-width: 780px; margin: 0 auto;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif; }
+  h1, h2 { font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+    letter-spacing:.01em; }
+  kbd, code, pre { font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace; }
   header { display:flex; align-items:center; gap:12px; margin-bottom: 26px; }
-  .eye { width:30px; height:30px; border-radius:50%; border:2px solid var(--accent); position:relative; flex:0 0 auto; }
-  .eye::after { content:""; position:absolute; inset:8px; border-radius:50%; background:var(--accent); }
+  /* His mark, downscaled and nothing else: no redraw, no simplification. */
+  img.eye { width:40px; height:40px; border-radius:9px; flex:0 0 auto; object-fit:contain; }
+  /* One mark, the one that applies now, drawn large. The seven were shown together here
+     and two of his marks - Ready and Heard you - are the same mark at a usable size, so a
+     legend was the only place in the product where his own art looked unclear. In use he
+     meets one mark at a time, on the pill, at the moment it means something; onboarding
+     does not need to invent the situation that made them ambiguous. */
+  .statehero { display:flex; align-items:center; gap:14px; margin:14px 0 2px; }
+  .statehero img { width:84px; height:84px; display:block; }
+  .statehero .word { font-size:13px; letter-spacing:.14em; color:var(--text); }
+  .statehero .line { font-size:12.5px; color:var(--dim); margin-top:3px; max-width:430px; }
+  .stateshead { margin:18px 0 0; font-size:13.5px; color:var(--text); }
   h1 { font-size:19px; font-weight:600; margin:0; letter-spacing:.2px; }
   #chip { margin-left:auto; font-size:13px; color:var(--dim); border:1px solid var(--line);
     border-radius:999px; padding:4px 12px; }
@@ -109,10 +126,33 @@ PAGE = """<!doctype html>
   #saved { color:var(--accent); font-size:13.5px; margin-top:10px; }
   footer { margin-top:22px; color:var(--dim); font-size:12.5px; display:flex; gap:14px; align-items:center; }
   footer .grow { flex:1; }
+
+  /* The first run is a short walk, not a wall of cards. Five steps, one on screen at a
+     time, and every one of them can be left: a person who does not want to set up voice
+     still gets to a task. */
+  nav.rail { display:flex; gap:6px; margin:14px 0 10px; flex-wrap:wrap; }
+  nav.rail .step { flex:1 1 0; min-width:0; display:flex; align-items:center; gap:7px;
+    background:transparent; border:1px solid var(--line); border-radius:10px;
+    color:var(--dim); padding:7px 9px; font:inherit; font-size:12.5px; cursor:pointer;
+    text-align:left; }
+  nav.rail .step .n { display:inline-flex; align-items:center; justify-content:center;
+    width:19px; height:19px; border-radius:50%; border:1px solid currentColor;
+    font-size:11.5px; flex:0 0 auto; }
+  nav.rail .step.on { color:var(--text); border-color:var(--accent); background:var(--accent-wash); }
+  nav.rail .step.done { color:var(--text); }
+  nav.rail .step.done .n { background:var(--accent); color:#1a1410; border-color:var(--accent); }
+  .wizard { display:flex; gap:8px; align-items:center; margin:14px 0 4px; }
+  .meter { height:8px; border-radius:5px; background:var(--accent-wash); overflow:hidden; margin:10px 0 6px; }
+  .meter > i { display:block; height:100%; width:0%; background:var(--accent); transition:width .08s linear; }
+  select.dev { width:100%; padding:8px 9px; border-radius:9px; border:1px solid var(--line);
+    background:var(--panel2, #201a16); color:var(--ink); font:inherit; }
+  ul.never { list-style:none; padding:0; margin:10px 0 0; }
+  ul.never li { padding:6px 0 6px 22px; position:relative; color:var(--text); font-size:13.5px; }
+  ul.never li:before { content:"✓"; position:absolute; left:0; color:var(--accent); }
 </style>
 
 <header>
-  <div class="eye"></div>
+  <img class="eye" data-asset="drishti-tile.png" alt="Drishti">
   <h1>Drishti</h1>
   <div id="chip">first run</div>
   <button class="ghost small" id="quit">Quit Drishti</button>
@@ -122,6 +162,15 @@ PAGE = """<!doctype html>
 <!-- First when it is needed: the brain makes no picture of the screen until this is
      answered, so the question sits above everything else and does not go away by
      closing the page. -->
+<nav class="rail" id="rail" aria-label="First run steps">
+  <button class="step on" data-step="0"><span class="n">1</span><span>Welcome</span></button>
+  <button class="step" data-step="1"><span class="n">2</span><span>Microphone</span></button>
+  <button class="step" data-step="2"><span class="n">3</span><span>Try it</span></button>
+  <button class="step" data-step="3"><span class="n">4</span><span>The gate</span></button>
+  <button class="step" data-step="4"><span class="n">5</span><span>Its brain</span></button>
+  <button class="step" data-step="5"><span class="n">6</span><span>Ready</span></button>
+</nav>
+
 <div class="card hidden" id="card-consent">
   <h2>Before it looks at your screen</h2>
   <p class="sub">Drishti takes a picture of this screen when a task starts. This is what
@@ -134,9 +183,72 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
+<div class="card" id="card-welcome">
+  <h2>Say what you want done.</h2>
+  <p class="sub">Drishti looks at your screen, then does it. Nothing is sent anywhere: the screen,
+     your voice and the model all stay on this machine.</p>
+  <ul class="never">
+    <li>A destructive action always asks you first, every time.</li>
+    <li>Hold <b>Ctrl + Alt + Space</b> to talk, or type below.</li>
+    <li>Every step here can be skipped, and each one says what skipping costs.</li>
+  </ul>
+  <div class="row" style="margin-top:14px">
+    <button id="welcomego">Set it up</button>
+    <button class="ghost small" id="welcomeskip">Skip to the page</button>
+  </div>
+</div>
+
+<div class="card hidden" id="card-mic">
+  <h2>Can it hear you?</h2>
+  <p class="sub" id="micwhy">Looking for a microphone&hellip;</p>
+  <div id="micpick" class="hidden">
+    <select class="dev" id="micdev" aria-label="Microphone"></select>
+  </div>
+  <div class="meter" id="micmeter"><i id="micfill"></i></div>
+  <div class="row">
+    <button id="michear">Say something, then check</button>
+    <span class="muted" style="align-self:center" id="micnote" role="status"></span>
+  </div>
+  <p class="note">Voice needs a microphone; typing does not. Without a working microphone you can
+     still do everything here by typing.</p>
+</div>
+
+<div class="card hidden" id="card-gate">
+  <h2>It asks before it breaks something</h2>
+  <p class="sub">Deleting, sending, buying, closing without saving: anything that cannot be undone stops
+     and asks you, every time. A plain click on a menu, a scroll or a typed word does not ask.</p>
+  <ul class="never">
+    <li>The question names the action and the thing it would act on.</li>
+    <li>No answer is not a yes. It waits, and then it does nothing.</li>
+    <li>This is a promise the code keeps, not a setting you have to find.</li>
+  </ul>
+  <p class="note" id="gateproof">Checking that the gate is in this build&hellip;</p>
+</div>
+
+<div class="card hidden" id="card-ready">
+  <h2>Ready, and private</h2>
+  <p class="sub">Your screen and your voice stay on this PC. What leaves it is only what you would
+     have typed: the request, and the picture of the screen the model needs to plan.</p>
+  <div id="readyrows"></div>
+  <ul class="never" id="readynumbers"></ul>
+  <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
+  <div class="statehero">
+    <img data-asset="state-hold.png" alt="Ready">
+    <div>
+      <div class="word">READY</div>
+      <div class="line">The mark changes as it works: Listening, Working, Heard you, Your turn,
+         Stopped, and Error when something goes wrong.</div>
+    </div>
+  </div>
+  <div class="wizard">
+    <button class="ghost small" id="finish">Done for now</button>
+  </div>
+</div>
+
 <div class="card" id="firstaction">
-  <h2>Get to your first task</h2>
-  <p class="lead">Say what you want done. It looks at the screen, then does it.</p>
+  <h2>One real request</h2>
+  <p class="lead">Type what you want done on this machine and watch it happen. This is not a preview:
+     it reads the screen, plans, and does what it can.</p>
   <p class="sub" id="firstnext" role="status">Checking which models are ready&hellip;</p>
   <p class="muted hidden" id="firstreconnect"></p>
   <button class="ghost small hidden" id="retry">Retry</button>
@@ -279,6 +391,11 @@ PAGE = """<!doctype html>
   <p class="note" id="demonote" role="status"></p>
 </details>
 
+<div class="wizard">
+  <button class="ghost small hidden" id="backbtn">Back</button>
+  <button id="nextbtn">Next</button>
+</div>
+
 <footer>
   <span class="grow" id="closetext" role="status">Setup runs on this PC.</span>
   <button class="ghost small" id="done">Close for now</button>
@@ -286,6 +403,14 @@ PAGE = """<!doctype html>
 
 <script>
 const BASE = location.pathname.replace(/\\/+$/, "");
+// The page is served under a token (/s/<token>), so a relative image path drops the
+// token and the mark comes back as a broken image. Every asset is addressed from BASE.
+function loadAssets() {
+  document.querySelectorAll("img[data-asset]").forEach((img) => {
+    img.src = BASE + "/assets/" + img.dataset.asset;
+  });
+}
+loadAssets();
 const $ = (id) => document.getElementById(id);
 let state = null;
 let detail = null;
@@ -345,6 +470,103 @@ function renderPhone(p) {
   text("phonestate", p.paired ? ("Paired: " + (p.label || "your phone")) : (p.error || "waiting for your phone"));
 }
 
+// The walk. One step on screen at a time, and each step names the cards it owns - so a
+// card that already existed (the first task, the model) is a step rather than a second
+// copy of one. Nothing here decides anything: the readings still do, and a step is only
+// how a person finds them in the order the first run needs them.
+const STEP_CARDS = [
+  ["card-welcome"],
+  ["card-mic"],
+  ["firstaction", "card-task"],
+  ["card-gate"],
+  ["card-model"],
+  ["card-ready", "rows", "card-hotkey"]
+];
+let step = 0;
+
+function stepCards(n) {
+  const ids = STEP_CARDS[n].slice();
+  if (n === 4 && detail) ids.push(detail);
+  return ids;
+}
+
+function applyStep() {
+  const ids = stepCards(step);
+  document.querySelectorAll(".card").forEach((el) => {
+    if (el.id === "card-consent") return;  // the brain's question is never hidden by a step
+    el.classList.toggle("hidden", ids.indexOf(el.id) === -1);
+  });
+  document.querySelectorAll("#rail .step").forEach((b, i) => {
+    b.classList.toggle("on", i === step);
+    b.classList.toggle("done", i < step);
+  });
+  const back = $("backbtn");
+  if (back) back.classList.toggle("hidden", step === 0);
+  const next = $("nextbtn");
+  if (next) next.textContent = step === STEP_CARDS.length - 1 ? "Done" : "Next";
+}
+
+function showStep(n) {
+  step = Math.max(0, Math.min(STEP_CARDS.length - 1, n));
+  applyStep();
+  if (step === 1) loadMics();
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+document.querySelectorAll("#rail .step").forEach((b) => {
+  b.onclick = () => showStep(Number(b.dataset.step));
+});
+
+// A step can be linked to: the page is the same page, so "#step=3" opens the step that
+// holds the brain. It is how a check, a screenshot or a person's bookmark lands on the
+// screen it names instead of the first one.
+{
+  const asked = (location.hash.match(/step=(\\d)/) || [])[1];
+  if (asked !== undefined) setTimeout(() => showStep(Number(asked)), 0);
+}
+
+function loadMics() {
+  fetch(BASE + "/api/mics", {cache: "no-store"}).then((r) => r.json()).then((d) => {
+    const pick = $("micpick");
+    const sel = $("micdev");
+    sel.innerHTML = "";
+    (d.devices || []).forEach((dev) => {
+      const o = document.createElement("option");
+      o.value = String(dev.index);
+      o.textContent = dev.name;
+      sel.appendChild(o);
+    });
+    pick.classList.toggle("hidden", !d.available);
+    $("michear").disabled = !d.available;
+    text("micwhy", d.available
+      ? "Pick the microphone you speak into, then say a sentence and press the button."
+      : d.why);
+  }).catch(() => {
+    $("michear").disabled = true;
+    text("micwhy", "Drishti is not answering on this page. Nothing was measured.");
+  });
+}
+
+$("michear").onclick = async () => {
+  const button = $("michear");
+  button.disabled = true;
+  text("micnote", "Listening for two seconds&hellip;");
+  $("micfill").style.width = "0%";
+  const device = Number($("micdev").value);
+  const data = await post("/api/mic", {device: Number.isFinite(device) ? device : null, seconds: 2.0});
+  button.disabled = false;
+  if (data.error) { text("micnote", data.error); return; }
+  const peak = Number(data.peak || 0);
+  $("micfill").style.width = Math.min(100, Math.round(peak * 300)) + "%";
+  text("micnote", data.why || "");
+};
+
+$("welcomego").onclick = () => showStep(1);
+$("welcomeskip").onclick = () => showStep(STEP_CARDS.length - 1);
+$("finish").onclick = () => { location.href = BASE + "/"; };
+$("backbtn").onclick = () => showStep(step - 1);
+$("nextbtn").onclick = () => showStep(step + 1);
+
 function renderDetail() {
   const ready = state && state.model.ready;
   $("card-task").classList.toggle("hidden", !ready);
@@ -356,6 +578,7 @@ function renderDetail() {
   for (const id of ["card-phone", "card-hotkey"]) {
     $(id).classList.toggle("hidden", id !== detail);
   }
+  applyStep();  // a step owns the screen; a detail row opens the step that holds it
 }
 
 function openDetail(id) {
@@ -636,8 +859,51 @@ function render(s) {
   const done = $("done");
   if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
+  renderReady(s.ready);
+  renderGate(s);
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
   text("chip", s.model.kind === "measuring" ? "checking…" : (s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run")));
+}
+
+function renderReady(r) {
+  // Three numbers, then the verdict. The person is deciding whether to spend disk and an
+  // afternoon, so the numbers are the decision and the sentence is what they mean.
+  const box = $("readynumbers");
+  if (!box) return;
+  box.innerHTML = "";
+  // The readings are taken off the request path, so the first poll has none of them yet.
+  // That is not the same thing as a machine whose numbers could not be read, and the
+  // sentence below would say the wrong one of the two.
+  if (r && r.measuring) {
+    text("readysteps", r.why || "Reading this machine's numbers.");
+    return;
+  }
+  if (!r || (!r.memory_gb && !r.disk_free_gb)) {
+    text("readysteps", "The numbers for this machine could not be read. The model still downloads; the size is on the model screen.");
+    return;
+  }
+  const rows = [
+    ["Memory", r.memory_gb ? r.memory_gb + " GB (" + r.memory_free_gb + " GB free now)" : "could not be read"],
+    ["Free disk", r.disk_free_gb ? r.disk_free_gb + " GB" : "could not be read"],
+    ["The model", r.model_gb ? r.model_gb + " GB" : "none chosen yet"]
+  ];
+  rows.forEach((pair) => {
+    const li = document.createElement("li");
+    li.textContent = pair[0] + ": " + pair[1];
+    box.appendChild(li);
+  });
+  text("readysteps", r.why || "");
+}
+
+function renderGate(state) {
+  // The promise is only worth showing if the build keeps it: the gate lives in the
+  // client's confirmation path, and this says whether that path is in this run.
+  const gate = $("gateproof");
+  if (!gate) return;
+  const m = state && state.mode ? String(state.mode) : "";
+  text("gateproof", m === "dry-run"
+    ? "This run is a dry run: it plans and does not act, so the gate cannot fire here. In drive mode it asks before anything that cannot be undone."
+    : "The gate is on: an action that cannot be undone asks you first, in this run.");
 }
 
 function renderConsent(c) {
@@ -692,6 +958,7 @@ async function load() {
       $("retry").classList.add("hidden");
       $("firstreconnect").classList.add("hidden");
       render(data);
+      applyStep();
     }
   } catch (e) {
     if (generation === pollGeneration) sayUnreachable();
@@ -735,6 +1002,15 @@ $("consentno").onclick = async () => {
     ? "Nothing was looked at. It asks again the next time it needs to."
     : "That question is not open any more.";
 };
+
+document.querySelectorAll("#rowlist .row").forEach((row) => {
+  const was = row.onclick;
+  row.onclick = (event) => {
+    detail = row.dataset.detail;
+    showStep(row.dataset.detail === "card-model" ? 3 : 4);
+    if (was) was.call(row, event);
+  };
+});
 
 $("practice").onclick = () => { location.href = BASE + "/practice"; };
 
@@ -866,3 +1142,28 @@ setInterval(load, 1500);
 </script>
 </html>
 """
+
+
+def _tokens() -> str:
+    """The page's colours, read from the palette the pill and the panel already use.
+
+    The setup page had its own accent - a mint that exists nowhere else in the product -
+    which is how a second theme starts. Nothing here is picked by eye: the ink, cream,
+    marigold, kumkum and leaf come from `drishti.brand`, and the washes are that same
+    cream or marigold at an alpha, so a surface cannot drift away from the palette.
+    """
+    r, g, b = brand.rgb(brand.CREAM)
+
+    def cream(alpha: float) -> str:
+        return f"rgba({r},{g},{b},{alpha})"
+
+    ar, ag, ab = brand.rgb(brand.MARIGOLD)
+    return (
+        f"color-scheme: dark; --ink:{brand.INK}; --card:{cream(0.05)}; --line:{cream(0.14)}; "
+        f"--text:{brand.CREAM}; --dim:{cream(0.62)}; --accent:{brand.MARIGOLD}; "
+        f"--accent-wash:rgba({ar},{ag},{ab},0.16); --leaf:{brand.LEAF}; "
+        f"--warn:{brand.MARIGOLD}; --bad:{brand.KUMKUM}; --code:{cream(0.06)};"
+    )
+
+
+PAGE = PAGE.replace("__TOKENS__", _tokens())

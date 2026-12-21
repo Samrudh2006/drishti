@@ -387,7 +387,10 @@ def test_task_state_is_the_sessions_own_record() -> None:
 
 def test_a_report_with_nothing_in_it_is_empty_not_a_crash() -> None:
     snapshot = setup.task_state(None)
-    assert snapshot == {"status": "starting", "tasks": [], "said": [], "errors": []}
+    # `closed` is in every branch of `task_state` since the lost-connection work: a row
+    # whose key is missing is a page that throws instead of a page that fills in, and
+    # the page reads `task.closed` on every answer it draws.
+    assert snapshot == {"status": "starting", "tasks": [], "said": [], "errors": [], "closed": ""}
     assert setup.task_state(object())["status"] == "unread"
 
 
@@ -939,6 +942,27 @@ def test_the_page_poll_takes_no_reading(monkeypatch: pytest.MonkeyPatch) -> None
     assert shown["speech"]["measuring"] is True
     # The offer is a record read, not a measurement, so it is in the first answer too.
     assert shown["practice"] == {"available": False}
+
+
+def test_a_poll_takes_no_memory_or_disk_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Ready screen's numbers are readings of the machine, so a poll may not take them.
+
+    `ready_numbers` answered every request with `memory()`, `free_disk()` and `local()`,
+    and a fresh local reading on the poll's own row is what took the "measuring" key off
+    it. The test above refuses the three readings that start something; these two are the
+    ones nothing was counting, and the press pays for them the same way.
+    """
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("a page poll took a memory or disk reading")
+
+    monkeypatch.setattr(setup.SetupServer, "memory", refuse)
+    monkeypatch.setattr(setup.SetupServer, "free_disk", refuse)
+
+    page = setup.SetupServer(token="t", mode="practice")
+    shown = page.snapshot()
+    assert shown["ready"] == setup.READY_MEASURING
+    assert shown["ready"]["measuring"] is True
 
 
 def test_a_poll_does_not_wait_for_the_voice_reading(monkeypatch: pytest.MonkeyPatch) -> None:
