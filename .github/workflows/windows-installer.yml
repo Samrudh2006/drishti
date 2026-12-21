@@ -593,9 +593,13 @@ jobs:
         timeout-minutes: 45
         shell: pwsh
         run: |
-          # The model is here, so a pull that has not finished in five minutes means the
-          # model is not here after all: fail in five, not in an hour.
-          python -u scripts/ci/first_task_measure.py --out first-task --pull-timeout 300 2>&1 | Tee-Object -FilePath first-task.log
+          # No pull timeout is passed here because this script does not pull: the model is
+          # on disk before this step runs, put there by the step above and kept in the
+          # cache. The flag `--pull-timeout` was passed here until it was removed from the
+          # script in a57f6e2b, when the pull moved out of it - so this line was calling an
+          # argument that no longer existed, and the v0.3.0 release died on
+          # "unrecognized arguments: --pull-timeout 300" after every check before it passed.
+          python -u scripts/ci/first_task_measure.py --out first-task 2>&1 | Tee-Object -FilePath first-task.log
           $code = $LASTEXITCODE
           if (Test-Path first-task/numbers.json) { Get-Content first-task/numbers.json -Raw | Write-Host }
           # The measurement itself is the deliverable, so a step that measured nothing is
