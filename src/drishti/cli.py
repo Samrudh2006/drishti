@@ -976,7 +976,53 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     gate.audit_preference = tasks.audit_approval
     from .act.ax import element_chain
+    from .elements import ElementStore, parse_table
     from .intelligence import open_lessons, open_skills
+
+    class _LocalElementStore(ElementStore):
+        """Reads the foreground window's accessibility tree on Windows/Linux for terminal runs."""
+
+        async def wait_for(self, seq: int, width: int, height: int, timeout: float = 0.3):
+            if sys.platform not in ("win32", "linux"):
+                return await super().wait_for(seq, width, height, timeout=timeout)
+            try:
+                from .structure import reader as structure_reader
+
+                found = await asyncio.to_thread(structure_reader.read_elements)
+            except Exception as exc:
+                self.note = f"elements unavailable ({type(exc).__name__}: {exc})"
+                return self.for_frame(width, height)
+            if not found:
+                self.note = "elements: the reader ran and found nothing"
+                return self.for_frame(width, height)
+            sx = width / max(1, int(getattr(display, "width", width) or width))
+            sy = height / max(1, int(getattr(display, "height", height) or height))
+            rows = []
+            for idx, el in enumerate(found[:400], start=1):
+                rect = el.rect
+                row: dict[str, Any] = {
+                    "n": idx,
+                    "role": el.role or "control",
+                    "x": int(round(rect.x * sx)),
+                    "y": int(round(rect.y * sy)),
+                    "w": max(1, int(round(rect.w * sx))),
+                    "h": max(1, int(round(rect.h * sy))),
+                    "enabled": bool(el.enabled),
+                }
+                if el.name:
+                    row["name"] = str(el.name)[:200]
+                if el.value:
+                    row["value"] = str(el.value)[:200]
+                rows.append(row)
+            try:
+                table = parse_table(
+                    {"table": f"local-{seq}", "frame_seq": int(seq), "frame": [int(width), int(height)], "elements": rows}
+                )
+            except ValueError as exc:
+                self.note = f"elements table rejected ({exc})"
+                return self.for_frame(width, height)
+            self.put(table)
+            return self.for_frame(width, height)
 
     brain = Brain(
         provider=provider,
@@ -991,6 +1037,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         printer=out,
         cursor=cursor_position,
         ax_chain=None if sys.platform == "win32" else element_chain,
+        elements=_LocalElementStore() if sys.platform in ("win32", "linux") else None,
         # The same two the app's session hands its brain: a terminal run learns from
         # its failed lines and follows a skill exactly as the window does.
         lessons=open_lessons(cfg.data_dir),
