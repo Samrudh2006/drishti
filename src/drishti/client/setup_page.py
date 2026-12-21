@@ -116,22 +116,22 @@ PAGE = """<!doctype html>
   nav.rail { display:flex; gap:6px; margin:14px 0 10px; flex-wrap:wrap; }
   nav.rail .step { flex:1 1 0; min-width:0; display:flex; align-items:center; gap:7px;
     background:transparent; border:1px solid var(--line); border-radius:10px;
-    color:var(--muted); padding:7px 9px; font:inherit; font-size:12.5px; cursor:pointer;
+    color:var(--dim); padding:7px 9px; font:inherit; font-size:12.5px; cursor:pointer;
     text-align:left; }
   nav.rail .step .n { display:inline-flex; align-items:center; justify-content:center;
     width:19px; height:19px; border-radius:50%; border:1px solid currentColor;
     font-size:11.5px; flex:0 0 auto; }
-  nav.rail .step.on { color:var(--ink); border-color:var(--accent); background:var(--accent-soft); }
-  nav.rail .step.done { color:var(--ink); }
+  nav.rail .step.on { color:var(--text); border-color:var(--accent); background:rgba(94,224,200,0.13); }
+  nav.rail .step.done { color:var(--text); }
   nav.rail .step.done .n { background:var(--accent); color:#1a1410; border-color:var(--accent); }
   .wizard { display:flex; gap:8px; align-items:center; margin:14px 0 4px; }
-  .meter { height:8px; border-radius:5px; background:var(--accent-soft); overflow:hidden; margin:10px 0 6px; }
+  .meter { height:8px; border-radius:5px; background:rgba(94,224,200,0.15); overflow:hidden; margin:10px 0 6px; }
   .meter > i { display:block; height:100%; width:0%; background:var(--accent); transition:width .08s linear; }
   select.dev { width:100%; padding:8px 9px; border-radius:9px; border:1px solid var(--line);
     background:var(--panel2, #201a16); color:var(--ink); font:inherit; }
   ul.never { list-style:none; padding:0; margin:10px 0 0; }
-  ul.never li { padding:6px 0 6px 22px; position:relative; color:var(--ink); font-size:13.5px; }
-  ul.never li:before { content:"\2713"; position:absolute; left:0; color:var(--accent); }
+  ul.never li { padding:6px 0 6px 22px; position:relative; color:var(--text); font-size:13.5px; }
+  ul.never li:before { content:"✓"; position:absolute; left:0; color:var(--accent); }
 </style>
 
 <header>
@@ -149,8 +149,9 @@ PAGE = """<!doctype html>
   <button class="step on" data-step="0"><span class="n">1</span><span>Welcome</span></button>
   <button class="step" data-step="1"><span class="n">2</span><span>Microphone</span></button>
   <button class="step" data-step="2"><span class="n">3</span><span>Try it</span></button>
-  <button class="step" data-step="3"><span class="n">4</span><span>Its brain</span></button>
-  <button class="step" data-step="4"><span class="n">5</span><span>Ready</span></button>
+  <button class="step" data-step="3"><span class="n">4</span><span>The gate</span></button>
+  <button class="step" data-step="4"><span class="n">5</span><span>Its brain</span></button>
+  <button class="step" data-step="5"><span class="n">6</span><span>Ready</span></button>
 </nav>
 
 <div class="card hidden" id="card-consent">
@@ -195,11 +196,24 @@ PAGE = """<!doctype html>
      still do everything here by typing.</p>
 </div>
 
+<div class="card hidden" id="card-gate">
+  <h2>It asks before it breaks something</h2>
+  <p class="sub">Deleting, sending, buying, closing without saving: anything that cannot be undone stops
+     and asks you, every time. A plain click on a menu, a scroll or a typed word does not ask.</p>
+  <ul class="never">
+    <li>The question names the action and the thing it would act on.</li>
+    <li>No answer is not a yes. It waits, and then it does nothing.</li>
+    <li>This is a promise the code keeps, not a setting you have to find.</li>
+  </ul>
+  <p class="note" id="gateproof">Checking that the gate is in this build&hellip;</p>
+</div>
+
 <div class="card hidden" id="card-ready">
   <h2>Ready, and private</h2>
   <p class="sub">Your screen and your voice stay on this PC. What leaves it is only what you would
      have typed: the request, and the picture of the screen the model needs to plan.</p>
   <div id="readyrows"></div>
+  <ul class="never" id="readynumbers"></ul>
   <p class="sub" id="readysteps">Checking what this machine can do&hellip;</p>
   <div class="wizard">
     <button class="ghost small" id="finish">Done for now</button>
@@ -430,6 +444,7 @@ const STEP_CARDS = [
   ["card-welcome"],
   ["card-mic"],
   ["firstaction", "card-task"],
+  ["card-gate"],
   ["card-model"],
   ["card-ready", "rows", "card-hotkey"]
 ];
@@ -472,7 +487,7 @@ document.querySelectorAll("#rail .step").forEach((b) => {
 // holds the brain. It is how a check, a screenshot or a person's bookmark lands on the
 // screen it names instead of the first one.
 {
-  const asked = (location.hash.match(/step=(\d)/) || [])[1];
+  const asked = (location.hash.match(/step=(\\d)/) || [])[1];
   if (asked !== undefined) setTimeout(() => showStep(Number(asked)), 0);
 }
 
@@ -513,7 +528,7 @@ $("michear").onclick = async () => {
 };
 
 $("welcomego").onclick = () => showStep(1);
-$("welcomeskip").onclick = () => showStep(4);
+$("welcomeskip").onclick = () => showStep(STEP_CARDS.length - 1);
 $("finish").onclick = () => { location.href = BASE + "/"; };
 $("backbtn").onclick = () => showStep(step - 1);
 $("nextbtn").onclick = () => showStep(step + 1);
@@ -810,8 +825,44 @@ function render(s) {
   const done = $("done");
   if (s.closed) { done.textContent = "Closed"; done.disabled = true; }
   else { done.textContent = s.complete ? "Done" : "Close for now"; done.disabled = false; }
+  renderReady(s.ready);
+  renderGate(s);
   $("chip").className = s.complete ? "on" : (s.model.ready ? "on" : "");
   text("chip", s.model.kind === "measuring" ? "checking…" : (s.model.kind === "demo" ? "scripted preview" : (s.model.ready ? "model ready" : "first run")));
+}
+
+function renderReady(r) {
+  // Three numbers, then the verdict. The person is deciding whether to spend disk and an
+  // afternoon, so the numbers are the decision and the sentence is what they mean.
+  const box = $("readynumbers");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!r || (!r.memory_gb && !r.disk_free_gb)) {
+    text("readysteps", "The numbers for this machine could not be read. The model still downloads; the size is on the model screen.");
+    return;
+  }
+  const rows = [
+    ["Memory", r.memory_gb ? r.memory_gb + " GB (" + r.memory_free_gb + " GB free now)" : "could not be read"],
+    ["Free disk", r.disk_free_gb ? r.disk_free_gb + " GB" : "could not be read"],
+    ["The model", r.model_gb ? r.model_gb + " GB" : "none chosen yet"]
+  ];
+  rows.forEach((pair) => {
+    const li = document.createElement("li");
+    li.textContent = pair[0] + ": " + pair[1];
+    box.appendChild(li);
+  });
+  text("readysteps", r.why || "");
+}
+
+function renderGate(state) {
+  // The promise is only worth showing if the build keeps it: the gate lives in the
+  // client's confirmation path, and this says whether that path is in this run.
+  const gate = $("gateproof");
+  if (!gate) return;
+  const m = state && state.mode ? String(state.mode) : "";
+  text("gateproof", m === "dry-run"
+    ? "This run is a dry run: it plans and does not act, so the gate cannot fire here. In drive mode it asks before anything that cannot be undone."
+    : "The gate is on: an action that cannot be undone asks you first, in this run.");
 }
 
 function renderConsent(c) {

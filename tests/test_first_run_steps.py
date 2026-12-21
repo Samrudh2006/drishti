@@ -19,18 +19,18 @@ from drishti.client.setup import SetupServer
 from drishti.client.setup_page import PAGE
 
 
-def test_the_page_has_five_named_steps() -> None:
+def test_the_page_has_six_named_steps_and_the_gate_follows_the_first_task() -> None:
     steps = re.findall(r'<button class="step[^"]*" data-step="(\d)"><span class="n">\d</span><span>([^<]+)</span>', PAGE)
-    assert [n for n, _ in steps] == ["0", "1", "2", "3", "4"]
-    assert [name for _, name in steps] == ["Welcome", "Microphone", "Try it", "Its brain", "Ready"]
+    assert [n for n, _ in steps] == ["0", "1", "2", "3", "4", "5"]
+    assert [name for _, name in steps] == ["Welcome", "Microphone", "Try it", "The gate", "Its brain", "Ready"]
 
 
 def test_the_walk_uses_the_cards_that_already_exist() -> None:
     """A step points at a card; it does not grow a second copy of one."""
     body = re.search(r"const STEP_CARDS = \[(.*?)\];", PAGE, re.S)
     assert body is not None
-    assert body.group(1).count("[") == 5, "one list per step"
-    for card in ("card-welcome", "card-mic", "firstaction", "card-task", "card-model", "card-ready"):
+    assert body.group(1).count("[") == 6, "one list per step"
+    for card in ("card-welcome", "card-mic", "firstaction", "card-task", "card-gate", "card-model", "card-ready"):
         assert PAGE.count('id="%s"' % card) == 1, card
         assert card in body.group(1)
 
@@ -65,3 +65,22 @@ def test_the_microphone_screen_offers_a_skip_that_names_the_cost() -> None:
     card = PAGE[start : PAGE.index('<div class="card hidden" id="card-ready">', start)]
     assert "typing does not" in card, "a skip that does not say what it costs is not a skip"
     assert 'id="micdev"' in card, "the person picks the device, not us"
+
+
+def test_the_ready_screen_shows_the_numbers_the_download_decides_on() -> None:
+    """Memory, free disk and the model size, or a sentence saying they could not be read.
+
+    A "ready" row without a size is decoration: the person is deciding whether to spend
+    the disk and the afternoon, and these three numbers are that decision.
+    """
+    start = PAGE.index('id="card-ready"')
+    card = PAGE[start : PAGE.index('<div class="wizard">', start)]
+    assert 'id="readynumbers"' in card
+    assert "Free disk" in PAGE and "The model" in PAGE and "Memory" in PAGE
+
+
+def test_the_gate_screen_says_what_it_covers_and_that_no_answer_is_not_a_yes() -> None:
+    start = PAGE.index('id="card-gate"')
+    card = PAGE[start : PAGE.index('id="card-ready"', start)]
+    assert "cannot be undone" in card
+    assert "No answer is not a yes" in card

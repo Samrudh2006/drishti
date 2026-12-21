@@ -1443,6 +1443,89 @@ class SetupServer:
                 self._speech = speech_state(self.cfg or config_module.load_config(), exe=self._speech_exe)
             return self._speech
 
+    # ------------------------------------------------------------- what it needs
+    def memory(self) -> dict[str, Any]:
+        """How much memory this machine has, total and free, in bytes.
+
+        The Ready screen compares it with the model it is about to download. A row that
+        says "ready" without a number is decoration: the person is deciding whether to
+        spend 1.9 GB of their disk and their afternoon, and the numbers are the decision.
+        """
+        try:
+            if sys.platform == "win32":
+                import ctypes
+
+                class _Status(ctypes.Structure):
+                    _fields_ = [
+                        ("length", ctypes.c_ulong),
+                        ("load", ctypes.c_ulong),
+                        ("total", ctypes.c_ulonglong),
+                        ("free", ctypes.c_ulonglong),
+                        ("total_page", ctypes.c_ulonglong),
+                        ("free_page", ctypes.c_ulonglong),
+                        ("total_virtual", ctypes.c_ulonglong),
+                        ("free_virtual", ctypes.c_ulonglong),
+                        ("extended", ctypes.c_ulonglong),
+                    ]
+
+                status = _Status()
+                status.length = ctypes.sizeof(_Status)
+                if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+                    raise OSError("GlobalMemoryStatusEx said no")
+                return {"total": int(status.total), "free": int(status.free), "why": ""}
+            page = int(os.sysconf("SC_PAGE_SIZE"))
+            return {
+                "total": page * int(os.sysconf("SC_PHYS_PAGES")),
+                "free": page * int(os.sysconf("SC_AVPHYS_PAGES")),
+                "why": "",
+            }
+        except Exception as exc:  # noqa: BLE001 - a reading that fails is not a machine with no memory
+            return {"total": 0, "free": 0, "why": f"the memory reading failed ({exc})"}
+
+    def free_disk(self) -> dict[str, Any]:
+        """How much space is left where the models are kept, in bytes."""
+        try:
+            target = Path.home()
+            usage = shutil.disk_usage(str(target))
+            return {"total": int(usage.total), "free": int(usage.free), "where": str(target), "why": ""}
+        except Exception as exc:  # noqa: BLE001
+            return {"total": 0, "free": 0, "where": "", "why": f"the disk reading failed ({exc})"}
+
+    def ready_numbers(self) -> dict[str, Any]:
+        """The three numbers the Ready screen puts next to each other, and the verdict.
+
+        Memory, free disk and the size of the model this machine would run. The verdict
+        is about the download, not about the machine being good: a person with a small
+        disk can still use a key, and the sentence says which.
+        """
+        memory = self.memory()
+        disk = self.free_disk()
+        local = self.local()
+        gb = 1024 ** 3
+        want = int(local.get("bytes") or 0)
+        if not want:
+            spec = str(local.get("spec") or LOCAL_MODEL)
+            want = int(model_defaults.bytes_for(spec) or 0) if hasattr(model_defaults, "bytes_for") else 0
+        fits = bool(want) and disk["free"] >= want + gb  # the model, and a gigabyte to run it in
+        if not want:
+            why = "This machine has no local model chosen yet, so there is nothing to download."
+        elif fits:
+            why = f"The model is {want / gb:.1f} GB and there is {disk['free'] / gb:.1f} GB free. It fits."
+        else:
+            why = (
+                f"The model is {want / gb:.1f} GB and there is {disk['free'] / gb:.1f} GB free, "
+                "so it will not fit. A key needs no download and no space."
+            )
+        return {
+            "memory_gb": round(memory["total"] / gb, 1) if memory["total"] else 0,
+            "memory_free_gb": round(memory["free"] / gb, 1) if memory["free"] else 0,
+            "disk_free_gb": round(disk["free"] / gb, 1) if disk["free"] else 0,
+            "model_gb": round(want / gb, 1) if want else 0,
+            "fits": fits,
+            "why": why,
+            "errors": [line for line in (memory["why"], disk["why"]) if line],
+        }
+
     # --------------------------------------------------------------- the microphone
     def mic_devices(self) -> dict[str, Any]:
         """The inputs this machine has, and the sentence when it has none.
@@ -1596,6 +1679,7 @@ class SetupServer:
             "phone": self.phones.state() if self.phones is not None else {"started": False},
             "task": task,
             "link": link_state(task),
+            "ready": self.ready_numbers(),
             "steps": [step.as_dict() for step in found],
             "complete": all(step.done for step in found),
             "machine": self.machine() if measured else (self._machine_reading() or MACHINE_MEASURING),
