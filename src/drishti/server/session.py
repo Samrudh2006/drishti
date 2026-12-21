@@ -3298,7 +3298,14 @@ class Session:
                 self.open_said = note
                 raise InstantError(note)
             raise InstantError(opened.said)
-        return opened.target.target
+        from drishti import launcher
+
+        entry = opened.target
+        if getattr(entry, "kind", "app") != "app":
+            # A document or a link is opened by its own address: there is no app name
+            # for it, and the client's job is to hand the address to the shell.
+            return entry.target
+        return launcher.open_line_target(entry.target)
 
     def _unfinished_app_note(self, name: str = "") -> str:
         """The sentence for a name the index could not be asked about, or "" when it could.

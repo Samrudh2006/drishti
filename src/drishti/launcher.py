@@ -169,6 +169,42 @@ _ASK_UNKNOWN = {
 }
 
 
+def leaf(path: str) -> str:
+    """The last part of a path, whichever separator the platform that wrote it used."""
+    return re.split(r"[\\/]", path.strip())[-1]
+
+
+def open_line_target(target: str, read_shortcut: Callable[[str], str] | None = None) -> str:
+    """What an `open` line should name for this entry: the app, not where Windows files it.
+
+    The brain used to send the path its index found, so `open "Notepad"` reached the
+    client as `open "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Notepad.lnk"`.
+    Two things are wrong with that. It makes the brain carry a Windows detail the client
+    already knows how to find - the client reads a shortcut itself, falls back to the
+    names it knows, and hands the rest to the shell - and it makes the plan say where a
+    menu entry lives instead of what runs, which is how a frame with nothing wrong in it
+    was called foreign by the harness check (run 50713624821, our-engine (typing) job
+    156489550937).
+
+    So an app is named by the program it starts. A shortcut that cannot be read keeps its
+    path, because that path is the one route left to it: the client reads the shortcut
+    itself and falls back to its own table. Naming a program this build could not find
+    would be a refusal where today there is a launch.
+    """
+    if not target.lower().endswith(".lnk"):
+        return leaf(target) or target
+    if read_shortcut is not None:
+        read: Callable[[str], str] = read_shortcut
+    else:
+        from drishti import shortcuts
+
+        read = shortcuts.target
+    program = read(target)
+    if program:
+        return leaf(program) or target
+    return target
+
+
 def _ask_which(names: str, language: str) -> str:
     return _ASK_WHICH.get(language, _ASK_WHICH["en"]).format(names=names)
 
