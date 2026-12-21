@@ -397,6 +397,10 @@ class UiaReader:
         if self.cached_read:
             cached = getattr(control, "GetCachedChildren", None)
             if cached is not None:
+                # Breadcrumbed like the live call: it is a UI Automation call into another
+                # process and it can fault the same way, and a walk that died here used to
+                # leave the last line in the file from some earlier walk of another process.
+                breadcrumb(f"GetCachedChildren {type(control).__name__}")
                 return list(cached() or [])
         breadcrumb(f"GetChildren {type(control).__name__}")
         return list(control.GetChildren() or [])
@@ -443,6 +447,12 @@ class UiaReader:
         return ""
 
     def _element(self, control: Any, depth: int) -> Element | None:
+        # Every property below is a UI Automation call, and they are where a walk spends
+        # most of its time. None of them was breadcrumbed, so a fault in one of them left
+        # the file's last line from an earlier call in another process - which is exactly
+        # how shard 4's abort read: a walk in flight, and a breadcrumb that named a pid the
+        # journal never had. One line per element is cheap; the fault is not.
+        breadcrumb(f"properties {type(control).__name__}")
         try:
             role = role_for(
                 str(_prop(control, "ControlTypeName", "CachedControlTypeName", "", use_cache=self.cached_read) or "")
