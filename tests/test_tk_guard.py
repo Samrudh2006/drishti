@@ -32,10 +32,33 @@ def _child(env_extra: dict[str, str], code: str) -> subprocess.CompletedProcess[
 @pytest.mark.skipif(sys.platform == "win32", reason="the child env trick is proved on a POSIX box; Windows uses the same recogniser")
 def test_a_machine_with_no_tcl_is_recognised_from_the_childs_own_words() -> None:
     done = _child({}, "import tkinter\ntkinter.Tk()\n")
-    assert done.returncode != 0, "the child was supposed to fail without Tcl"
+    if done.returncode == 0:
+        # macOS's Python links a framework Tcl that ignores TCL_LIBRARY, so the trick that
+        # makes a Tk-less child on Linux does nothing there. That is this test's premise
+        # failing, not the recogniser: it skips by name rather than pretending, and the
+        # recorded-messages test below covers the recogniser on every platform.
+        pytest.skip("this platform's Tcl ignores TCL_LIBRARY, so a child cannot be made Tk-less this way")
     said = done.stderr
     assert no_tk_said(said), f"the child said something this does not recognise: {said[-400:]}"
     print(f"\nthe Tk-less child said: {said.strip().splitlines()[-1][:160]}")
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # This box, measured: Linux, Python 3.12, TCL_LIBRARY pointing at nothing.
+        "_tkinter.TclError: Cannot find a usable init.tcl in the following directories: \n"
+        "This probably means that Tcl wasn't installed properly.",
+        # The Windows runner, measured: run 50869089633, test_overlay.py's skip line.
+        "Tcl/Tk is unavailable here: Can't find a usable tk.tcl in the following directories: ",
+        # A Python with no tkinter at all.
+        "ModuleNotFoundError: No module named 'tkinter'",
+    ],
+    ids=["linux-init-tcl", "windows-tk-tcl", "no-tkinter-module"],
+)
+def test_every_message_we_have_evidence_for_is_recognised(said: str) -> None:
+    """The recogniser is proved against the words actually seen, not only against a trick."""
+    assert no_tk_said(said), said
 
 
 def test_a_missing_tkinter_module_is_recognised() -> None:
