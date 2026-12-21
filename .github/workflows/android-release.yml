@@ -36,6 +36,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Gradle's dependency cache. Keyed on the build files and the wrapper, not on the
+          # branch: a dependency change invalidates it and a code-only change does not.
+          # Every Android build here used to start cold, which is what made Maven Central
+          # answer 429 Too Many Requests on the fifth dispatch in half an hour.
+          cache: gradle
+          cache-dependency-path: |
+            voiceagent/**/*.gradle
+            voiceagent/**/*.gradle.kts
+            voiceagent/gradle.properties
+            voiceagent/gradle/wrapper/gradle-wrapper.properties
 
       - uses: android-actions/setup-android@v3
         with:
@@ -45,6 +55,18 @@ jobs:
           # of this workflow died on that step, before the key, the build or the device.
           # The packages the project actually needs are named here instead.
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: say whether the dependency cache is warm
+        run: |
+          set -euo pipefail
+          modules="$HOME/.gradle/caches/modules-2"
+          if [ -d "$modules" ]; then
+            poms=$(find "$modules" -name '*.pom' | wc -l)
+            echo "CACHE: restored - $(du -sh "$modules" | cut -f1) in modules-2, $poms poms"
+          else
+            echo "CACHE: not restored - this build downloads every dependency itself, and a"
+            echo "CACHE: 429 from Maven Central here is the download, not the code"
+          fi
 
       - name: the release key
         env:
@@ -123,6 +145,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Gradle's dependency cache. Keyed on the build files and the wrapper, not on the
+          # branch: a dependency change invalidates it and a code-only change does not.
+          # Every Android build here used to start cold, which is what made Maven Central
+          # answer 429 Too Many Requests on the fifth dispatch in half an hour.
+          cache: gradle
+          cache-dependency-path: |
+            voiceagent/**/*.gradle
+            voiceagent/**/*.gradle.kts
+            voiceagent/gradle.properties
+            voiceagent/gradle/wrapper/gradle-wrapper.properties
 
       - uses: android-actions/setup-android@v3
         with:
