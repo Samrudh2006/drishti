@@ -20,3 +20,17 @@ The repository was rebuilt from the working tree after a corrupt git object was 
 - 87cf519 2026-12-21 build: add the gradle wrapper the workflow uses
 - 8ea58b9 2026-12-21 ci: unit tests, debug apk and an emulator job that asserts the service reads a real tree
 - a2ef03e 2026-12-21 phase 0: gradle skeleton, snapshot model, verifier and the five recipe matcher
+
+## Commits after the rebuild, before the native libraries were moved out of history
+
+- c70a7d0 2026-12-21 build: fetch the native libraries at build time instead of carrying them in history
+- 4c75723 2026-12-21 models: native libraries in the apk and both models fetched upstream with pinned hashes
+- 8705f94 2026-12-21 voice id: enrolment screen, microphone path, and a threshold he can change on the phone
+- 208a903 2026-12-21 voice id: enrolment, a stated threshold, and a refusal that names the score
+- 5c34f42 2026-12-21 docs: name the excluded voice directory in words, and drop two unused symbols
+- 5b1ce1a 2026-12-21 docs: resolve the last three path references the checker will count
+- 9b91696 2026-12-21 docs: the strings path in the naming section, from the repository root
+- 2769ade 2026-12-21 docs: write every cross-reference from the repository root so the checker resolves it
+- 65b951f 2026-12-21 docs: write the model and metric documents the contract names, and state that the voice weights are excluded
+- b48b431 2026-12-21 stop: always works, never gated, takes effect at the next step boundary
+- 3f22e94 2026-12-21 import: the Android app as built to this point, tree intact after the repository was rebuilt
