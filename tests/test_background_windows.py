@@ -253,8 +253,13 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
     left, top, width, height = (int(value) for value in rect.split())
     desk, target = _target_of(target_window)
     user32 = _user32()
-    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
-
+    # Printed before the foreground assertion on purpose: on 21 December this assertion
+    # itself failed on one run (the target was in front) and passed on the next, so a record
+    # placed after it is missing exactly on the runs where the desktop was least settled.
+    print(
+        "FOCUS: foreground=%#x target=%#x other=%#x"
+        % (int(user32.GetForegroundWindow() or 0), target_window, other_window)
+    )
     paint = _paint_report(target_window, (left, top, width, height))
     print(f"PAINT: {paint}")
     # What the posting path will actually see at that point: the window under it, its class,
@@ -270,6 +275,8 @@ def test_a_click_in_a_background_app_either_lands_without_the_focus_or_says_it_m
         f"rect=({int(hit_rect.left)},{int(hit_rect.top)},{int(hit_rect.right)},{int(hit_rect.bottom)}) "
         f"target_window={target_window:#x} client={desk.to_client(hit, point.x, point.y)}"
     )
+
+    assert int(user32.GetForegroundWindow() or 0) == other_window, "the target was already in front"
 
     report = Poster(desk, target, WinKeys()).click(left + width // 2, top + height // 2)
     assert report.how in (POSTED, INPUT), report
