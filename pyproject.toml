@@ -138,6 +138,11 @@ dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", 
 
 [project.scripts]
 drishti = "drishti.cli:main"
+# The launcher install.sh writes into ~/.local/bin, as a console script so a source
+# install has the same command the README documents. Without it, `pip install -e .`
+# puts only `drishti` on PATH and `drishti-client --click-name Save` - the documented
+# first task on Linux - answers "unrecognized arguments".
+drishti-client = "drishti.client.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
