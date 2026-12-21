@@ -93,16 +93,46 @@ def test_an_ancestor_name_does_not_make_a_control_named() -> None:
     assert not SafetyGate.unnamed_of_its_own(None)
 
 
-def test_the_floor_is_not_answered_by_the_ask_once_rule() -> None:
-    """An irreversible line on a nameless control asks every time it comes up.
+PLACED = {"role": "AXButton", "dialog": "Delete this file?", "rect": {"x": 512, "y": 88, "width": 120, "height": 32}}
 
-    The gate's ask-once rule answers the same question in the same field in the same
-    task, and that is right for a control a person was told the name of. It is not an
-    answer here: the person was never told which control this is, so a second press is
-    a second unknown control until they can see it.
+
+def test_the_yes_is_remembered_for_that_control_for_that_task() -> None:
+    """One press asks; the same press again in the same task does not.
+
+    A nameless toolbar that asks on every press teaches clicking through the one
+    question that matters, so the yes is kept for this task and this control. What
+    remembers it is the app, the role, the place on the screen and the nearest named
+    ancestor: everything a nameless control has. A new task starts with none of them,
+    because state that outlived its task would be a promise nobody made.
     """
     built = gate()
-    first = assess(built, press(UNNAMED_IN_A_RISKY_DIALOG))
-    second = assess(built, press(UNNAMED_IN_A_RISKY_DIALOG))
-    assert first.action == "confirm" and second.action == "confirm", (first, second)
-    assert "no name of its own" in second.reason, second.reason
+    first = assess(built, press(PLACED))
+    assert first.action == "confirm", first
+    assert "no name of its own" in first.reason, first.reason
+
+    second = assess(built, press(PLACED))
+    assert second.action == "allow", second
+    assert "answered for this control" in second.reason, second.reason
+
+    built.begin_task("another task")
+    third = assess(built, press(PLACED))
+    assert third.action == "confirm", third
+    assert "no name of its own" in third.reason, third.reason
+
+
+def test_a_control_that_moved_is_asked_about_again() -> None:
+    """The remembered yes is for a control where it was, not for whatever lands there."""
+    built = gate()
+    assert assess(built, press(PLACED)).action == "confirm"
+    moved = {**PLACED, "rect": {"x": 512, "y": 240, "width": 120, "height": 32}}
+    again = assess(built, press(moved))
+    assert again.action == "confirm", again
+    assert "no name of its own" in again.reason, again.reason
+
+
+def test_a_different_control_in_the_same_place_is_asked_about() -> None:
+    built = gate()
+    assert assess(built, press(PLACED)).action == "confirm"
+    other = {**PLACED, "role": "AXCheckBox"}
+    again = assess(built, press(other))
+    assert again.action == "confirm", again

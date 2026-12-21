@@ -375,6 +375,12 @@ class SafetyGate:
         # be a promise nobody made.
         self.task_epoch = 0
         self._asked_commits: set[tuple[int, str, str]] = set()
+        # Which nameless controls this task has already put the unnamed-control
+        # question about. A control with no name of its own still has an app, a role
+        # and a place, and that is what a person answers about when they say yes; a
+        # nameless toolbar that asks on every press teaches clicking through the one
+        # question that matters.
+        self._asked_unnamed: set[tuple[int, str, str, str, str]] = set()
         # The per-app permission levels (`engine/appperms.py`), or None for every app at
         # the default. The tier layer is what reads them, and it is on by default: a
         # safety feature that ships off protects nobody.
@@ -501,6 +507,25 @@ class SafetyGate:
         if verdict.action == "deny":
             return verdict  # a refusal is already the strictest answer there is
         extra = self.tier_verdict(cmd, targets, under, held)
+        if extra is not None and extra.action == "confirm" and extra.code == UNNAMED_FLOOR:
+            key = self._unnamed_key(cmd, targets)
+            if key is not None and key in self._asked_unnamed:
+                # This exact control - same app, same role, same place - was already put
+                # to the person in this task. Asking again on every press of a nameless
+                # toolbar is how the one question that matters gets clicked through.
+                return Verdict(
+                    "allow",
+                    "you answered for this control in this task and it has not moved since",
+                    verdict.risk,
+                    verdict.decision_ms,
+                    verdict.backend,
+                    verdict.fast,
+                    AUTO_APPROVAL,
+                    verdict.confirmation_unavailable,
+                    extra.tier,
+                )
+            if key is not None:
+                self._asked_unnamed.add(key)
         if extra is None:
             if not verdict.tier:
                 verdict.tier = self.tier_of(cmd, targets, under, held)[0]
@@ -724,6 +749,37 @@ class SafetyGate:
         dialog = element_dialog(element)
         return element_describe(element) + (f" in dialog {quote(dialog[:200])}" if dialog else "")
 
+    def _unnamed_key(
+        self, cmd: Command, targets: Sequence[dict[str, Any]] = ()
+    ) -> tuple[int, str, str, str, str] | None:
+        """What identifies a control that has no name, for the yes this task already has.
+
+        A control with no name of its own still has an app, a role and a place on the
+        screen, and "the button at 512,88 in Settings" is what a person is answering
+        about when they say yes. A window that moved gives a different key and the
+        question is put again: a control that is no longer where it was is not one
+        anybody has answered about.
+        """
+        elements = self._elements(cmd, targets)
+        element = elements[0] if elements else None
+        if not isinstance(element, dict):
+            return None
+        rect = element.get("rect")
+        if isinstance(rect, dict):
+            where = ",".join(str(rect.get(key)) for key in ("x", "y", "width", "height"))
+        elif isinstance(rect, (list, tuple)):
+            where = ",".join(str(part) for part in rect)
+        else:
+            where = ""
+        ancestor = element.get("ancestor")
+        return (
+            self.task_epoch,
+            _unside(self.desktop_app() or ""),
+            str(element.get("role") or ""),
+            where,
+            ancestor.strip() if isinstance(ancestor, str) else "",
+        )
+
     @staticmethod
     def unnamed_of_its_own(element: dict[str, Any] | None) -> bool:
         """Whether the control has no name of its own.
@@ -845,6 +901,7 @@ class SafetyGate:
         """A new task starts: nothing asked in the last one counts as asked in this one."""
         self.task_epoch += 1
         self._asked_commits.clear()
+        self._asked_unnamed.clear()
         self.typed_field = ""
         self.person.clear()
 
