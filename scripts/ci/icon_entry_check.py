@@ -353,6 +353,9 @@ def flat_capture(path: Path) -> str:
             colours = image.convert("RGB").getcolors(maxcolors=1 << 20) or []
     except Exception as exc:
         return f"{path.name} could not be read back: {type(exc).__name__}: {exc}"
+    # Printed either way: the next reader of a log has to be able to see what the
+    # capture held, not only that the check was willing to accept it.
+    print(f"{path.name} holds {len(colours)} distinct colour(s)")
     if len(colours) <= 1:
         return f"{path.name} is one flat colour, so it shows no icon"
     return ""
