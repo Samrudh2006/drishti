@@ -35,16 +35,88 @@ pytestmark = [
 
 TITLE = "drishti-coordinate-probe"
 
+# The window this measures used to be a Tk root, and that was the defect rather than the
+# measurement: Tk draws its controls itself and needs a Tcl/Tk installation that the runner
+# image does not reliably have, so on those runs the probe drew nothing, UI Automation
+# returned a window with no box, and the row printed no numbers. This is a real Win32 window
+# with a real child control, built by user32 in a child process, so the two rectangles being
+# compared - user32's GetWindowRect and UI Automation's box - are both taken from a window
+# Windows itself made. Same title, same place on the desktop, same size as the Tk one, so the
+# comparison below still means what it meant.
 APP = '''
-import tkinter as tk
-from tkinter import ttk
+import ctypes
+from ctypes import wintypes
 
-root = tk.Tk()
-root.title("drishti-coordinate-probe")
-root.geometry("300x160+200+150")
-ttk.Button(root, text="Save").pack()
-root.after(30000, root.destroy)
-root.mainloop()
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT,
+                             wintypes.WPARAM, wintypes.LPARAM)
+
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+]
+user32.DefWindowProcW.restype = ctypes.c_ssize_t
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetMessageW.restype = ctypes.c_int
+user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND,
+                               wintypes.UINT, wintypes.UINT]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+
+WS_OVERLAPPEDWINDOW = 0x00CF0000
+WS_CHILD, WS_VISIBLE, WS_TABSTOP = 0x40000000, 0x10000000, 0x00010000
+SW_SHOW = 5
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT), ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+def proc(hwnd, msg, wparam, lparam):
+    if msg == 0x0002:  # WM_DESTROY
+        user32.PostQuitMessage(0)
+        return 0
+    return int(user32.DefWindowProcW(hwnd, msg, wparam, lparam))
+
+
+def main():
+    hinstance = kernel32.GetModuleHandleW(None)
+    klass = WNDCLASSW()
+    klass.lpfnWndProc = WNDPROC(proc)
+    klass.hInstance = hinstance
+    klass.hbrBackground = wintypes.HBRUSH(6)
+    klass.lpszClassName = "DrishtiCoordinateProbe"
+    if not user32.RegisterClassW(ctypes.byref(klass)):
+        raise SystemExit("RegisterClassW refused")
+
+    hwnd = user32.CreateWindowExW(
+        0, "DrishtiCoordinateProbe", "drishti-coordinate-probe", WS_OVERLAPPEDWINDOW,
+        200, 150, 300, 160, None, None, hinstance, None,
+    )
+    if not hwnd:
+        raise SystemExit("CreateWindowExW gave no window")
+
+    user32.CreateWindowExW(0, "BUTTON", "Save", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                           16, 16, 120, 32, hwnd, 1001, hinstance, None)
+
+    user32.ShowWindow(hwnd, SW_SHOW)
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.TranslateMessage(ctypes.byref(msg))
+        user32.DispatchMessageW(ctypes.byref(msg))
+
+
+main()
 '''
 
 
@@ -69,13 +141,34 @@ def probe_window(tmp_path):
 
     script = tmp_path / "coordinate_window.py"
     script.write_text(APP, encoding="utf-8")
-    process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
+    errors = (tmp_path / "coordinate_window.err").open("wb")
+    process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, str(script)], stderr=errors
+    )
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
     try:
-        time.sleep(3.0)
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if user32.FindWindowW(None, TITLE):
+                break
+            if process.poll() is not None:
+                break
+            time.sleep(0.25)
+        if not user32.FindWindowW(None, TITLE):
+            errors.close()
+            said = (tmp_path / "coordinate_window.err").read_text(
+                encoding="utf-8", errors="replace"
+            )
+            pytest.fail(
+                "the probe window never appeared on the desktop, so there were no two "
+                f"rectangles to compare; the probe process said: {said[-400:] or '(nothing)'}"
+            )
         yield
     finally:
         process.terminate()
         process.wait(timeout=10)
+        if not errors.closed:
+            errors.close()
 
 
 def test_the_table_and_the_window_agree_on_where_the_window_is(probe_window) -> None:
