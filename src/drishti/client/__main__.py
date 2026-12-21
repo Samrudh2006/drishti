@@ -1130,6 +1130,45 @@ def _log_exit(report: Any) -> None:
         applog.write(f"  error {str(error)[:200]}")
 
 
+def _say_missing_key(args: argparse.Namespace) -> None:
+    """Say the missing key in the client, where the person actually is.
+
+    The brain already prints it, in the terminal the brain was started in - and the
+    person who launched the client is not looking there. Measured on Linux: with no
+    key, `--utterance "click Save"` printed twenty-five frame lines and no sentence,
+    exited 1, and the window was never touched. A first run that needs a key and says
+    nothing is the same experience as a broken app, so the client says it itself
+    before the first utterance goes out.
+
+    The configured provider is read from the same config the brain reads. A brain
+    started with `--provider` on its own command line is not seen here, which is why
+    this is a sentence and not a refusal: it names what the configuration says, and a
+    request made with a key the configuration does not know about is still answered.
+    """
+    if not (args.utterance or args.then or args.check_instruction):
+        return
+    try:
+        from drishti.config import DEFAULT_KEY_ENVS, key_vendor, load_config
+
+        cfg = load_config()
+    except Exception:  # a config this cannot read is the brain's to report, not this check's
+        return
+    vendor = key_vendor(cfg.provider)
+    if vendor is None:
+        return
+    envs = list(cfg.key_envs.get(vendor) or DEFAULT_KEY_ENVS.get(vendor) or [])
+    if any(os.environ.get(name) for name in envs):
+        return
+    if cfg.local_llm.strip():
+        return
+    env = envs[0] if envs else f"a {vendor} key"
+    print(
+        f"[drishti] the model {cfg.provider} needs {env}, which is not set, so nothing will be planned: "
+        f"set {env}=... before starting the brain, or run a model on this machine with no key (drishti local).",
+        flush=True,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """The entry point, and the one place the machine's client lock is given back.
 
@@ -1409,6 +1448,8 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
                 close_setup()
                 setup_page.stop()
             return trouble.EXIT_NO_BRAIN
+
+    _say_missing_key(args)
 
     client = Client(
         args.url,
