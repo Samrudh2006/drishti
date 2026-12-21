@@ -720,7 +720,7 @@
             <tr>
               <th scope="row">25. Distribution</th>
               <td data-label="What the field does">The macOS-first agent has 32,239 stars (GitHub API, 19 December 2026), a sponsor and a review process that ports outside patches into its own tree. Opensky 5,954; UFO 10,232; UI-TARS 11,716 (archived); CUAWright 6,120; localdive 429; DeskDive 13.</td>
-              <td data-label="What we do">A public repository since 16 December 2026, one author, no outside pull request, 65 downloads on the v0.1.4 installer the scorecard last read, and 53 on the v0.2.0 one.</td>
+              <td data-label="What we do">A public repository since 16 December 2026, one author, no outside pull request, 65 downloads on the v0.1.4 installer the scorecard last read, and 53 on the v0.2.0 one. The only install outside CI this page can point at is one person's: the v0.1.9 client installed and driven on a Windows laptop on 20 December 2026 (<code>docs/hand-drive.md</code>).</td>
               <td data-label="Evidence, and the day it was read">GitHub API at 12:02 UTC on 19 December 2026, re-read on 21 December 2026: public, 0 stars, 2 forks, 8 open issues, and 53 downloads on the v0.2.0 installer; <code>docs/SCORECARD.md</code> H1, A1, A3.</td>
               <td data-label="Verdict"><b>Behind</b> by four orders of magnitude. Not a code gap: the repository went public on 16 December 2026, and five days of public history is what 0 stars measures.</td>
               <td class="num" data-label="Read">21 Dec 2026</td>
@@ -1022,7 +1022,7 @@
               <th scope="col">Licence, and what it actually ships</th>
               <th scope="col">Its Telugu path</th>
               <th scope="col">Is Windows tested by them</th>
-              <th scope="col">Last release, stars</th>
+              <th scope="col">Last release</th>
             </tr>
           </thead>
           <tbody>
@@ -1031,14 +1031,14 @@
               <td data-label="Licence and what it ships">MIT. macOS arm64 (signed and notarised), Windows x64 (signed installer) and Linux x64, all three on the current release.</td>
               <td data-label="Its Telugu path">A local phrase table, <code>app/phrases.json</code>, in 67 languages, Telugu among them: <span lang="te">కిందికి స్క్రోల్ చేయి</span>, <span lang="te">పైకి స్క్రోల్ చేయి</span>, and opening the calculator and the browser. Hindi carries three variants per phrase. Everything else is the English grammar, and nothing romanised.</td>
               <td data-label="Is Windows tested by them">Yes, in CI. windows-latest packages the app, checks Windows signature verification with simulated certificates, and transcribes a recording with the packaged speech server.</td>
-              <td data-label="Last release, stars">v0.9.1, 17 December 2026 17:46 UTC. 4,551 stars on 17 December 2026.</td>
+              <td data-label="Last release">v0.9.1, 17 December 2026 17:46 UTC. 4,551 stars on 17 December 2026.</td>
             </tr>
             <tr>
               <th scope="row">Syam<span>github.com/Syam916/syam_skydive</span></th>
               <td data-label="Licence and what it ships">MIT. A Windows x64 installer and portable zip, and an Apple-silicon dmg and zip, from tag <code>v0.6.2</code>. The README says the Windows build is unsigned, and the installer&#8217;s PE certificate table is empty (checked 20 December 2026). It needs a model from a provider the user connects with an API key: the README recommends Gemini Live with a key from Google AI Studio, and screen and voice go to that provider while a session runs. The &#8220;Hey Syam&#8221; wake word is Windows speech recognition on the machine.</td>
               <td data-label="Its Telugu path">None in the product. The README and the package description list Hindi, English and Hinglish; Telugu is not among them. In the tutorial the creator speaks Telugu with a Google AI Studio key, so that Telugu is the cloud model answering, not a local Telugu recogniser.</td>
               <td data-label="Is Windows tested by them">The only workflow is <code>release.yml</code>: it builds on windows-latest, runs <code>scripts/verify-update.js</code> against the packaged build and uploads it. The tree holds 74 <code>test/*.test.js</code> files and a <code>test</code> script; no workflow runs them.</td>
-              <td data-label="Last release, stars">v0.6.2, 19 December 2026 04:34 UTC. 2 stars on 20 December 2026; the repository was created on 18 December 2026.</td>
+              <td data-label="Last release">v0.6.2, 19 December 2026 04:34 UTC.</td>
             </tr>
           </tbody>
         </table>
@@ -1079,6 +1079,10 @@
         <div class="behind__item">
           <h3>No named control inside a Chromium or Electron window on Linux.</h3>
           <p>On 20 December 2026, in Xvfb at 1920x1080 with the accessibility bus on, our client read the front window of Open Skydive v0.6.2, an Electron app, and found two elements: <code>#1 role=application title='open-skydive'</code> and <code>#2 role=pane title='Open Skydive'</code>. Started with <code>--force-renderer-accessibility</code> it found seven, five of them unnamed panes, and a standalone <code>gdbus</code> walk of the same bus found 11 nodes and no names. A minimal Electron 40 app with a button labelled Save behaved the same way: two elements, eight with the flag, none of them named, and a by-name click reported <code>no element matched 'Save'</code> and wrote no file. The same reader in the same second read seven named controls in the GTK fixture. So the accessibility route works where the toolkit publishes and does not work in an Electron window on Linux, and whether an Electron window publishes names to UIA on Windows is not measured. The sentence the product should say when it finds only a frame and a pane is written and not shipped.</p>
+        </div>
+        <div class="behind__item">
+          <h3>No accuracy figure for a small local model.</h3>
+          <p>The one committed record of a small local model driving this build is the 20 December 2026 laptop session: with <code>qwen2.5:1.5b</code> over Ollama, the model's answer was a coordinate plan, <code>click 509 470</code> followed by typing and a key press (<a href="https://github.com/Samrudh2006/drishti/blob/main/docs/real-laptop-evidence.md" rel="noopener"><code>docs/real-laptop-evidence.md</code></a>). That is the coordinate route the table above says this code prefers not to take. How often a model that size reaches for a coordinate, and how often the coordinate is right, is not measured: no committed run counts either, so this page carries no figure for them.</p>
         </div>
         <div class="behind__item">
           <h3>No completed v0.2.0 laptop task measured here.</h3>
