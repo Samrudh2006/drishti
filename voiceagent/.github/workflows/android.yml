@@ -14,6 +14,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - name: fetch the native libraries
+        run: bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
       - name: unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
       - name: assemble
@@ -45,6 +47,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            bash voice-module/tools/fetch_jni.sh app/src/main/jniLibs
             ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell settings put secure accessibility_enabled 1
