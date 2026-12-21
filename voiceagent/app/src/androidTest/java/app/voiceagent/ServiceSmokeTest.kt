@@ -39,7 +39,16 @@ class ServiceSmokeTest {
             if (AgentAccessibilityService.connected) { connected = true; break }
             Thread.sleep(500)
         }
-        assertTrue("accessibility service did not connect", connected)
+        // Read back what the system actually holds, so a failure says whether the writes
+        // landed at all. Without this the assertion said only "did not connect", which is
+        // the same sentence for a write that never happened and for a service the manager
+        // refused to bind.
+        val componentNow = readSetting(instrumentation, "enabled_accessibility_services")
+        val switchNow = readSetting(instrumentation, "accessibility_enabled")
+        assertTrue(
+            "accessibility service did not connect (enabled_accessibility_services=$componentNow, accessibility_enabled=$switchNow)",
+            connected,
+        )
 
         val service = AgentAccessibilityService.instance
         assertTrue("service instance is null", service != null)
@@ -52,6 +61,15 @@ class ServiceSmokeTest {
      * The component is built from the package under test rather than typed out a second
      * time, so it cannot drift from the applicationId the way a copied literal can.
      */
+    private fun readSetting(instrumentation: Instrumentation, name: String): String {
+        val descriptor = instrumentation.uiAutomation.executeShellCommand("settings get secure $name")
+        return try {
+            FileInputStream(descriptor.fileDescriptor).use { String(it.readBytes()).trim() }
+        } finally {
+            descriptor.close()
+        }
+    }
+
     private fun enableThisService(instrumentation: Instrumentation) {
         val component = "${instrumentation.targetContext.packageName}" +
             "/app.voiceagent.service.AgentAccessibilityService"
