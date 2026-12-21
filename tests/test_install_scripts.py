@@ -224,6 +224,13 @@ def test_a_release_with_no_published_digest_is_refused(tmp_path: Path) -> None:
 
 
 @shell_only
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="this test hands the script a fake `uname` on PATH; on the Windows runner the "
+    "shell is MINGW's and the real uname answers first, so the script is told MINGW64 "
+    "instead of Darwin and refuses with the right sentence for the wrong reason. The "
+    "refusal itself is covered on Linux and macOS, which is where the shell installer runs.",
+)
 def test_it_refuses_a_platform_it_is_not_for(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
     result = harness.run(digest=None, uname="Darwin")
