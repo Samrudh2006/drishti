@@ -21,9 +21,10 @@ Upstream project: freefall
 
 Kept as reference, not built: the Rust clients in clients/
   Provenance: the same source and commit as above (027b9aa6bb363acadb06f3843113fe5f9ee093ae,
-  MIT). Every file that is not byte for byte is named below with the commit or the phase
-  that changed it, and a file that is not named here is byte for byte - the list is
-  exhaustive, so this paragraph carries no count that could go stale. The clients stay a
+  MIT). Five of the 96 files are byte for byte: .gitignore, deny.toml, rustfmt.toml and
+  two fixtures (core/fixtures/frame.jpg, linux/fixtures/gtk_fixture.py). 61 differ and 30
+  are ours alone; the phases below name what changed and why, and the file-by-file truth
+  is a diff against the pinned commit rather than this paragraph. The clients stay a
   derivative work of the pinned tree even where every file in it has been changed: most of
   the directory still descends from that commit, so the upstream notice in NOTICE is required
   for the directory as a whole, not only for the files that are still unchanged. The phases, in
@@ -253,7 +254,8 @@ Idea only, no code: mouse takeover
   mouse hook that does exist in this tree is freefall's own: the vendored client
   installs WH_MOUSE_LL in clients/windows/src/win/monitor.rs and turns it into
   user events in clients/windows/src/hooks.rs, both under freefall's MIT licence
-  above, and both byte-identical to the pinned commit. Our own hook,
+  above, and both changed since: neither is byte-identical to the pinned commit
+  today. Our own hook,
   src/drishti/client/hotkey.py, is a keyboard hook.
 
 Ideas taken, no code: EschatiaLabs/localdive (Apache-2.0) - the decision path
@@ -532,17 +534,22 @@ Patched upstream files (our changes, not upstream's)
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 70 of the 176 Python modules under src/drishti carry upstream code at 50
-      percent or more, and 18 of those at 90 percent or more. Measured as ten-token
+    * 60 of the 314 Python modules under src/drishti carry upstream code at 50
+      percent or more, and 8 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
-      __init__.py files not counted; audio/vad.py was at 100 percent and is at 16,
-      capture/gate.py was at 100 and is at 48, redact.py was at 99 and is at 43, catalog.py was at 98 and is at 68, privacy.py was at 97 and is at 56, _win32.py was at 96 and is at 22, instant.py was at 95 and is at 44, capture/ring.py was at 95 and is at 54, decide/local.py was at 92 and is at 70, app_notes.py was at 94 and is at 63, engine/live/agent.py was at 85 and is at 53, draw.py was at 94 and is at 52, engine/point/dexter.py was at 93 and is at 78.
+      __init__.py files not counted. Measured on 2026-12-21 at `a4951c86`;
+      `python scripts/engine_containment.py --upstream <checkout> --list` prints the
+      share for every module, so any single one can be checked instead of taken from
+      a sentence here.
     * No Python file under src/drishti is byte-identical to the pinned commit. The
       four files that were (audio/vad.py, capture/gate.py, act/__init__.py and
       update_keys.json) are the first four of the port.
-    * 74 of the 84 files under clients/ are byte-identical to the pinned commit;
-      the ten that are not, and the commits that changed them, are listed under
-      "Kept as reference" above. protocol/drishti-protocol.v1.json began as the
+    * 5 of the 96 files under clients/ are byte-identical to the pinned commit, and
+      all five are configuration or fixtures: .gitignore, deny.toml, rustfmt.toml,
+      core/fixtures/frame.jpg and linux/fixtures/gtk_fixture.py. No source file is
+      untouched. 61 differ, 30 exist only here, and 18 of the 84 files the pinned
+      commit carries are gone. Counted file by file against the pinned checkout on
+      2026-12-21 at `a4951c86`. protocol/drishti-protocol.v1.json began as the
       pinned document, renamed with nothing else changed (88cda93), then took our
       own name in its ids (ae29ec6), the selection events (9d89213), the confirm
       fields (2e871cf) and the focus fields (4f4b30d), so it is no longer the
