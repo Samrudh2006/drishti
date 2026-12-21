@@ -1,0 +1,43 @@
+name: site-snapshot-recut
+
+# Throwaway. Regenerates the full-page baselines on a runner with the memory for them -
+# the compare page is about 39,000 px tall. Nothing here is merged: the PNG comes down as
+# an artifact, someone looks at it, and only then is it committed as the baseline.
+on:
+  workflow_dispatch:
+  push:
+    branches: [a-site-recut-2]
+
+permissions:
+  contents: read
+
+jobs:
+  recut:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    defaults:
+      run:
+        working-directory: tests/site
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Check fallback font
+        run: test -r /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+      - name: capture the full-page baselines, one worker
+        run: npx playwright test -g "matches the committed full-page screenshot" --update-snapshots --workers=1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site-snapshots
+          path: tests/site/snapshots/**/*.png
+          if-no-files-found: error
+          retention-days: 7
