@@ -39,11 +39,14 @@ def listener() -> tuple[socket.socket, int]:
 
 def test_a_port_that_is_already_listening_is_accepted_at_once():
     sock, port = listener()
+    timeout_s = 10
     try:
-        took = ready.wait_until_listening("127.0.0.1", port, timeout=10)
+        took = ready.wait_until_listening("127.0.0.1", port, timeout=timeout_s)
     finally:
         sock.close()
-    assert took < 2.0, "an open port is accepted on the first try, not after the timeout"
+    # A fifth of the timeout, so the number moves with it: an open port is answered on the
+    # first try, and the assertion says so relative to the wait it is inside.
+    assert took < timeout_s / 5, "an open port is accepted on the first try, not after the timeout"
 
 
 @pytest.fixture

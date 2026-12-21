@@ -225,7 +225,12 @@ def test_the_wait_ends_on_the_first_changed_frame() -> None:
     result = asyncio.run(brain.run("open it"))
     took = clock.monotonic() - started
     assert result.status == "done", result
-    assert took < 2.0, f"the wait slept out the timeout instead of ending on the change: {took:.1f}s"
+    # Half the timeout this test sets: a run that slept it out takes 5.0 s, and a run that
+    # ends on the change takes a fraction of a second. 2.0 was a number with no relation
+    # to the timeout beside it.
+    assert took < brain.config.app_response_timeout_s / 2, (
+        f"the wait slept out the timeout instead of ending on the change: {took:.1f}s"
+    )
 
 
 # -- the switch itself ------------------------------------------------------

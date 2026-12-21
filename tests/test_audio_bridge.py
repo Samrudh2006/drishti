@@ -15,6 +15,12 @@ from drishti.session_build import AudioBridge
 from tests.threads_alive import live, outlived
 
 
+# How long the stand-in model call takes. The bound below is a fraction of this rather
+# than a number picked on a fast machine: a callback that waited for the model waits this
+# long, and one that does not waits microseconds, so the gap is the whole measurement.
+MODEL_CALL_S = 2.0
+
+
 class SlowSession:
     """push_audio takes as long as a model call, which is the point."""
 
@@ -22,10 +28,12 @@ class SlowSession:
         self.seen: list[bytes] = []
         self.levels: list[float] = []
         self.release = threading.Event()
+        self.done = threading.Event()
 
     def push_audio(self, pcm: bytes) -> None:
-        self.release.wait(2.0)
+        self.release.wait(MODEL_CALL_S)
         self.seen.append(pcm)
+        self.done.set()
 
     def level(self, level: float) -> None:
         self.levels.append(level)
@@ -39,7 +47,12 @@ def test_the_audio_callback_returns_before_the_model_does() -> None:
     started = time.perf_counter()
     bridge.on_block(block, 0.4)
     took = time.perf_counter() - started
-    assert took < 0.05, f"the callback took {took * 1000:.0f} ms while the model was busy"
+    # Two facts, and neither is a stopwatch reading taken on one machine: the model was
+    # still busy when the callback came back, and the callback came back well inside the
+    # time the model would have taken. 50 ms was a number that held on an idle laptop and
+    # said nothing about a loaded runner; half a model call says what the rule is.
+    assert not session.done.is_set(), "the model had already answered, so this proved nothing"
+    assert took < MODEL_CALL_S / 2, f"the callback took {took * 1000:.0f} ms while the model was busy"
     session.release.set()
     bridge.close()
     assert session.seen == [block], "the block never reached the session"
