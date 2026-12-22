@@ -378,8 +378,16 @@ def _hotkey_live(box: dict[str, Any]) -> dict[str, Any]:
     """
     hook = box.get("hotkey")
     if hook is None:
-        return {"installed": None, "why": ""}
-    return {"installed": bool(getattr(hook, "installed", False)), "why": str(getattr(hook, "error", "") or "")}
+        return {"installed": None, "why": "", "route": "", "live": ""}
+    return {
+        "installed": bool(getattr(hook, "installed", False)),
+        "why": str(getattr(hook, "error", "") or ""),
+        # Which way in is installed: the hook, or Windows' own hotkey when the hook was
+        # refused. They do not carry the same presets, so the page cannot draw the choice
+        # without knowing which one is live.
+        "route": str(getattr(hook, "route", "") or ""),
+        "live": str(getattr(getattr(hook, "live_hotkey", None), "name", "") or ""),
+    }
 
 
 def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
@@ -618,8 +626,10 @@ def _start_hotkey(icon: Any, box: list[Any], *, allow_injected: bool = False) ->
 
     state = make_hotkey(pressed, released, allow_injected=allow_injected)
     hook = HotkeyHook(state)
-    if not hook.start():
-        return None
+    hook.start()
+    # Returned even when no keyboard route could be installed: the page says why the keys do
+    # nothing, and a failed hotkey the page cannot see is the silence that sentence exists to
+    # end. `hook.installed` is the truth the caller asks about.
     return hook
 
 
@@ -1406,10 +1416,22 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
     icon.route(on_dismiss=lambda: _dismissed(icon, hotkey))
     # The page reads this to say whether the chord it tells the person to press is real.
     setup_box["hotkey"] = hotkey
-    if hotkey is None and args.log:
-        # Only into a log file: a console run prints the sentences a person reads, and a
-        # check that holds the entry point to one sentence must not be handed a second.
-        print("[drishti] the Ctrl Alt Space chord is not installed on this machine", flush=True)
+    if hotkey is None or not getattr(hotkey, "installed", False):
+        if args.log:
+            # Only into a log file: a console run prints the sentences a person reads, and a
+            # check that holds the entry point to one sentence must not be handed a second.
+            # The reason goes with it - the number is the difference between a policy on this
+            # machine and a bug of ours - and so does the route that did work, if one did.
+            why = str(getattr(hotkey, "error", "") or "")
+            reason = f": {why}" if why else ""
+            print(
+                f"[drishti] the Ctrl Alt Space chord is not installed on this machine{reason}",
+                flush=True,
+            )
+    elif getattr(hotkey, "error", "") and args.log:
+        # The chord works, through Windows' own hotkey, and the hook's reason is still worth
+        # a line: it is the only place the Windows error code survives for a diagnosis.
+        print(f"[drishti] {hotkey.error}; the way in is {hotkey.route}", flush=True)
     # The installer and the Start shortcut explicitly request Setup. Sign-in
     # autostart doesn't. Another Start press asks this client rather than opening
     # a second session, and the first screen permission question uses the same panel.

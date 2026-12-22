@@ -94,6 +94,16 @@ DEFAULT_HOTKEY = "ctrl+alt+space"
 
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
+# Windows' own hotkey: the way in that needs no hook at all. WM_HOTKEY arrives once, when
+# the combination goes down; there is no message when it comes up, so a hold is polled.
+WM_HOTKEY = 0x0312
+HOTKEY_ID = 0xB1
+_MODIFIERS = {VK_CONTROL: 0x0002, VK_MENU: 0x0001, VK_SHIFT: 0x0004}
+# A hold ends when the key comes up; this is the ceiling, so a key that never reports up
+# cannot keep the pump inside one press for ever. Five minutes is longer than anybody talks
+# in one sentence.
+MAX_HOLD_S = 300.0
+HOLD_POLL_S = 0.02
 
 # Our own thread message: the wake that brings the pump out of GetMessageW so it can
 # drain what the hook procedure collected. Nothing Windows interprets.
@@ -481,7 +491,14 @@ class HotkeyHook:
         self._thread: Any = None
         self._thread_id = 0
         self._ready = threading.Event()
+        # Whether a keyboard route exists at all: the hook, or Windows' own hotkey when the
+        # hook was refused. `route` says which, because they differ in what they can carry.
         self.installed = False
+        self.route = ""
+        self.registered = False
+        # The preset that actually calls the client. It is the person's choice unless the
+        # hook was refused and the choice was the double tap, which needs the hook.
+        self.live_hotkey = state.hotkey
         self.error = ""
         self.calls: list[str] = []
 
@@ -514,7 +531,21 @@ class HotkeyHook:
                     if code
                     else "the keyboard hook could not be installed"
                 )
+                # A machine that refuses a keyboard hook is a real class of machine -
+                # security software, a managed desktop - and on it the hook is the only thing
+                # that was broken: Windows' own hotkey needs no hook and is not refused by
+                # the same policy. So the chord is registered there rather than leaving the
+                # pill as the only way in. A double tap cannot be expressed this way, so a
+                # person who chose the tap gets the shipped chord, and the card says which
+                # keys those are.
+                if not self._register_chord(user32):
+                    return
+                self.route = "registerhotkey"
+                self.installed = True
+                self._ready.set()
+                self._pump_registered(user32, msg)
                 return
+            self.route = "hook"
             self._ready.set()
             while True:
                 got = int(user32.GetMessageW(ctypes.byref(msg), None, 0, 0))
@@ -528,14 +559,97 @@ class HotkeyHook:
         except Exception as exc:  # a DLL that is not there, or a thread that was torn down
             self.error = f"the hotkey hook failed ({type(exc).__name__}: {exc})"
         finally:
-            # The hook goes with the pump, whatever ended it.
+            # The hook goes with the pump, whatever ended it, and so does a registered
+            # combination: a hotkey that outlives its pump is a key the person presses with
+            # nothing on the other end.
             self.installed = False
             self._ready.set()
             try:
                 self._hook.uninstall()
             except Exception:
                 pass
+            if self.registered:
+                try:
+                    user32.UnregisterHotKey(None, HOTKEY_ID)
+                except Exception:
+                    pass
+                self.registered = False
             self.calls.append("unhook")
+
+    def _register_chord(self, user32: Any) -> bool:
+        """Ask Windows for the chord itself: the way in that installs nothing.
+
+        `RegisterHotKey` is the simpler mechanism, it does not sit in the input path, and the
+        software that refuses a keyboard hook does not refuse this. The costs are real and
+        are why this is the fallback rather than the first choice: Windows takes the
+        combination, so it no longer reaches the app in front, and there is no release
+        message, so the pump polls for the key coming up.
+        """
+        hotkey = self.state.hotkey
+        if hotkey.kind != "chord":
+            hotkey = PRESETS[DEFAULT_HOTKEY]
+            # The state has to be switched with it: a press of the chord driven through a
+            # state that is still watching for a double tap is a press nothing answers, which
+            # is the deaf hotkey this whole path exists to avoid.
+            self.state.hotkey = hotkey
+        self.live_hotkey = hotkey
+        mods = 0
+        for key in hotkey.keys[:-1]:
+            mods |= _MODIFIERS.get(key, 0)
+        try:
+            ok = bool(user32.RegisterHotKey(None, HOTKEY_ID, mods, hotkey.keys[-1]))
+        except Exception as exc:  # noqa: BLE001 - a DLL that is not there is an answer
+            self.calls.append("register_hotkey_failed")
+            self.error = f"{self.error}; Windows' own hotkey could not be registered either ({type(exc).__name__})"
+            return False
+        self.calls.append("register_hotkey" if ok else "register_hotkey_failed")
+        if not ok:
+            # The combination is someone else's. Nothing else to try, and the sentence the
+            # card reads already carries the hook's own reason.
+            self.error = f"{self.error}; Windows' own hotkey could not be registered either"
+        self.registered = ok
+        return ok
+
+    def _pump_registered(self, user32: Any, msg: Any) -> None:
+        """The message loop for a chord Windows holds for us.
+
+        The same pump shape as the hook's, for the same reason: the thread has to be
+        pumping for Windows to deliver anything to it, and it is ended through WM_QUIT.
+        """
+        while True:
+            got = int(user32.GetMessageW(ctypes.byref(msg), None, 0, 0))
+            if got in (0, -1):  # WM_QUIT, or the queue failed
+                return
+            if int(getattr(msg, "message", 0)) == WM_HOTKEY:
+                self._held(user32, msg)
+                continue
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+    def _held(self, user32: Any, msg: Any) -> None:
+        """One press of a registered chord: start, then wait for the keys to come up.
+
+        Windows says nothing when the combination is released, so the release is read from
+        the key's own state. The chord is driven through the same `HotkeyState` the hook
+        drives, so a registered press opens and closes the microphone exactly as a hooked
+        one does - which is the whole point of keeping it as the fallback.
+        """
+        keys = self.live_hotkey.keys
+        for vk in keys:
+            self.state.key_down(vk)
+        try:
+            deadline = time.monotonic() + MAX_HOLD_S
+            while time.monotonic() < deadline:
+                if not int(user32.GetAsyncKeyState(keys[-1])) & 0x8000:
+                    break
+                # A quit that arrives mid-hold is left in the queue for the pump to take,
+                # so the thread still ends the way `stop` ends every other.
+                if user32.PeekMessageW(ctypes.byref(msg), None, WM_QUIT, WM_QUIT, 0):
+                    break
+                time.sleep(HOLD_POLL_S)
+        finally:
+            for vk in reversed(keys):
+                self.state.key_up(vk)
 
     def stop(self, timeout: float = 1.0) -> None:
         """Take the hook down: quit the pump, join the thread, and say what happened."""
