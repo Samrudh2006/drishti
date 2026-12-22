@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from drishti.config import Config
+from drishti.engine import consent
 from drishti.server.session import Session
 
 
@@ -72,6 +73,9 @@ def run_one(tmp_path: Path, result: Result) -> tuple[Session, Ws, Any]:
     (tmp_path / "data").mkdir()
     (tmp_path / "runs").mkdir()
     ws = Ws()
+    # The screen question is not this file's subject, and this client never answers
+    # one: a person who has already agreed is the real case with no question in it.
+    consent.record(cfg)
     session = Session(cfg, ws=ws)
     task = session.tasks.add("turn the switch on", activate=True)
     # Everything the lane does before the ending that needs a screen or a model.

@@ -49,6 +49,16 @@ class Store:
 class Queued(Session):
     """The parts `_run_next_queued` touches, and a record of which lane ran."""
 
+    async def require_consent(self, asking: str = "") -> None:
+        """The screen question is not this file's subject, and this fake has no window.
+
+        A real session asks for the instruction it is about to start (and refuses without
+        an answer); the lane is what is being measured here, so the question is answered
+        for it. `tests/test_consent_covers_only_the_instruction_it_asked.py` holds the
+        question itself to account over the real wire.
+        """
+        return None
+
     def __init__(self, title: str) -> None:
         self.cfg = type("Cfg", (), {"queue_split": True})()
         self.task = Task(7, title)

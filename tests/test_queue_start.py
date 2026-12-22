@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from drishti.config import Config
+from drishti.engine import consent
 from drishti.server.session import Session
 
 STOPPED = "stopped"
@@ -33,6 +34,10 @@ def session(tmp_path: Path) -> Session:
     cfg.queue_split = True
     (tmp_path / "data").mkdir()
     (tmp_path / "runs").mkdir()
+    # A queued instruction asks the screen question before it starts, and this file's
+    # client never answers one. A person who has already agreed is the real case that has
+    # no question in it, so the answer is kept before the session is built.
+    consent.record(cfg)
     return Session(cfg, ws=Ws())
 
 
