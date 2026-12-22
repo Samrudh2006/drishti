@@ -789,3 +789,29 @@ def test_the_classes_that_take_typed_characters() -> None:
     assert not _takes_text("Notepad")
     assert not _takes_text("TkTopLevel")
     assert not _takes_text("")
+
+
+# -- a post nothing can read back --------------------------------------------
+
+
+def test_a_key_that_was_posted_says_nothing_read_it_back() -> None:
+    """A key has no field to read and no screen of its own: the answer must not claim more.
+
+    "posted 2 messages to notepad.exe (pid 4242)" reads exactly like a click that was seen to
+    land, and for a key nothing in the product ever saw it land. The sentence says so; the
+    count and the window are unchanged.
+    """
+    line, _desk = poster()
+    report = line.press(["return"])
+    assert report.how == background.POSTED, report
+    assert "posted 2 messages" in report.words, report.words
+    assert "unverified" in report.words, report.words
+    assert "nothing reads a key back" in report.words, report.words
+
+
+def test_a_wheel_that_was_posted_says_nothing_read_it_back() -> None:
+    line, _desk = poster()
+    report = line.scroll(10, 20, 0, 40)
+    assert report.how == background.POSTED, report
+    assert "posted 1 message to notepad.exe (pid 4242)" in report.words, report.words
+    assert "nothing reads a wheel back" in report.words, report.words
