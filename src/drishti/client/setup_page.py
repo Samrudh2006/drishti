@@ -295,7 +295,7 @@ PAGE = """<!doctype html>
   <h2 id="hotkeyhead">Hold these three keys</h2>
   <div class="keys" id="keys"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>Space</kbd></div>
   <p class="sub">How you call it:</p>
-  <div class="row">
+  <div class="row" id="hotkeyrow">
     <select id="hotkeychoice" aria-label="How to call Drishti">
       <option value="ctrl+alt+space">Ctrl + Alt + Space: hold the three keys while you talk</option>
       <option value="double-ctrl">Double-tap Ctrl: tap it twice to start, twice again to send</option>
@@ -865,8 +865,12 @@ function render(s) {
   // a card telling them to press it. The client knows, so the card says it - and the card
   // is already the place with the two ways out: the eye, and another chord below.
   const live = s.hotkey_live || {};
+  // Both presets are read by the one keyboard hook, so a hook Windows refused takes the
+  // choice with it: the card hides it rather than offering a chord that cannot work.
+  const choosable = live.choosable !== false;
+  $("hotkeyrow").classList.toggle("hidden", !choosable);
   if (live.installed === false) {
-    $("hotkeynote").textContent = live.sentence || "The chord is not working on this machine. Click the eye to open Drishti, or pick another chord below.";
+    $("hotkeynote").textContent = live.sentence || "The chord is not working on this machine. Click the eye to open Drishti.";
     $("card-hotkey").classList.remove("hidden");
   } else if (!$("hotkeynote").textContent) {
     $("hotkeynote").textContent = "";
