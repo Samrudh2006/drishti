@@ -316,3 +316,17 @@ def question(tier: str, why: str, app: str = "") -> str:
     name = (app or "").strip()
     where = f" in {name}" if name else ""
     return f"{why}{where}, so I am asking first"
+
+
+def unnamed_question(why: str, app: str = "") -> str:
+    """The sentence for an irreversible line whose control has no name of its own.
+
+    The missing name is in the sentence because it is the reason for the question: a
+    person asked to approve something that may not come back has to be able to see that
+    the thing about to be acted on could not be named, not only that something is about
+    to happen. `button in "Settings"` does not say which button, so a name that belongs
+    to an ancestor is not a name here.
+    """
+    name = (app or "").strip()
+    where = f" in {name}" if name else ""
+    return f"{why}{where}, and the control it acts on had no name of its own, so I am asking first"
