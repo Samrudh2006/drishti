@@ -194,7 +194,20 @@ def control(**over: Any) -> dict[str, Any]:
     return row
 
 
-def test_an_element_press_is_a_click_at_the_centre_of_its_box() -> None:
+def no_pattern(x: int, y: int) -> tuple[bool, str]:
+    """The control publishes no invoke pattern, so the press is the pointer's.
+
+    Pinned rather than left to the machine: since the press tries the control's own
+    action first, on a real Windows desktop the invoke answers and no click is posted,
+    so this test measured the runner's desktop instead of the client. Run 51053576164's
+    windows-shard (2) failed here with `actor.lines == []`. The invoke route has its own
+    tests in `test_a_press_takes_the_route_it_says_it_took.py`.
+    """
+    return False, "the control publishes no invoke pattern"
+
+
+def test_an_element_press_is_a_click_at_the_centre_of_its_box(monkeypatch: Any) -> None:
+    monkeypatch.setattr("drishti.structure.reader.invoke_at_point", no_pattern)
     actor = Recorder()
     d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
     outcome = asyncio.run(d.run({"line": "press #3", "element": control(), "mode": "drive"}))
@@ -203,7 +216,8 @@ def test_an_element_press_is_a_click_at_the_centre_of_its_box() -> None:
     assert outcome.did == "pressed #3 'Save' at (50,35)", outcome.did
 
 
-def test_typing_into_an_element_focuses_it_first_and_then_types() -> None:
+def test_typing_into_an_element_focuses_it_first_and_then_types(monkeypatch: Any) -> None:
+    monkeypatch.setattr("drishti.structure.reader.invoke_at_point", no_pattern)
     actor = Recorder()
     d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
     outcome = asyncio.run(d.run({"line": 'type #3 "hello"', "element": control(), "mode": "drive"}))
@@ -223,9 +237,7 @@ def test_focusing_an_element_is_the_click_and_nothing_else() -> None:
 def test_an_element_with_no_box_is_refused_rather_than_guessed_at() -> None:
     actor = Recorder()
     d = Dispatcher(actor=actor, mode="drive", beat_ms=0, supports_elements=True)
-    outcome = asyncio.run(
-        d.run({"line": "press #3", "element": control(w=0, h=0), "mode": "drive"})
-    )
+    outcome = asyncio.run(d.run({"line": "press #3", "element": control(w=0, h=0), "mode": "drive"}))
     assert outcome.ok is False, "a control with no box was pressed anyway"
     assert "without its box" in outcome.error, outcome.error
     assert actor.lines == [], actor.lines
