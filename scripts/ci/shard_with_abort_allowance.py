@@ -75,11 +75,23 @@ def _is_abort(code: int, summary: dict[str, Any]) -> bool:
     return bool(summary.get("death")) or code not in (0, 1, 2)
 
 
+def _count(value: Any) -> Any:
+    """A number, whether the shard wrote a count or the list it counted.
+
+    `collected` in the shard's summary is the list of node ids, not their number, and the
+    first version of this line printed all 2,162 of them into the job log. A report nobody
+    can read is not a record.
+    """
+    if isinstance(value, (list, tuple, dict, str)):
+        return len(value)
+    return value if value is not None else "?"
+
+
 def _numbers(summary: dict[str, Any], code: int) -> str:
     death = summary.get("death") or {}
     return (
         f"exit {code} ({death.get('windows_hex') or 'no hex recorded'}), "
-        f"collected={summary.get('collected', '?')}, "
+        f"collected={_count(summary.get('collected'))}, "
         f"finished={summary.get('finished_count', '?')}, "
         f"failure records={len(summary.get('failures') or [])}, "
         f"aborts={summary.get('primary_aborts', '?')}"
