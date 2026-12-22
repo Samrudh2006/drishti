@@ -582,6 +582,13 @@ def _start_the_brain(
             while not again.is_set() and not quit_now.is_set():
                 time.sleep(0.2)
             if quit_now.is_set():
+                # The same sentence for the quit path. A page that "opened" is not proof a
+                # person saw it - on a machine with no browser `webbrowser.open` can answer
+                # True and show nothing - and this return ends the process with status 4.
+                # Run 51047424805 took exactly this path: a pill painted for zero seconds,
+                # a page reported as opened, a five-second lifetime that ended the wait,
+                # and no dialog and no marker at all.
+                trouble.say(sentence)
                 return None, True
             # The person asked for another go: the same two attempts, then the page again.
             tries = 0
