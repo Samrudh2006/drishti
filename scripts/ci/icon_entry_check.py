@@ -174,6 +174,28 @@ def client_size(hwnd: int) -> tuple[int, int] | None:
     return (width, height) if width > 0 and height > 0 else None
 
 
+def measurable(hwnd: int, *, seconds: float = 6.0) -> tuple[int, int, str] | None:
+    """Wait for the window to have a size, then say which measurement gave it.
+
+    The scan finds the pill the moment it is visible, and on run 50950853800 that was while
+    the window still had no readable rect: the press went to a window that had not been sized
+    yet, PostMessage refused it, and the log said "this session cannot post to the pill
+    window". Six seconds later the same window photographed at 160x96. So the press waits for
+    a size rather than trusting the first moment the window exists.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        box = rect_of(hwnd)
+        if box is not None and box[2] > 0 and box[3] > 0:
+            return box[2], box[3], "window rect"
+        size = client_size(hwnd)
+        if size is not None:
+            return size[0], size[1], "client rect"
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.2)
+
+
 def press(hwnd: int) -> str:
     """A left click at the middle of the icon. Returns how it pressed, or "" for failure.
 
@@ -186,16 +208,16 @@ def press(hwnd: int) -> str:
     press by client point and a press by screen point are not the same evidence.
     """
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-    box = rect_of(hwnd)
-    size = (box[2], box[3]) if box is not None else client_size(hwnd)
-    if size is not None and size[0] > 0 and size[1] > 0:
-        width, height = size
+    measured = measurable(hwnd)
+    if measured is not None:
+        width, height, how = measured
         point = ((height // 2) << 16) | (width // 2)
         if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
-            return ""
+            # The code is the difference between "this desktop will not let us post" and
+            # "that handle is not a window any more", and the two need different answers.
+            return f"refused by Windows (error {ctypes.get_last_error()})"
         user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-        where = f"window rect {width}x{height}" if box is not None else f"client rect {width}x{height}, no window rect"
-        return f"client point {width // 2},{height // 2} of the {where}"
+        return f"client point {width // 2},{height // 2} of the {how} {width}x{height}"
     # Nothing about this window can be measured. The drawn size is the last resort and says
     # so: it is a guess about the pill's theme, and the runner measured 160x96 when the theme
     # says 420x175, so a press from here is reported as the guess it is.
