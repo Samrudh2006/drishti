@@ -37,6 +37,15 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+# This file runs two ways: `python scripts/ci/<name>.py` from a workflow, and
+# `from scripts.ci.<name> import ...` from a test. Its own folder on the path makes the
+# sibling helper importable both ways.
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from measured import photograph  # noqa: E402 - after the path insert, on purpose
+
 CLIENT = "drishti-client.exe"
 BRAIN = "drishti.exe"
 PILL_CLASS = "DrishtiPillWindow"
@@ -216,6 +225,14 @@ def check(out: Path, exe: Path, timeout: float) -> int:
         hwnd, _klass, rect = shown[0]
         grab(out / "0-before.png")
         print(f"the icon is on screen at {rect}")
+        problem = photograph(out / "0-before.png", "the before shot")
+        if problem:
+            # A desktop that photographs as one flat colour cannot show an open panel or a
+            # closed one, so nothing after this point would be a measurement.
+            print(f"FAIL: {problem}")
+            print("      this is a missing measurement, not a product fault: the pill was found,")
+            print("      and this desktop could not be photographed.")
+            return 2
         # The chord is a toggle and it starts closed: nothing opens the panel by itself
         # any more, because a first run shows the icon. So the first press opens it, the
         # second closes it. The check used to assume the panel was already open, which was
@@ -237,13 +254,18 @@ def check(out: Path, exe: Path, timeout: float) -> int:
             # window this runner cannot paint; exit 0 without a word would be the green
             # number measuring the wrong thing. The annotation is on the run page, the
             # sentence is in the log, and the artifact keeps it.
+            # Exit 2 is "could not measure", and the workflow fails on it. This used to
+            # exit 0 with a warning, and that green is what let a client with no keyboard
+            # route look proven for weeks. A red that says "could not measure" gets read; a
+            # green that proves nothing gets trusted.
             print(
-                "::warning::COULD NOT PROVE: the pill's window did not change size when the chord "
+                "FAIL: COULD NOT MEASURE: the pill's window did not change size when the chord "
                 "was pressed, so open and closed cannot be told apart on this runner. The chord is "
                 "not disproved; the window it acts on is not painted here."
             )
             print("      the toggle logic is proved by tests/test_panel_toggle.py, which needs no window")
-            return 0
+            print("      this is a missing measurement, not a product fault.")
+            return 2
         print("the chord opened the panel from another application's focus")
 
         chord()
