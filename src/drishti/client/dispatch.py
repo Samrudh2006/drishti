@@ -451,8 +451,13 @@ class Dispatcher:
         # and the actor still posted to the form - so the box that arrived is not the box
         # that was measured, and nothing in the log could say which of the two numbers was
         # used. This says it: both boxes and the point the actor is handed.
+        # WHAT the row is, not only where it is. Run 51039022116 pressed #2 three times and
+        # the line said only boxes: the row was a 22x22 box while the control the check had
+        # numbered #2 measured 240x64, and nothing in the log named the control that was
+        # actually invoked. The role and title make the subject visible beside the point.
         print(
             f"element press: #{element.get('n')} "
+            f"role={element.get('role')!r} title={element.get('title') or element.get('name') or ''!r} "
             f"frame=({element.get('x')},{element.get('y')},{element.get('w')},{element.get('h')}) "
             f"screen=({element.get('sx')},{element.get('sy')},{element.get('sw')},{element.get('sh')}) "
             f"-> centre ({x},{y})",

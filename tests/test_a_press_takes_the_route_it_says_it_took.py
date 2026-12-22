@@ -261,3 +261,19 @@ def test_a_row_without_a_screen_box_aims_where_the_click_would() -> None:
     row = table.get(2)
     assert row is not None
     assert _screen_centre(row, 139, 139) == (139, 139)
+
+
+def test_the_press_line_names_the_control_it_pressed(monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    """The line has to say WHAT was pressed, not only where.
+
+    Run 51039022116 pressed #2 three times and every line carried boxes only: the row was
+    a 22x22 box while the control the check had numbered #2 measured 240x64, and nothing
+    in the log could say which control the invoke had actually reached.
+    """
+    monkeypatch.setattr(reader_module, "invoke_at_point", lambda x, y: (True, ""))
+    dispatcher = Dispatcher(actor=Recorder(), mode="background", supports_elements=True)
+    run(dispatcher, "press #2", mode="background", element=BUTTON)
+    out = capsys.readouterr().out
+    assert "element press: #2" in out, out
+    assert "role='button'" in out, out
+    assert "title='Count'" in out, out
