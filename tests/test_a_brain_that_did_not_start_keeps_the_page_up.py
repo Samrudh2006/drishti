@@ -158,3 +158,76 @@ def test_the_page_carries_the_card_and_the_press() -> None:
     assert 'id="braintry"' in setup_page.PAGE
     assert "/api/brain/retry" in setup_page.PAGE
     assert 'id="quit"' in setup_page.PAGE, "a client that cannot work still has to be closable"
+
+
+class Panel:
+    """A pill that accepts a sentence: the case where `trouble.say` is not called for us."""
+
+    def say(self, _sentence: str) -> bool:
+        return True
+
+
+def test_a_page_that_cannot_open_still_says_the_sentence(monkeypatch: Any, tmp_path: Path) -> None:
+    """No browser to open the page in: the box is the only thing a person can read.
+
+    The give-up path painted the pill for zero seconds, could not open the page, and
+    returned status 4 - nothing on screen, and no line anywhere saying so. That is what
+    `client_dead_brain_check.py` found on run 51045735625: no dialog, no marker, status 4.
+    """
+    said: list[str] = []
+
+    def never(url: str, **kwargs: Any) -> None:
+        raise TimeoutError("the brain did not listen within 25 s")
+
+    monkeypatch.setattr("drishti.client.brainhost.start_if_needed", never)
+    monkeypatch.setattr(entry.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(trouble, "say", said.append)
+
+    hosted, gave_up = entry._start_the_brain(
+        an_args(tmp_path),
+        Panel(),
+        Page(),
+        lambda: False,  # the page could not be opened
+        {},
+        threading.Event(),
+        threading.Event(),
+        backoff=0.0,
+    )
+
+    assert gave_up is True and hosted is None
+    assert said, "nothing was said on a machine with no page to open"
+    assert "brain did not start" in said[0], said
+
+
+def test_a_quit_after_the_page_says_it_too(monkeypatch: Any, tmp_path: Path) -> None:
+    """A page that "opened" is not proof a person saw it.
+
+    On a machine with no browser `webbrowser.open` can answer True and show nothing, and
+    the quit that follows ends the process with status 4. Run 51047424805 reached that
+    path: no dialog, no marker, status 4.
+    """
+    said: list[str] = []
+
+    def never(url: str, **kwargs: Any) -> None:
+        raise TimeoutError("the brain did not listen within 25 s")
+
+    monkeypatch.setattr("drishti.client.brainhost.start_if_needed", never)
+    monkeypatch.setattr(entry.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(trouble, "say", said.append)
+    quit_now = threading.Event()
+    quit_now.set()
+
+    hosted, gave_up = entry._start_the_brain(
+        an_args(tmp_path),
+        Panel(),
+        Page(),
+        lambda: True,  # the page reported as opened
+        {},
+        threading.Event(),
+        quit_now,
+        backoff=0.0,
+    )
+
+    assert gave_up is True and hosted is None
+    assert said, "the run gave up with nothing said"
+    assert "brain did not start" in said[0], said

@@ -56,6 +56,22 @@ def invoke_named(name: str, *, title_contains: str = "") -> tuple[bool, str]:
     return False, "pressing a control by its own action is not wired on this desktop"
 
 
+def invoke_at_point(x: int, y: int) -> tuple[bool, str]:
+    """Ask the control under a screen point to press itself, on this desktop.
+
+    Windows answers through the helper that already walks windows. Linux has no wiring
+    for this yet: it says so rather than pretending, and the caller falls back to the
+    pointer and says which route it took.
+    """
+    if sys.platform == "win32":
+        reader = shared_reader()
+        invoke_at = getattr(reader, "invoke_at", None)
+        if invoke_at is None:
+            return False, "this reader cannot invoke a control at a point"
+        return invoke_at(int(x), int(y))
+    return False, "pressing a control at a point is not wired on this desktop"
+
+
 def read_elements(auto: Any = None, *, title_contains: str = "", max_depth: int | None = None) -> list[Element]:
     """The focused window's elements, from whichever reader this desktop has.
 
@@ -110,8 +126,7 @@ def make_reader(
 
         return AtspiReader()
     raise ReaderUnavailable(
-        f"there is no element reader for {which}: the Windows one needs UI Automation "
-        "and the Linux one needs AT-SPI"
+        f"there is no element reader for {which}: the Windows one needs UI Automation and the Linux one needs AT-SPI"
     )
 
 

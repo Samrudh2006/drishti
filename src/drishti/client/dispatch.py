@@ -171,6 +171,19 @@ SLOW_LINE_S = 2.0
 SLOW_EVERY_S = 5.0
 
 
+def _screen_centre(element: dict[str, Any], x: int, y: int) -> tuple[int, int]:
+    """The centre of the control in screen pixels, which is where a point lookup looks.
+
+    The frame box is what the model was shown and the screen box is what a pointer can
+    reach; the invoke is aimed at the second one. A row that arrived without it falls
+    back to the centre the click would have used, because a route that cannot be aimed
+    is not a route this code should invent coordinates for.
+    """
+    if all(key in element for key in ("sx", "sy", "sw", "sh")):
+        return int(element["sx"]) + int(element["sw"]) // 2, int(element["sy"]) + int(element["sh"]) // 2
+    return x, y
+
+
 def _how(line: Line, observed: dict[str, Any]) -> None:
     """One line in the client's log saying how this line reached the app.
 
@@ -275,9 +288,7 @@ class Dispatcher:
             # does not decide this - whether anything here can show it does. Refused
             # before the dry-run answer too, because a dry run that says "would run"
             # over a mark this client can never show is the same false claim.
-            return _refused(
-                NO_POINTER, f"this client cannot show a pointer mark, so {line.text!r} was not shown"
-            )
+            return _refused(NO_POINTER, f"this client cannot show a pointer mark, so {line.text!r} was not shown")
 
         if line.lane == "silent":
             # say, done, note, task, inspect: the brain says these to itself and
@@ -346,13 +357,9 @@ class Dispatcher:
             await asyncio.sleep(int(line.args.get("ms") or 0) / 1000)
             return Outcome(True, {"via": "noop", "did": f"waited {line.args.get('ms')} ms"})
         if self.actor is None:
-            return _refused(
-                NO_TARGET_APP, f"this client has no desktop to watch, so {line.text!r} was not run"
-            )
+            return _refused(NO_TARGET_APP, f"this client has no desktop to watch, so {line.text!r} was not run")
         if not hasattr(self.actor, "wait"):
-            return _refused(
-                BAD_COMMAND, f"this client cannot wait for {kind} yet, so {line.text!r} was not run"
-            )
+            return _refused(BAD_COMMAND, f"this client cannot wait for {kind} yet, so {line.text!r} was not run")
         item = {"line": line.text, "mode": cmd.get("mode") or self.mode}
         try:
             done = await on_the_desktop(self.actor.run, item)
@@ -444,19 +451,51 @@ class Dispatcher:
         # and the actor still posted to the form - so the box that arrived is not the box
         # that was measured, and nothing in the log could say which of the two numbers was
         # used. This says it: both boxes and the point the actor is handed.
+        # WHAT the row is, not only where it is. Run 51039022116 pressed #2 three times and
+        # the line said only boxes: the row was a 22x22 box while the control the check had
+        # numbered #2 measured 240x64, and nothing in the log named the control that was
+        # actually invoked. The role and title make the subject visible beside the point.
         print(
             f"element press: #{element.get('n')} "
+            f"role={element.get('role')!r} title={element.get('title') or element.get('name') or ''!r} "
             f"frame=({element.get('x')},{element.get('y')},{element.get('w')},{element.get('h')}) "
             f"screen=({element.get('sx')},{element.get('sy')},{element.get('sw')},{element.get('sh')}) "
             f"-> centre ({x},{y})",
             flush=True,
         )
         what = f"#{element['n']} {name!r} at ({x},{y})"
+        # THE CONTROL'S OWN PRESS FIRST, aimed at the box the table measured. A posted
+        # mouse message is what this used to be, and a WinForms control turns one into
+        # nothing: run 51011540992 named the button #2, posted to the form, and the
+        # window's own counter stayed at zero while the answer said "sent". InvokePattern
+        # is the call the control publishes for exactly this - no pointer, no keys,
+        # nothing taken from the person - and the sentence below says which route ran, so
+        # an invoke can never be read as a posted click or the other way round.
+        route = ""
+        if line.verb == "press #":
+            sx, sy = _screen_centre(element, x, y)
+            try:
+                from ..structure.reader import invoke_at_point
+
+                invoked, why = await on_the_desktop(invoke_at_point, sx, sy)
+            except Exception as exc:  # a helper that is not there is a route not taken
+                invoked, why = False, f"{type(exc).__name__}: {exc}"
+            if invoked:
+                observed = {
+                    "did": f"pressed {what}",
+                    "pointer": "untouched",
+                    "route": "invoke",
+                }
+                _how(line, observed)
+                return Outcome(True, observed)
+            route = f"the control publishes no invoke pattern ({why})"
         click = Line(verb="click", lane="input", text=f"click {x} {y}")
         pressed = await self._run_actor({"line": click.text}, click)
         if not pressed.ok:
             return pressed
         observed = dict(pressed.observed)
+        if route:
+            observed["route"] = route
         observed["did"] = f"pressed {what}" if line.verb == "press #" else f"focused {what}"
         if line.verb != "type #":
             return Outcome(True, observed)

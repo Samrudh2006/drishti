@@ -69,6 +69,7 @@ PRESS_VERBS = frozenset({"click", "double"})
 # verbs use. Kept as its own name so a caller cannot read it as "press is a pixel verb".
 ELEMENT_PRESS_VERBS = PRESS_VERBS | {"press"}
 
+
 def _takes_text(role: str) -> bool:
     """Whether this kind of control accepts typed text, by our own role table.
 
@@ -110,6 +111,7 @@ def done_window_s(configured: Any) -> float:
     """
     asked = float(configured or 0.0)
     return max(asked, 2.0 * CLIENT_CAPTURE_INTERVAL_S)
+
 
 # How long to watch the pressed control, and how often. A control that acts answers
 # within a frame or two; one that does nothing looks the same for ever, and the wait
@@ -1392,6 +1394,23 @@ class OurBrain:
         if item is None:
             # A missing row in a capped table is not an observed disappearance.
             return None if getattr(table, "truncated", False) is True else ()
+        if isinstance(item, Mapping):
+            # THE ROWS THIS READS ARE DICTS. `elements.parse_table` builds every row as
+            # {"role", "x", "y", "w", "h", "title" ...}, and reading attributes off a dict
+            # answers "" for every name and True for every flag - so the before and after
+            # states were the same empty tuple every time, and a press that worked was
+            # reported as "the control looks the same afterwards". Run 51042146191 pressed
+            # the probe's button through InvokePattern, the button's own title went from
+            # "Press me" to "pressed 1", and the run pressed it a second time because this
+            # could not see the change. The facts are the same six; only the reading is.
+            return (
+                str(item.get("title") or item.get("name") or ""),
+                str(item.get("role") or ""),
+                str(item.get("value") or ""),
+                item.get("enabled") is not False,
+                f"{item.get('x')},{item.get('y')},{item.get('w')},{item.get('h')}",
+                tuple(sorted(str(action) for action in (item.get("actions") or ()))),
+            )
         return (
             str(getattr(item, "name", "") or ""),
             str(getattr(item, "role", "") or ""),
@@ -1606,18 +1625,16 @@ class OurBrain:
                     detail=f"{outcome.detail}, and the control changed afterwards",
                 )
             if time.monotonic() >= end:
-                seen = ("the control could not be read back" if after is None
-                        else "the control looks the same afterwards")
+                seen = (
+                    "the control could not be read back" if after is None else "the control looks the same afterwards"
+                )
                 return Outcome(
                     False,
                     verified=False,
                     sent=outcome.sent,
                     shown=outcome.shown,
                     replan=True,
-                    detail=(
-                        f"{outcome.detail}, and {seen}, so nothing here says the application "
-                        "received it"
-                    ),
+                    detail=(f"{outcome.detail}, and {seen}, so nothing here says the application received it"),
                     note=(
                         f"the press on #{decision.element} was posted and {seen}, so it is not "
                         "confirmed. Look at the screen and say what changed; do not press it "
@@ -2053,8 +2070,7 @@ class OurBrain:
             # cell, a row - but "sent click" is the sentence that let a click on empty
             # screen read as work. The aim is what this can say, so it says the aim.
             outcome.detail = (
-                f"{outcome.detail} at ({decision.x},{decision.y}), and nothing in the table "
-                "is there to name"
+                f"{outcome.detail} at ({decision.x},{decision.y}), and nothing in the table is there to name"
             )
         return outcome
 
@@ -2946,9 +2962,7 @@ def _element_command(decision: Decision, element: dict[str, Any], table: str | N
     args: dict[str, Any] = {"el": decision.element, "element": element, "table": table}
     if decision.verb == "type":
         args["text"] = decision.text
-    return Command(
-        verb=verb, args=args, raw=decision.raw, tier_floor=getattr(decision, "tier_floor", None)
-    )
+    return Command(verb=verb, args=args, raw=decision.raw, tier_floor=getattr(decision, "tier_floor", None))
 
 
 def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:

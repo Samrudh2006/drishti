@@ -570,11 +570,25 @@ def _start_the_brain(
             print(f"[drishti] {sentence} ({last})", flush=True)
             _report_failure(icon, sentence, hold=0.0)
             if setup_page is None or not open_setup():
+                # No page to put the sentence and its two buttons on. The panel has just
+                # been painted and is about to go with the process, so the box is the only
+                # thing left that a person can read and dismiss - and without it the run
+                # exited 4 with nothing on screen at all. That is the silent window
+                # `client_dead_brain_check.py` exists for: run 51045735625 found no dialog,
+                # no marker, and status 4, on a machine with no browser to open the page in.
+                trouble.say(sentence)
                 return None, True
             again.clear()
             while not again.is_set() and not quit_now.is_set():
                 time.sleep(0.2)
             if quit_now.is_set():
+                # The same sentence for the quit path. A page that "opened" is not proof a
+                # person saw it - on a machine with no browser `webbrowser.open` can answer
+                # True and show nothing - and this return ends the process with status 4.
+                # Run 51047424805 took exactly this path: a pill painted for zero seconds,
+                # a page reported as opened, a five-second lifetime that ended the wait,
+                # and no dialog and no marker at all.
+                trouble.say(sentence)
                 return None, True
             # The person asked for another go: the same two attempts, then the page again.
             tries = 0
@@ -867,18 +881,26 @@ def self_test(args: argparse.Namespace) -> int:
 
 
 def click_table() -> int:
-    """Every element the reader can see, with its number, role and title.
+    """The table a session sends, with its numbers, roles and titles.
 
     A click that matches the button proves nothing about the tie-break unless the label
     carrying the same name is in the table too. This prints the table so a check can say
     whether the tie was exercised or never happened on that control set.
+
+    The NUMBER is the number a plan line has to use, so it is the session's order and not
+    the reader's: `client/app.py` sends `table_payload(actionable(found))`, which moves the
+    roles a person acts on ahead of the structure. Printing the reader's raw order gave a
+    check a number that meant a different control in the session - run 51039022116 built
+    `press #2` from this print, the session's #2 was not the button, the window counted
+    nothing, and the check blamed the press for not reaching the control it named.
     """
     from drishti.client import trouble
 
     try:
+        from drishti.client.ax import actionable
         from drishti.structure.reader import read_elements
 
-        elements = read_elements()
+        elements = actionable(read_elements())
     except Exception as exc:
         print(f"click-table: the reader could not run ({type(exc).__name__}: {exc})", flush=True)
         return trouble.EXIT_OTHER
@@ -1112,7 +1134,11 @@ def check_instruction(args: argparse.Namespace) -> int:
     # Whether a line ran is a separate question, answered by the click and `--require`
     # checks below: this gate is about a run that carried nothing that could change the
     # screen at all.
-    acted = [c for c in report.commands if str(c.get("line", "")).split()[:1][:1] and str(c.get("line", "")).split()[0] in MUTATING]
+    acted = [
+        c
+        for c in report.commands
+        if str(c.get("line", "")).split()[:1][:1] and str(c.get("line", "")).split()[0] in MUTATING
+    ]
     if not acted:
         print(
             "check: fail, nothing was carried out: no line that changes the screen ran, "
@@ -1568,9 +1594,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # step this removes is "start a brain in a terminal first", and it removes no other
         # caveat. A brain that will not come up keeps the page open rather than taking the
         # eye away - see `_start_the_brain`.
-        hosted, gave_up = _start_the_brain(
-            args, icon, setup_page, open_setup, brain_reading, brain_again, brain_quit
-        )
+        hosted, gave_up = _start_the_brain(args, icon, setup_page, open_setup, brain_reading, brain_again, brain_quit)
         if gave_up:
             if setup_page is not None:
                 close_setup()
@@ -1643,8 +1667,17 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # refused, and the reason an installed client could fail with nothing on screen but
         # an eye that does nothing.
         if icon is not None:
-            _report_failure(icon, exc.sentence)
-        else:
+            # Painted, AND said. The panel alone was the rule while a failure left the panel
+            # up for a person to read; this path ends the process, so the panel goes with it
+            # and a windowed build has no console behind it. The box is the one surface that
+            # waits to be dismissed. Run 51049749027 exited 4 with no dialog, no marker and
+            # nothing on screen, because this called the panel and returned.
+            _report_failure(icon, exc.sentence, hold=0.0)
+        if not trouble.has_stream():
+            # A windowed build: the panel was painted and the process is about to take it
+            # with it, and there is no console behind it, so the box is the only surface
+            # that waits to be dismissed. Run 51049749027 exited 4 with no dialog, no
+            # marker and nothing on screen, because this returned after the panel.
             trouble.say(exc.sentence)
         return exc.status
     except trouble.Refused as exc:

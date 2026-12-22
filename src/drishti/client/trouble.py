@@ -171,6 +171,17 @@ def reset_said() -> None:
     _said = None
 
 
+def has_stream() -> bool:
+    """Whether a sentence can be printed rather than drawn.
+
+    A windowed build has no console at all - sys.stdout and sys.stderr are None - so a
+    line written to a stream reaches nobody and the box is the only surface left. This is
+    the same question `say` asks; it is asked here because the caller has already put the
+    sentence on the panel and must not print it twice.
+    """
+    return _readable_stream() is not None
+
+
 def _readable_stream() -> Any:
     """The stream a person can actually read, or None.
 
