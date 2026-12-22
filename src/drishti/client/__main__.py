@@ -294,11 +294,17 @@ def _task_from_setup(box: dict[str, Any], action: str, task_id: int) -> tuple[bo
 
 
 def _quit_from_setup(box: dict[str, Any]) -> bool:
+    """The panel's Quit. A session ends it when there is one, and a launch that never got
+    a session ends the wait that is holding the page open - so a client that cannot work
+    can still be closed from the panel rather than from Task Manager."""
     client = box.get("client")
-    if client is None:
+    if client is not None:
+        client.request_quit()
+        return True
+    quit_now = box.get("quit")
+    if quit_now is None:
         return False
-    client.request_quit()
-    return True
+    return bool(quit_now())
 
 
 def _answer_consent(box: dict[str, Any], approved: bool, consent_id: str) -> dict[str, Any]:
@@ -417,6 +423,9 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
         # The chord is installed after this page exists, so the reading is taken when the
         # page asks rather than when the page is built.
         hotkey_live=lambda: _hotkey_live(box),
+        # The brain is started after this page exists, so both are read when the page asks.
+        brain=lambda: dict(box.get("brain") or {}),
+        retry_brain=lambda: _ask_again(box),
     )
     url = page.start()
     # The address is printed whether or not a window opens: it is what the client-exe check
@@ -499,6 +508,79 @@ def _started_line() -> str:
     return (
         f"client starting: {_build_line()} state={state} fresh={_fresh(state)} installed={installed} setup_seen={seen}"
     )
+
+
+def _ask_quit(quit_now: threading.Event) -> bool:
+    """The page's Quit for a launch that never got a session: end the wait, then exit."""
+    quit_now.set()
+    return True
+
+
+def _ask_again(box: dict[str, Any]) -> bool:
+    """The page's Try again: wake the wait that is holding the page open for another go."""
+    again = box.get("brain_again")
+    if again is None:
+        return False
+    again.set()
+    return True
+
+
+def _start_the_brain(
+    args: argparse.Namespace,
+    icon: Any,
+    setup_page: Any,
+    open_setup: Callable[[], bool],
+    reading: dict[str, Any],
+    again: threading.Event,
+    quit_now: threading.Event,
+    *,
+    attempts: int = 2,
+    backoff: float = 2.0,
+) -> tuple[Any, bool]:
+    """Start the brain this client ships, and keep the panel up when it will not come up.
+
+    Two attempts before the person is asked, because the ordinary cause is a race: the brain
+    needs a moment to listen and the client does not always give it one, and a second try
+    usually wins. After that the page stays open with the sentence, the details, Try again
+    and Quit. What it used to do was paint the sentence on the pill, hold it eight seconds
+    and exit, which leaves an eye that says something and then disappears - and a person
+    with nothing to press.
+
+    Returns the hosted brain, and whether the person gave up.
+    """
+    from drishti.client import brainhost, trouble
+
+    last = ""
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            hosted = brainhost.start_if_needed(args.url, log=Path(_effective_log(args)))
+        except (OSError, RuntimeError, TimeoutError) as exc:
+            last = str(exc)
+            if tries < attempts:
+                time.sleep(backoff)
+                continue
+            sentence = trouble.failed_to_start(args.url, last, args.log).sentence
+            log = _effective_log(args)
+            details = f"Details: {last}" + (f". Log: {log}" if log else "")
+            reading.update({"known": True, "running": False, "sentence": sentence, "details": details})
+            # The eye says it too, for the case where the panel cannot open: the sentence is
+            # short enough to read on a pill and the detail is on the page.
+            print(f"[drishti] {sentence} ({last})", flush=True)
+            _report_failure(icon, sentence, hold=0.0)
+            if setup_page is None or not open_setup():
+                return None, True
+            again.clear()
+            while not again.is_set() and not quit_now.is_set():
+                time.sleep(0.2)
+            if quit_now.is_set():
+                return None, True
+            # The person asked for another go: the same two attempts, then the page again.
+            tries = 0
+            continue
+        reading.update({"known": True, "running": True, "sentence": "", "details": ""})
+        return hosted, False
 
 
 def _report_failure(icon: Any, sentence: str, *, hold: float = 8.0) -> None:
@@ -1457,6 +1539,15 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
             if setup_surface is not None:
                 setup_surface.close()
 
+    # The brain's own reading, for the page to show while it is not running, and the two
+    # signals a person can send from it: another attempt, and quit.
+    brain_reading: dict[str, Any] = {"known": True, "running": True, "sentence": "", "details": ""}
+    brain_again = threading.Event()
+    brain_quit = threading.Event()
+    setup_box["brain"] = brain_reading
+    setup_box["brain_again"] = brain_again
+    setup_box["quit"] = lambda: _ask_quit(brain_quit)
+
     if not args.no_setup and (args.setup or _is_installed()):
         from drishti.client import instance
 
@@ -1473,22 +1564,20 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
 
     hosted: brainhost.HostedBrain | None = None
     if not args.no_spawn:
-        try:
-            # Only when nothing answers on loopback and a brain shipped beside this
-            # program: the step this removes is "start a brain in a terminal first",
-            # and it removes no other caveat.
-            hosted = brainhost.start_if_needed(args.url, log=Path(_effective_log(args)))
-            if hosted is not None:
-                _register_stopper(hosted.stop)
-        except (OSError, RuntimeError, TimeoutError) as exc:
-            sentence = trouble.failed_to_start(args.url, str(exc), args.log).sentence
-            _report_failure(icon, sentence)
+        # Only when nothing answers on loopback and a brain shipped beside this program: the
+        # step this removes is "start a brain in a terminal first", and it removes no other
+        # caveat. A brain that will not come up keeps the page open rather than taking the
+        # eye away - see `_start_the_brain`.
+        hosted, gave_up = _start_the_brain(
+            args, icon, setup_page, open_setup, brain_reading, brain_again, brain_quit
+        )
+        if gave_up:
             if setup_page is not None:
-                # The page reports on a session that will never open. Leaving it
-                # listening would be a page whose every press says "not yet".
                 close_setup()
                 setup_page.stop()
             return trouble.EXIT_NO_BRAIN
+        if hosted is not None:
+            _register_stopper(hosted.stop)
 
     _say_missing_key(args)
 

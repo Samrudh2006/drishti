@@ -145,12 +145,17 @@ def died(url: str, after: float, detail: str = "") -> BrainTrouble:
 
 
 def failed_to_start(url: str, detail: str, log: str = "") -> BrainTrouble:
-    """A brain that shipped with the client and would not come up."""
-    where = f" and read {log}" if log else ""
+    """A brain that shipped with the client and would not come up.
+
+    The person who reads this double-clicked an installer. `drishti serve` is not a command
+    in their world, and the address and the detail are for whoever asks for them, so the
+    sentence says what is wrong and what they can press. The address, the detail and the
+    log path go to the log line the client writes, and to the panel's details line.
+    """
     return BrainTrouble(
         "missing",
-        f"the brain that came with this client did not start at {url} ({detail}); "
-        f"start it by hand with {SERVE}{where}",
+        "Drishti's brain did not start, so nothing can run yet. "
+        "Try again from the panel, or quit Drishti and start it again from the Start menu.",
     )
 
 

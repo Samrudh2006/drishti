@@ -153,6 +153,8 @@ def test_a_brain_that_will_not_start_is_one_sentence_and_a_status(
     code = entry.main(["--url", url(free_port()), "--seconds", "1", "--mode", "dry-run"])
     said = capsys.readouterr().out
     assert code == trouble.EXIT_NO_BRAIN
-    assert "did not start" in said
-    assert "drishti serve" in said
+    assert "brain did not start" in said, said
+    # The person who reads this double-clicked an installer. `drishti serve` is not a command
+    # in their world, and the panel is where the two things they can do are named.
+    assert "drishti serve" not in said, said
     assert "Traceback" not in said

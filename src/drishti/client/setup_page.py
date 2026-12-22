@@ -215,6 +215,15 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
+<!-- Outside the steps on purpose: a brain that did not start is true of every step, and a
+     card that only appears on the fifth one is a card the person never reaches. -->
+<div class="card hidden" id="card-brain">
+  <h2>Drishti's brain is not running</h2>
+  <p id="brainsentence">Drishti's brain did not start, so nothing can run yet.</p>
+  <p class="sub" id="braindetails"></p>
+  <div class="row"><button class="small" id="braintry">Try again</button></div>
+</div>
+
 <div class="card" id="card-welcome">
   <div class="pillpreview"><img id="pillidle" alt="Drishti at rest"><span>Ask Drishti&hellip;
      <b>&ldquo;open Notepad and type hello&rdquo;</b></span></div>
@@ -535,7 +544,9 @@ function stepCards(n) {
 function applyStep() {
   const ids = stepCards(step);
   document.querySelectorAll(".card").forEach((el) => {
-    if (el.id === "card-consent") return;  // the brain's question is never hidden by a step
+    // The brain's question, and a brain that did not start, are true of every step: a card
+    // that only appears on one of them is a card the person never reaches.
+    if (el.id === "card-consent" || el.id === "card-brain") return;
     el.classList.toggle("hidden", ids.indexOf(el.id) === -1);
   });
   // The wallpaper belongs to the two screens that end in empty space.
@@ -864,6 +875,16 @@ function render(s) {
   // A chord Windows refused is the whole product not working, and the person is looking at
   // a card telling them to press it. The client knows, so the card says it - and the card
   // is already the place with the two ways out: the eye, and another chord below.
+  // A brain that would not start is the one failure with nothing to press: the page stays
+  // up and says it, with the two things the person can do - another attempt, and quit.
+  const brain = s.brain || {};
+  const down = brain.running === false;
+  $("card-brain").classList.toggle("hidden", !down);
+  if (down) {
+    text("brainsentence", brain.sentence || "Drishti's brain did not start, so nothing can run yet.");
+    text("braindetails", brain.details || "");
+    $("card-brain").classList.remove("hidden");
+  }
   const live = s.hotkey_live || {};
   // Both presets are read by the one keyboard hook, so a hook Windows refused takes the
   // choice with it: the card hides it rather than offering a chord that cannot work.
@@ -1194,6 +1215,13 @@ $("usehotkey").onclick = async () => {
   } else {
     note.textContent = data.error || "that was not saved";
   }
+};
+
+$("braintry").onclick = async () => {
+  $("braintry").disabled = true;
+  const data = await post("/api/brain/retry");
+  text("braindetails", data.asked ? "Trying again. This takes a few seconds." : (data.error || "That was not asked."));
+  $("braintry").disabled = false;
 };
 
 $("quit").onclick = async () => {
