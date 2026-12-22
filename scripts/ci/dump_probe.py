@@ -27,13 +27,31 @@ WINDOWS_ONLY = "the dump mechanism is Windows Error Reporting's, so this needs W
 
 
 def sigsegv() -> int:
-    """Die of a real access violation, raised in native code and not through ctypes."""
-    import faulthandler
+    """Die of a real access violation, on a thread native code starts and Python never runs.
 
-    print("dump probe: about to fault in native code, in this process", flush=True)
-    # Private to faulthandler and undocumented, which is why mypy cannot see it: it raises a
-    # real SIGSEGV from C rather than through ctypes, which is the whole point here.
-    faulthandler._sigsegv()  # type: ignore[attr-defined]
+    `faulthandler._sigsegv` was the first attempt and it is not this: the C runtime turns the
+    signal into an abort, and the process exits with 3 rather than the fault's code. A thread
+    whose entry point is address zero is the shape the shard dies in - native code starts it,
+    there is no Python frame on it, and nothing in ctypes is around the jump to catch it.
+    """
+    if sys.platform != "win32":
+        print(f"dump probe: {WINDOWS_ONLY}")
+        return 2
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32.CreateThread.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
+                                      ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CreateThread.restype = wintypes.HANDLE
+    thread_id = wintypes.DWORD()
+    print("dump probe: starting a native thread whose entry point is address zero", flush=True)
+    handle = kernel32.CreateThread(None, 0, ctypes.c_void_p(0), None, 0, ctypes.byref(thread_id))
+    if not handle:
+        print(f"dump probe: CreateThread refused, error {ctypes.get_last_error()}")  # type: ignore[attr-defined]
+        return 2
+    kernel32.WaitForSingleObject(handle, 30_000)
+    print("dump probe: the thread returned without faulting, which is a bug in the probe")
     return 2
 
 
