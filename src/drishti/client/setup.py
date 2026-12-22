@@ -1088,6 +1088,14 @@ LINK_DROPPED = (
     "Close this page and start Drishti again. It does not reconnect by itself."
 )
 
+# A chord Windows refused is not a smaller failure than a lost brain: the person can see the
+# eye and has no way in. The client knows it failed and knows why, so the page says it, and
+# names the two ways in that do work - the eye, and another chord from the card below.
+HOTKEY_DEAD = (
+    "The {keys} chord is not working on this machine, so pressing it does nothing. "
+    "Click the eye to open Drishti, or pick another chord below and press Use this."
+)
+
 
 def link_state(task: dict[str, Any]) -> dict[str, Any]:
     """Whether the client still has the brain, as the page reads it.
@@ -1337,6 +1345,7 @@ class SetupServer:
         quit_client: Callable[[], bool] | None = None,
         task_action: Callable[[str, int], tuple[bool, str]] | None = None,
         speech_exe: Path | None = None,
+        hotkey_live: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -1356,6 +1365,10 @@ class SetupServer:
         # act on, and the route says so instead of a press that changes nothing.
         self._task_action = task_action
         self._speech_exe = speech_exe
+        # Whether the chord this page tells the person to press is actually installed. None
+        # means this launch has no hook to ask (an unattended run), and the page says nothing
+        # rather than claiming a chord that was never tried.
+        self._hotkey_live = hotkey_live
         self._speech: dict[str, str] | None = None
         self._speech_lock = threading.Lock()
         # The readings are taken once, in the background, when the server starts: a
@@ -1708,6 +1721,8 @@ class SetupServer:
         return {
             "hotkey": hotkey_keys,
             "hotkey_name": hotkey_name,
+            # The chord in words, for the sentence that says it is not working.
+            "hotkey_live": self.hotkey_live(),
             "mode": self.mode,
             "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
@@ -1734,6 +1749,23 @@ class SetupServer:
             # first-task area cannot say two different things about the same condition.
             "reconnect": reconnect(),
         }
+
+    def hotkey_live(self) -> dict[str, Any]:
+        """Whether the chord the page tells the person to press is installed, and why not.
+
+        A hook Windows refused is silent in every other place: the keys do nothing, the page
+        keeps saying "Hold these three keys", and the person concludes the product is broken
+        without being told the one thing that would let them in. The client knows, so the
+        page says it, in the same words the panel would use.
+        """
+        reading = self._hotkey_live() if self._hotkey_live is not None else None
+        if not reading:
+            return {"installed": None, "why": "", "sentence": ""}
+        installed = bool(reading.get("installed"))
+        keys = " + ".join(chosen_hotkey(self.cfg)[1]) or "hotkey"
+        why = str(reading.get("why") or "")
+        sentence = "" if installed else HOTKEY_DEAD.format(keys=keys)
+        return {"installed": installed, "why": why, "sentence": sentence}
 
     def consent_state(self) -> dict[str, Any]:
         """The brain's question about looking at the screen, as the page reads it."""

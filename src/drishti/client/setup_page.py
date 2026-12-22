@@ -861,6 +861,16 @@ function render(s) {
   const chosen = s.hotkey_name || "ctrl+alt+space";
   $("hotkeychoice").value = chosen;
   $("hotkeyhead").textContent = chosen === "double-ctrl" ? "Tap Ctrl twice" : "Hold these three keys";
+  // A chord Windows refused is the whole product not working, and the person is looking at
+  // a card telling them to press it. The client knows, so the card says it - and the card
+  // is already the place with the two ways out: the eye, and another chord below.
+  const live = s.hotkey_live || {};
+  if (live.installed === false) {
+    $("hotkeynote").textContent = live.sentence || "The chord is not working on this machine. Click the eye to open Drishti, or pick another chord below.";
+    $("card-hotkey").classList.remove("hidden");
+  } else if (!$("hotkeynote").textContent) {
+    $("hotkeynote").textContent = "";
+  }
   renderSteps(s.steps);
   renderMachine(s.machine);
   const pr = s.practice || {available: false};

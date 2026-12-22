@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from drishti.client.setup import LINK_DROPPED, TASK_STEP, link_state, steps, task_state
+from drishti.client.setup import LINK_DROPPED, TASK_STEP, SetupServer, link_state, steps, task_state
 
 
 @dataclass
@@ -60,3 +60,51 @@ def test_a_request_that_worked_outranks_the_ending() -> None:
     task = task_state(report)
     assert _evidence(task) == 'did "type hello"'
     assert link_state(task)["connected"] is False
+
+
+def test_a_chord_that_is_not_installed_is_said_on_the_page(tmp_path) -> None:
+    """A hook Windows refused is the whole product not working, and the page is where a
+    person is told to press it.
+
+    The client knew the chord was not installed and said so only in a log line, while the
+    page kept telling the person "Hold these three keys" and the keys did nothing. The two
+    ways in that do work - the eye, and another chord from the card - are named in the
+    sentence, because a failure with no way out is a wall.
+    """
+    server = SetupServer(hotkey_live=lambda: {"installed": False, "why": "Windows error 5"})
+    try:
+        live = server.state()["hotkey_live"]
+    finally:
+        server.stop()
+    assert live["installed"] is False
+    assert "not working on this machine" in live["sentence"]
+    assert "Click the eye" in live["sentence"]
+    assert "another chord" in live["sentence"]
+
+
+def test_a_chord_that_is_installed_says_nothing(tmp_path) -> None:
+    server = SetupServer(hotkey_live=lambda: {"installed": True, "why": ""})
+    try:
+        live = server.state()["hotkey_live"]
+    finally:
+        server.stop()
+    assert live["installed"] is True
+    assert live["sentence"] == ""
+
+
+def test_a_launch_with_no_hook_claims_nothing(tmp_path) -> None:
+    """--unattended installs no chord; the page must not say it failed."""
+    server = SetupServer()
+    try:
+        live = server.state()["hotkey_live"]
+    finally:
+        server.stop()
+    assert live["installed"] is None
+    assert live["sentence"] == ""
+
+
+def test_the_page_reads_the_hotkey_reading_and_names_the_way_in() -> None:
+    from drishti.client import setup_page
+
+    assert "hotkey_live" in setup_page.PAGE
+    assert "Click the eye" in setup_page.PAGE
