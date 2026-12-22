@@ -210,7 +210,14 @@ def read_screen(
     # window: without it the read answered about whatever was in front, so a session
     # whose client was given `--target-app drishti-click-probe` was shown a browser's tab
     # strip and pressed it - the v0.3.4 tag run, step 7, "a tab named TabView".
-    tree: list[Element] = list(reader.read(root)) if reader is not None else []
+    if reader is None:
+        tree: list[Element] = []
+    elif root is None:
+        # The front window: the call shape every reader has had, kept for the readers
+        # that take no argument at all.
+        tree = list(reader.read())
+    else:
+        tree = list(reader.read(root))
     # A reader that ran and found nothing is not a window with nothing on it. Carried as a
     # sentence from here on, so no caller can report an empty table as a read that
     # succeeded - `elements: 0` with no reason is the failure that looks like a model that
