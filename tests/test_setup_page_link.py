@@ -67,11 +67,17 @@ def test_a_chord_that_is_not_installed_is_said_on_the_page(tmp_path) -> None:
     person is told to press it.
 
     The client knew the chord was not installed and said so only in a log line, while the
-    page kept telling the person "Hold these three keys" and the keys did nothing. The two
-    ways in that do work - the eye, and another chord from the card - are named in the
-    sentence, because a failure with no way out is a wall.
+    page kept telling the person "Hold these three keys" and the keys did nothing. The way in
+    that does work - the eye - is named in the sentence, because a failure with no way out is
+    a wall.
+
+    It no longer offers another chord, and that is a correction rather than a regression: both
+    presets are read by the one low-level keyboard hook in `hotkey.py`, so a hook Windows
+    refused is a hook for the double tap as well, and the card used to offer a choice that
+    could not work. The cause goes in the sentence too - the number is the difference between
+    a policy on this machine and a bug of ours.
     """
-    server = SetupServer(hotkey_live=lambda: {"installed": False, "why": "Windows error 5"})
+    server = SetupServer(hotkey_live=lambda: {"installed": False, "why": "the keyboard hook could not be installed (Windows error 5)"})
     try:
         live = server.state()["hotkey_live"]
     finally:
@@ -79,7 +85,10 @@ def test_a_chord_that_is_not_installed_is_said_on_the_page(tmp_path) -> None:
     assert live["installed"] is False
     assert "not working on this machine" in live["sentence"]
     assert "Click the eye" in live["sentence"]
-    assert "another chord" in live["sentence"]
+    assert "Windows error 5" in live["sentence"], live["sentence"]
+    assert "another chord" not in live["sentence"], "a chord that the same missing hook would carry"
+    assert "double-tap is not either" in live["sentence"]
+    assert live["choosable"] is False
 
 
 def test_a_chord_that_is_installed_says_nothing(tmp_path) -> None:
@@ -90,6 +99,8 @@ def test_a_chord_that_is_installed_says_nothing(tmp_path) -> None:
         server.stop()
     assert live["installed"] is True
     assert live["sentence"] == ""
+    # The choice stays: with the hook installed, another preset is a preset that works.
+    assert live["choosable"] is True
 
 
 def test_a_launch_with_no_hook_claims_nothing(tmp_path) -> None:
@@ -101,6 +112,7 @@ def test_a_launch_with_no_hook_claims_nothing(tmp_path) -> None:
         server.stop()
     assert live["installed"] is None
     assert live["sentence"] == ""
+    assert live["choosable"] is True
 
 
 def test_the_page_reads_the_hotkey_reading_and_names_the_way_in() -> None:

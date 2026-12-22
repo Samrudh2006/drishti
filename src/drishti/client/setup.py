@@ -1089,11 +1089,17 @@ LINK_DROPPED = (
 )
 
 # A chord Windows refused is not a smaller failure than a lost brain: the person can see the
-# eye and has no way in. The client knows it failed and knows why, so the page says it, and
-# names the two ways in that do work - the eye, and another chord from the card below.
+# eye and has no way in. The client knows it failed and knows why, so the page says it.
+#
+# It does not offer another chord, and that is the correction. Both presets - the chord and
+# the double tap - are read by the one low-level keyboard hook in `hotkey.py`; a hook Windows
+# refused is a hook for both, so "pick another chord below" was an offer that could not work.
+# The way in that does work is the eye, and the sentence names it and nothing else.
 HOTKEY_DEAD = (
-    "The {keys} chord is not working on this machine, so pressing it does nothing. "
-    "Click the eye to open Drishti, or pick another chord below and press Use this."
+    "The {keys} chord is not working on this machine, and the double-tap is not either: both "
+    "are read by one keyboard hook, and Windows refused it{cause}. Click the eye to open "
+    "Drishti. If a security tool on this PC blocks keyboard hooks, that is why, and restarting "
+    "Drishti will not change it."
 )
 
 
@@ -1760,12 +1766,29 @@ class SetupServer:
         """
         reading = self._hotkey_live() if self._hotkey_live is not None else None
         if not reading:
-            return {"installed": None, "why": "", "sentence": ""}
+            return {"installed": None, "why": "", "sentence": "", "choosable": True}
         installed = bool(reading.get("installed"))
         keys = " + ".join(chosen_hotkey(self.cfg)[1]) or "hotkey"
         why = str(reading.get("why") or "")
-        sentence = "" if installed else HOTKEY_DEAD.format(keys=keys)
-        return {"installed": installed, "why": why, "sentence": sentence}
+        if installed:
+            return {"installed": True, "why": "", "sentence": "", "choosable": True}
+        # The cause goes in the sentence, not only in the state: the number is the difference
+        # between a policy on this PC and a bug of ours, and the person reading the card is
+        # the one who can act on it.
+        cause = ""
+        found = re.search(r"Windows error (\d+)", why)
+        if found:
+            cause = f" (Windows error {found.group(1)})"
+        elif why:
+            cause = f" ({why})"
+        # `choosable` is false for the same reason the sentence names one way in: another
+        # preset would be read by the hook that is not there.
+        return {
+            "installed": False,
+            "why": why,
+            "sentence": HOTKEY_DEAD.format(keys=keys, cause=cause),
+            "choosable": False,
+        }
 
     def consent_state(self) -> dict[str, Any]:
         """The brain's question about looking at the screen, as the page reads it."""
