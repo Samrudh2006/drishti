@@ -222,11 +222,15 @@ def check_base_url(vendor: str, url: str) -> None:
         )
 
 
-# Turn limits when the user has not set max_turns. Drive tasks often need
-# more than six turns: 4 of 14 real Drive runs stopped at 6 before finishing.
-# The repeat detector and Esc twice still stop a run that goes nowhere.
-DEFAULT_MAX_TURNS = 6
-DRIVE_MAX_TURNS = 10
+# Turn limits when the user has not set max_turns. Six was too low to finish a real
+# task: 4 of 14 measured Drive runs stopped at six before finishing, and a multi-step
+# task such as "control YouTube and Spotify by voice" is one window and one job at a
+# time. Thirty in Drive and twenty elsewhere, and a run that reaches the cap says so
+# and offers a continue rather than stopping with a number in a log. These are a
+# starting point, not a measurement: a real task that still hits thirty is the signal
+# to raise them. The repeat detector and Esc twice still stop a run that goes nowhere.
+DEFAULT_MAX_TURNS = 20
+DRIVE_MAX_TURNS = 30
 
 
 @dataclass

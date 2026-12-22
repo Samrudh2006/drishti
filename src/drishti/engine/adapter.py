@@ -33,6 +33,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence, TypeVar, cast
 
+from drishti.config import DEFAULT_MAX_TURNS
 from drishti.failures import row as failure_row
 from drishti.redact import redact
 from drishti.brain.loop import BrainConfig
@@ -2313,7 +2314,11 @@ class OurBrain:
             # cannot have two keys.
             control_of=self._control_key,
             min_area=self._min_area(),
-            max_steps=int(getattr(self.config, "max_turns", 6) or 6),
+            # The mode's own cap, which the session and the CLI both put on the config
+            # through `Config.turns_for`. The fallback is the product's default and not
+            # the six this used to be: a config built without a number (a bench, a test)
+            # was silently capped at six while every real run said thirty.
+            max_steps=int(getattr(self.config, "max_turns", 0) or DEFAULT_MAX_TURNS),
             changed=self._changed_since(frame) if live else None,
             # The same window the done check uses: a screen that has not changed yet
             # is waited for rather than concluded about, and a screen that never

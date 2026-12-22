@@ -78,7 +78,7 @@ def test_the_key_env_names_and_base_urls_a_vendor_gets() -> None:
     assert mod.DEFAULT_KEY_ENVS["gemini"] == ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
     assert mod.DEFAULT_BASE_URLS["ollama"] == "http://localhost:11434/v1"
     assert mod.DEFAULT_BASE_URLS["vercel"] == "https://ai-gateway.vercel.sh/v1"
-    assert (mod.DEFAULT_MAX_TURNS, mod.DRIVE_MAX_TURNS) == (6, 10)
+    assert (mod.DEFAULT_MAX_TURNS, mod.DRIVE_MAX_TURNS) == (20, 30)
 
 
 # ------------------------------------------------------------------- the settings
@@ -170,9 +170,9 @@ def test_a_key_env_chosen_later_goes_first_and_only_once() -> None:
 
 def test_drive_gets_more_turns_unless_the_user_set_a_number() -> None:
     c = cfg_mod().Config()
-    assert c.turns_for("drive") == 10
-    assert c.turns_for("background") == 6
-    assert c.turns_for("dry-run") == 6
+    assert c.turns_for("drive") == 30
+    assert c.turns_for("background") == 20
+    assert c.turns_for("dry-run") == 20
     c.max_turns = 3
     assert c.turns_for("drive") == 3
 

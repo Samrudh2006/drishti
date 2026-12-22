@@ -47,7 +47,10 @@ CODE_FIXES: dict[str, str] = {
 # The endings that own their next action: the status is the whole story, so the action is
 # the same whatever the run was doing when it got there.
 STATUS_FIXES: dict[str, str] = {
-    "max_turns": "Say it as smaller steps: one window, one job at a time.",
+    # A cap stop used to blame the person's phrasing - "say it as smaller steps" - and
+    # never said a limit had stopped the run. The ending names the cap and this offers
+    # the way on; the loop resumes the same task on a bare "continue".
+    "max_turns": "Say continue and I'll pick up from here.",
     "timeout": "Say it in smaller steps, or do the slow part yourself and say the rest.",
     "stuck": "Say it again with the window open on the control you want, or do that step yourself.",
     "nothing sent": "Say it again; nothing ran, so the screen is where you left it.",
@@ -59,6 +62,21 @@ STATUS_FIXES: dict[str, str] = {
 # and it says where the detail is, because a step invented for an unclassified failure is
 # a person sent to do the wrong thing with confidence.
 NO_FIX = "Nothing here knows a next step for that one; the run log has the detail."
+
+
+def max_turns_ending(steps: int) -> str:
+    """What a person is told when a run reached the cap without finishing.
+
+    It says which limit stopped it, that nothing was lost, and leaves the next action to
+    `STATUS_FIXES["max_turns"]`, which offers the continue. The number is the run's own
+    cap - a budget stop ends exactly at it - so the limit is findable where it applies
+    instead of only in a constant. A run that reports no count says "the step limit"
+    rather than "after 0 steps".
+    """
+    if steps > 0:
+        unit = "step" if steps == 1 else "steps"
+        return f"I stopped after {steps} {unit} on this task. Nothing is lost; the screen is where I left it."
+    return "I stopped at the step limit on this task. Nothing is lost; the screen is where I left it."
 
 
 def no_key_ending(name: str, env: str) -> str:

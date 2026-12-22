@@ -303,7 +303,7 @@ NO_ANSWER = (
 # The next action each ending carries, spelled out here rather than read from
 # `endings.STATUS_FIXES`: a characterization test that imports the table it checks
 # would pass with the table emptied.
-SMALLER_STEPS = "Say it as smaller steps: one window, one job at a time."
+CARRY_ON = "Say continue and I'll pick up from here."
 SLOWER_PARTS = "Say it in smaller steps, or do the slow part yourself and say the rest."
 ANOTHER_GO = "Say it again with the window open on the control you want, or do that step yourself."
 NOTHING_RAN = "Nothing after the stop ran; say the rest again when you are ready."
@@ -316,8 +316,14 @@ NO_KNOWN_STEP = "Nothing here knows a next step for that one; the run log has th
     [
         (Result("error"), f"Task failed. {NO_KNOWN_STEP}"),
         (Result("error", error="no frame"), f"Task failed: no frame. {NO_KNOWN_STEP}"),
-        (Result("max_turns", turns=1), f"Stopped after 1 turn without finishing. {SMALLER_STEPS}"),
-        (Result("max_turns", turns=3), f"Stopped after 3 turns without finishing. {SMALLER_STEPS}"),
+        (
+            Result("max_turns", turns=1),
+            f"I stopped after 1 step on this task. Nothing is lost; the screen is where I left it. {CARRY_ON}",
+        ),
+        (
+            Result("max_turns", turns=3),
+            f"I stopped after 3 steps on this task. Nothing is lost; the screen is where I left it. {CARRY_ON}",
+        ),
         (Result("timeout"), f"Task exceeded its time limit. {SLOWER_PARTS}"),
         (
             # The shape the repeat guard actually produces: its reason quotes the lines it

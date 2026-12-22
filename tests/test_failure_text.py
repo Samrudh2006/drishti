@@ -27,7 +27,11 @@ class Result:
 
 
 def test_a_failed_call_names_the_model() -> None:
-    text = failure_message(Result("error", error="the model call to openai:gpt-6-luna failed: ConnectError", failed_model="openai:gpt-6-luna"))
+    text = failure_message(
+        Result(
+            "error", error="the model call to openai:gpt-6-luna failed: ConnectError", failed_model="openai:gpt-6-luna"
+        )
+    )
     assert text == "Model call failed (openai:gpt-6-luna): the model call to openai:gpt-6-luna failed: ConnectError"
 
 
@@ -53,12 +57,29 @@ def test_a_failure_with_no_model_named_still_says_it_failed() -> None:
     assert text.endswith(NO_FIX), text
 
 
-def test_the_turn_count_is_the_turns_that_ran() -> None:
-    assert failure_message(Result("max_turns", turns=1)) == (
-        "Stopped after 1 turn without finishing. " + STATUS_FIXES["max_turns"]
+def test_a_cap_stop_names_the_cap_and_offers_a_continue() -> None:
+    """The ending that used to blame the person's phrasing for a limit this build set.
+
+    It counted turns and then said "say it as smaller steps": advice for a request that
+    was too big, which is not what happened, and no way to carry on. A budget stop ends
+    exactly at the cap, so the number it names is that cap.
+    """
+    assert failure_message(Result("max_turns", turns=30)) == (
+        "I stopped after 30 steps on this task. Nothing is lost; the screen is where I left it. "
+        + STATUS_FIXES["max_turns"]
     )
-    assert failure_message(Result("max_turns", turns=6)) == (
-        "Stopped after 6 turns without finishing. " + STATUS_FIXES["max_turns"]
+    assert failure_message(Result("max_turns", turns=1)) == (
+        "I stopped after 1 step on this task. Nothing is lost; the screen is where I left it. "
+        + STATUS_FIXES["max_turns"]
+    )
+    text = failure_message(Result("max_turns", turns=20))
+    assert "20" in text, text
+    assert "smaller steps" not in text, f"the ending blames the person's phrasing again: {text}"
+    assert "continue" in text.lower(), f"the ending offers no way on: {text}"
+    # A run that reports no count still says a limit stopped it, and never "after 0 steps".
+    assert failure_message(Result("max_turns")) == (
+        "I stopped at the step limit on this task. Nothing is lost; the screen is where I left it. "
+        + STATUS_FIXES["max_turns"]
     )
 
 
@@ -68,9 +89,7 @@ def test_a_time_limit_says_so() -> None:
 
 def test_the_repeat_guard_keeps_its_fixed_sentence() -> None:
     """The guard's reason quotes the model's lines, so it is never echoed."""
-    text = failure_message(
-        Result("stuck", error='skipped a third attempt at the same actions: type "[text withheld]"')
-    )
+    text = failure_message(Result("stuck", error='skipped a third attempt at the same actions: type "[text withheld]"'))
     assert text == "Stopped: the same actions kept repeating without progress. " + STATUS_FIXES["stuck"]
     assert "withheld" not in text
 
@@ -81,22 +100,16 @@ def test_any_other_stuck_run_keeps_its_own_reason() -> None:
 
 
 def test_a_stuck_run_with_no_reason_names_no_cause() -> None:
-    assert failure_message(Result("stuck")) == (
-        "Stopped: the task could not make progress. " + STATUS_FIXES["stuck"]
-    )
+    assert failure_message(Result("stuck")) == ("Stopped: the task could not make progress. " + STATUS_FIXES["stuck"])
 
 
 def test_a_stop_is_a_stop() -> None:
-    assert failure_message(Result("stopped", summary="stopped")) == (
-        "Task stopped. " + STATUS_FIXES["stopped"]
-    )
+    assert failure_message(Result("stopped", summary="stopped")) == ("Task stopped. " + STATUS_FIXES["stopped"])
 
 
 def test_an_unverified_run_keeps_the_claim_and_the_reason() -> None:
     text = failure_message(Result("unverified", summary="saved the file", error="the screen did not change"))
-    assert text == (
-        "Task ended without verification: the screen did not change. " + STATUS_FIXES["unverified"]
-    )
+    assert text == ("Task ended without verification: the screen did not change. " + STATUS_FIXES["unverified"])
     note = failure_note(Result("unverified", summary="saved the file"), text)
     assert note == "Not verified: saved the file"
 
