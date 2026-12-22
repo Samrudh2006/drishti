@@ -80,7 +80,7 @@
     </nav>
     <div class="masthead__end">
       <a class="star" href="https://github.com/Samrudh2006/drishti" rel="noopener" aria-label="Star Drishti on GitHub"><img class="mark" src="assets/brand/github-mark-ink.svg?v=8542dc67" alt="" width="16" height="16" decoding="async"><span class="star__t" data-stars>Star</span></a>
-      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.2/Drishti-0.3.2-setup.exe" download="Drishti-0.3.2-setup.exe"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
+      <a class="btn btn--nav" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.3/Drishti-0.3.3-setup.exe" download="Drishti-0.3.3-setup.exe"><span class="btn__lbl">Download<span class="btn__long"> for Windows</span></span></a>
       <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
         <span aria-hidden="true"></span>
       </button>
@@ -105,7 +105,7 @@
           <p class="hero__te" lang="te">చూస్తుంది. చేస్తుంది.</p>
           <p class="hero__lede">Hold <code>Ctrl+Alt+Space</code> and speak in Telugu, Hindi, or English on Windows. It reads the window, asks before risky actions, and clicks controls by <b>name</b>.</p>
           <div class="actions hero__actions">
-            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.2/Drishti-0.3.2-setup.exe" download="Drishti-0.3.2-setup.exe">Download for Windows</a>
+            <a class="btn btn--hero" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.3/Drishti-0.3.3-setup.exe" download="Drishti-0.3.3-setup.exe">Download for Windows</a>
             <a class="btn btn--ghost" href="#limits">Read the limits</a>
           </div>
           <p class="hero__get">One installer, uninstalled the usual way: no autostart, no background service. Use a cloud key or local Ollama (<code>qwen2.5:1.5b</code>). <a href="#download">What it needs</a></p>
@@ -202,14 +202,14 @@
         <p class="sechead__lede">One .exe, published from this repository, with the hash of that exact file beside it. Double-click it and Drishti is installed for this Windows account, with a Start menu entry and an uninstaller in Add or remove programs. It starts its own brain, and nothing phones home.</p>
       </div>
       <div class="dl__row">
-        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.2/Drishti-0.3.2-setup.exe" download="Drishti-0.3.2-setup.exe">Download Drishti-0.3.2-setup.exe</a>
+        <a class="btn btn--dl" href="https://github.com/Samrudh2006/drishti/releases/download/v0.3.3/Drishti-0.3.3-setup.exe" download="Drishti-0.3.3-setup.exe">Download Drishti-0.3.3-setup.exe</a>
         <p class="dl__meta">Windows &middot; 102,337,243 bytes &middot; the click starts the download, it does not open a page.</p>
       </div>
 
       <ol class="dl__steps">
         <li>Run it. It installs for this account under <code>%LOCALAPPDATA%\Programs\Drishti</code>, adds a Start menu entry, and registers an uninstaller in Add or remove programs. It adds nothing that starts by itself: no autostart entry, no scheduled task, no service, and no model. Uninstalling removes what it added and leaves your tasks and settings alone unless you tick the box that says otherwise.</li>
         <li>Windows will warn, because the file is not code-signed: <b>Windows protected your PC</b> appears, and the way past is <b>More info</b>, then <b>Run anyway</b>. If Explorer blocked the download instead, right-click the file, choose <b>Properties</b>, tick <b>Unblock</b>, then <b>OK</b>.</li>
-        <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">3fe001f3186b7ae0fa79beec76bda8bda3dde9c4809a343d96cd5fd7c1b2f78a</code>, and <code>certutil -hashfile Drishti-0.3.2-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.3.2" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
+        <li>Check the download first if you want to: its SHA-256 is <code class="dl__hash">291cc2651caa12f4c3bda9bbe401694f6bb1b51461b83c806ed243cc553bcc2f</code>, and <code>certutil -hashfile Drishti-0.3.3-setup.exe SHA256</code> prints the same line. <a href="https://github.com/Samrudh2006/drishti/releases/tag/v0.3.3" rel="noopener">The release notes</a> record what was measured on a Windows runner for this build: the install, the Add or remove programs entry, the installed program starting, and an uninstall that leaves a planted data file in place.</li>
       </ol>
 
       <p class="dl__or">Model choice: use any cloud key (OpenRouter, Gemini, OpenAI) or run locally with Ollama and a small non-thinking model — <code>qwen2.5:1.5b</code> (~986 MB) responded in ~1.5 s warm per turn on an 8 GB CPU-only Windows laptop. Without a key or local server, the brain says so itself:</p>
@@ -244,7 +244,7 @@
     <div class="wrap">
       <div class="statrow__row">
         <div class="stat"><b>9,562</b><span>tests in suite, collected at d5e104a7</span></div>
-        <div class="stat"><b>v0.3.2</b><span>Windows installer</span></div>
+        <div class="stat"><b>v0.3.3</b><span>Windows installer</span></div>
         <div class="stat"><b>MIT</b><span>ours, and the engine&rsquo;s</span></div>
         <div class="stat"><b>Windows</b><span>the client it drives</span></div>
       </div>
@@ -256,7 +256,7 @@
         <div class="fig__row fig__row--sub"><span class="fig__lab">9,562 tests collected at d5e104a7</span><span class="fig__val">measured locally, not in CI</span></div>
         <figcaption id="fig-tests-cap"><code>pytest --collect-only -q</code> at <code>d5e104a7</code> reports 9,562 tests collected in <code>tests/</code> with no collection errors. On Linux, the same tree runs 9,272 passing, 117 skipped and 3 expected failures, and 22 that fail: they are known and pre-existing, they are in the local-model and vision-tier paths, and they are named in the run log rather than counted as passing here.</figcaption>
       </figure>
-      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, on read FLEURS sentences and on telephone-band conversation, and it is on by default; both numbers and the conditions behind them are below. The published v0.3.2 installer carries it: its brain is built on Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip. The weights are fetched on first use rather than shipped inside it. v0.1.3 predated the move, and its brain was Python 3.11, so it sent speech to the hosted recogniser. Real-laptop baseline runs live in <code>docs/hand-drive.md</code> and <code>docs/real-laptop-evidence.md</code>.</p>
+      <p class="statrow__note">The Telugu recogniser has been measured on real Telugu audio, on read FLEURS sentences and on telephone-band conversation, and it is on by default; both numbers and the conditions behind them are below. The published v0.3.3 installer carries it: its brain is built on Python 3.13 with the speech extra, and the release records the frozen exe hearing a Telugu clip. The weights are fetched on first use rather than shipped inside it. v0.1.3 predated the move, and its brain was Python 3.11, so it sent speech to the hosted recogniser. Real-laptop baseline runs live in <code>docs/hand-drive.md</code> and <code>docs/real-laptop-evidence.md</code>.</p>
     </div>
   </section>
 
@@ -468,7 +468,7 @@
         </div>
         <div>
           <dt><span class="dot dot--no"></span> Offline speech</dt>
-          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The published v0.3.2 installer carries that runtime, with the weights fetched on first use rather than shipped inside it; v0.1.3 predated it and sent speech to the hosted recogniser. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
+          <dd>Speech runs on your machine once the model is downloaded, including the Telugu and Hindi models, which are on by default and need no key. The published v0.3.3 installer carries that runtime, with the weights fetched on first use rather than shipped inside it; v0.1.3 predated it and sent speech to the hosted recogniser. Your own model can be plugged in through the <code>command</code> backend without touching our code.</dd>
         </div>
         <div>
           <dt><span class="dot dot--wait"></span> Sheets and documents</dt>
