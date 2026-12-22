@@ -596,7 +596,13 @@ def test_speech_routes_use_the_brains_report_and_the_configured_stt_key(monkeypa
     assert "186 MB" in missing["detail"]
     local = setup.speech_state(cfg, read=lambda _: ["whisper:small ready", "parakeet:v3 ready"])
     assert local["kind"] == "local"
-    assert "parakeet:v3 on this PC" in local["detail"]
+    # The sentence is for a person, so it says where speech runs and that it needs no key.
+    # It used to name the internal spec - "Voice uses swanada:te on this PC" - and a model
+    # name is not something a person who double-clicked an installer can act on.
+    assert "runs on this PC" in local["detail"], local["detail"]
+    assert "no key" in local["detail"], local["detail"]
+    for spec in ("parakeet:v3", "whisper:small", "swanada:te"):
+        assert spec not in local["detail"], f"{spec!r} is an internal name on a screen for a person: {local['detail']}"
     assert "command" not in local
     monkeypatch.setenv("DRISHTI_TEST_SPEECH_KEY", "test-only-not-a-real-key")
     hosted = setup.speech_state(cfg, read=not_installed)

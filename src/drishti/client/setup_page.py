@@ -371,6 +371,7 @@ PAGE = """<!doctype html>
   <div id="voiceways">
     <p><b>Understand speech on this PC</b></p>
   <p class="sub" id="voiceroute">Checking voice setup&hellip;</p>
+    <p class="sub" id="voicespeak"></p>
     <div class="row hidden" id="voiceinstall">
       <button class="small" id="voicefetch">Download the speech model</button>
       <span class="note" id="voicenote" role="status"></span>
@@ -534,6 +535,9 @@ const STEP_CARDS = [
   ["card-ready", "rows", "card-hotkey"]
 ];
 let step = 0;
+// A brain that did not start is not a screen that "ends in empty space": the wallpaper is
+// sized for the welcome and ready cards, and behind the error card it bleeds off the edge.
+let brainDown = false;
 
 function stepCards(n) {
   const ids = STEP_CARDS[n].slice();
@@ -549,8 +553,9 @@ function applyStep() {
     if (el.id === "card-consent" || el.id === "card-brain") return;
     el.classList.toggle("hidden", ids.indexOf(el.id) === -1);
   });
-  // The wallpaper belongs to the two screens that end in empty space.
-  document.body.classList.toggle("wall", step === 0 || step === STEP_CARDS.length - 1);
+  // The wallpaper belongs to the two screens that end in empty space, and to neither of
+  // them while the brain is down.
+  document.body.classList.toggle("wall", !brainDown && (step === 0 || step === STEP_CARDS.length - 1));
   document.querySelectorAll("#rail .step").forEach((b, i) => {
     b.classList.toggle("on", i === step);
     b.classList.toggle("done", i < step);
@@ -879,6 +884,7 @@ function render(s) {
   // up and says it, with the two things the person can do - another attempt, and quit.
   const brain = s.brain || {};
   const down = brain.running === false;
+  brainDown = down;
   $("card-brain").classList.toggle("hidden", !down);
   if (down) {
     text("brainsentence", brain.sentence || "Drishti's brain did not start, so nothing can run yet.");
@@ -925,6 +931,13 @@ function render(s) {
   text("hotkeyvalue", (s.hotkey || []).join(" + "));
   const speech = s.speech || {};
   text("voiceroute", speech.detail || "Could not check voice setup. You can still type.");
+  // The chord is the hotkey card's promise, so this reads the same reading it does: a voice
+  // line that told a person to hold three keys on a machine where Windows refused the hook
+  // was the morning's lie in a second place.
+  const chord = (s.hotkey_live || {}).installed;
+  text("voicespeak", chord === false
+    ? "The keys cannot call it on this machine, so click the eye to open Drishti and type there."
+    : (chord === true ? "Hold Ctrl + Alt + Space to speak, or type below." : "Type below."));
   text("hotkeyvoice", speech.detail || "Could not check voice setup. You can still type.");
   text("voicecommand", speech.command || "");
   $("voicecmd").classList.toggle("hidden", !speech.command);

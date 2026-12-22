@@ -297,7 +297,11 @@ def speech_state(
                 "kind": "configured",
                 "detail": "Voice is configured for a hosted service. Offline mode is on. You can still type.",
             }
-        return {"kind": "hosted", "detail": f"Hold Ctrl + Alt + Space to speak. {labels[vendor]} is set up for voice."}
+        # No chord and no model name in this line. The chord is the hotkey card's to promise,
+        # and it reads whether the chord is live before it says anything; a voice line that
+        # told a person to hold three keys on a machine where Windows refused the hook was
+        # the same lie in a second place. The model name is an internal name.
+        return {"kind": "hosted", "detail": f"{labels[vendor]} is set up for voice. You can still type."}
     if vendor == stt.LOCAL_VENDOR:
         return {"kind": "configured", "detail": "Voice is configured to use your local Whisper server."}
     if vendor == "fake":
@@ -309,7 +313,7 @@ def speech_state(
     ready = tuple(line.removesuffix(" ready") for line in lines if line.endswith(" ready"))
     selected, _ = stt.choose_spec(cfg, installed_models=ready)
     if selected in ready:
-        return {"kind": "local", "detail": f"Hold Ctrl + Alt + Space to speak. Voice uses {selected} on this PC."}
+        return {"kind": "local", "detail": "Voice runs on this PC, so it needs no key. You can still type."}
     if not lines:
         return {"kind": "unread", "detail": "Could not check voice setup. You can still type."}
     if "needs-runtime" in lines or "unavailable" in lines:
