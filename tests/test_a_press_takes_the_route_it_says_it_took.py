@@ -277,3 +277,34 @@ def test_the_press_line_names_the_control_it_pressed(monkeypatch: pytest.MonkeyP
     assert "element press: #2" in out, out
     assert "role='button'" in out, out
     assert "title='Count'" in out, out
+
+
+def test_the_printed_table_is_numbered_the_way_the_session_numbers_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    """A plan line's number must be the session's number, not the reader's.
+
+    The reader walks the tree, so a window and the label inside it come before the button
+    beside them; the session moves the roles a person acts on to the front before it
+    numbers anything. A check that prints the reader's order and builds `press #2` from it
+    presses whatever the session put at #2 - run 51039022116's miss, reported as a press
+    that did not reach the control it named.
+    """
+    from drishti.client import __main__ as client_main
+    from drishti.structure import reader as reader_module
+
+    class Row:
+        def __init__(self, role: str, title: str) -> None:
+            self.role = role
+            self.name = title
+
+        def label(self) -> str:
+            return self.name
+
+    raw = [Row("window", "probe"), Row("text", "not pressed"), Row("button", "Press me")]
+    monkeypatch.setattr(reader_module, "read_elements", lambda: raw)
+
+    assert client_main.click_table() == 0
+    printed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("click-table: #")]
+    assert printed[0].endswith("role=button title='Press me'"), printed
+    assert printed[1].endswith("role=window title='probe'"), printed

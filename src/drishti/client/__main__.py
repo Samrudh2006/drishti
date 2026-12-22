@@ -867,18 +867,26 @@ def self_test(args: argparse.Namespace) -> int:
 
 
 def click_table() -> int:
-    """Every element the reader can see, with its number, role and title.
+    """The table a session sends, with its numbers, roles and titles.
 
     A click that matches the button proves nothing about the tie-break unless the label
     carrying the same name is in the table too. This prints the table so a check can say
     whether the tie was exercised or never happened on that control set.
+
+    The NUMBER is the number a plan line has to use, so it is the session's order and not
+    the reader's: `client/app.py` sends `table_payload(actionable(found))`, which moves the
+    roles a person acts on ahead of the structure. Printing the reader's raw order gave a
+    check a number that meant a different control in the session - run 51039022116 built
+    `press #2` from this print, the session's #2 was not the button, the window counted
+    nothing, and the check blamed the press for not reaching the control it named.
     """
     from drishti.client import trouble
 
     try:
+        from drishti.client.ax import actionable
         from drishti.structure.reader import read_elements
 
-        elements = read_elements()
+        elements = actionable(read_elements())
     except Exception as exc:
         print(f"click-table: the reader could not run ({type(exc).__name__}: {exc})", flush=True)
         return trouble.EXIT_OTHER
@@ -1112,7 +1120,11 @@ def check_instruction(args: argparse.Namespace) -> int:
     # Whether a line ran is a separate question, answered by the click and `--require`
     # checks below: this gate is about a run that carried nothing that could change the
     # screen at all.
-    acted = [c for c in report.commands if str(c.get("line", "")).split()[:1][:1] and str(c.get("line", "")).split()[0] in MUTATING]
+    acted = [
+        c
+        for c in report.commands
+        if str(c.get("line", "")).split()[:1][:1] and str(c.get("line", "")).split()[0] in MUTATING
+    ]
     if not acted:
         print(
             "check: fail, nothing was carried out: no line that changes the screen ran, "
@@ -1568,9 +1580,7 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # step this removes is "start a brain in a terminal first", and it removes no other
         # caveat. A brain that will not come up keeps the page open rather than taking the
         # eye away - see `_start_the_brain`.
-        hosted, gave_up = _start_the_brain(
-            args, icon, setup_page, open_setup, brain_reading, brain_again, brain_quit
-        )
+        hosted, gave_up = _start_the_brain(args, icon, setup_page, open_setup, brain_reading, brain_again, brain_quit)
         if gave_up:
             if setup_page is not None:
                 close_setup()
