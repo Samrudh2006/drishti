@@ -159,6 +159,21 @@ def rect_of(hwnd: int) -> tuple[int, int, int, int] | None:
     return int(box.left), int(box.top), int(box.right - box.left), int(box.bottom - box.top)
 
 
+def client_size(hwnd: int) -> tuple[int, int] | None:
+    """The window's client area, when its screen rect cannot be read.
+
+    The press used to fall back to 420x175, which is what the pill's theme draws, against a
+    window the runner measured at 160x96 - so the fallback posted a point outside the window
+    and the click landed nowhere. The size has to be measured, not assumed.
+    """
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    box = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(box)):
+        return None
+    width, height = int(box.right - box.left), int(box.bottom - box.top)
+    return (width, height) if width > 0 and height > 0 else None
+
+
 def press(hwnd: int) -> str:
     """A left click at the middle of the icon. Returns how it pressed, or "" for failure.
 
@@ -172,19 +187,23 @@ def press(hwnd: int) -> str:
     """
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
     box = rect_of(hwnd)
-    if box is not None:
-        _left, _top, width, height = box
+    size = (box[2], box[3]) if box is not None else client_size(hwnd)
+    if size is not None and size[0] > 0 and size[1] > 0:
+        width, height = size
         point = ((height // 2) << 16) | (width // 2)
-        user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point)
+        if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
+            return ""
         user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-        return f"screen point {width // 2},{height // 2} of a {width}x{height} rect"
-    # The pill is 420x175 by its own drawing code; a client point inside that is the middle
-    # of the icon whether or not this session can read where the window is.
+        where = f"window rect {width}x{height}" if box is not None else f"client rect {width}x{height}, no window rect"
+        return f"client point {width // 2},{height // 2} of the {where}"
+    # Nothing about this window can be measured. The drawn size is the last resort and says
+    # so: it is a guess about the pill's theme, and the runner measured 160x96 when the theme
+    # says 420x175, so a press from here is reported as the guess it is.
     point = ((PILL_HEIGHT // 2) << 16) | (PILL_WIDTH // 2)
     if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
         return ""
     user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-    return f"client point {PILL_WIDTH // 2},{PILL_HEIGHT // 2} (no rect readable)"
+    return f"client point {PILL_WIDTH // 2},{PILL_HEIGHT // 2} of the drawn size (nothing measurable)"
 
 
 def browser_processes() -> list[tuple[int, str, str]]:
@@ -395,9 +414,22 @@ def grab_window(hwnd: int, path: Path) -> bool:
             buffer = ctypes.create_string_buffer(width * height * 4)
             if not gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer, ctypes.byref(header), 0):
                 return False
-            image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1)
+            image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1).convert("RGB")
             path.parent.mkdir(parents=True, exist_ok=True)
-            image.convert("RGB").save(path)
+            # A layered window painted with UpdateLayeredWindow answers PrintWindow with one
+            # flat colour: the pill's only picture for weeks was 160x96 of black, which is a
+            # capture that cannot tell "the icon is there" from "the icon is not". When that
+            # happens the screen is grabbed instead - the pill is topmost, so what is on the
+            # screen at its rect is the pill.
+            if len(image.getcolors(maxcolors=1024) or []) <= 1:
+                from PIL import ImageGrab
+
+                screen = ImageGrab.grab(bbox=(_l, _t, _l + width, _t + height))
+                if len(screen.convert("RGB").getcolors(maxcolors=1024) or []) > 1:
+                    screen.convert("RGB").save(path)
+                    return True
+                print(f"(the pill at {_l},{_t} {width}x{height} came back as one flat colour from both PrintWindow and the screen)")
+            image.save(path)
             return True
         finally:
             gdi32.DeleteObject(bitmap)
