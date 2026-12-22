@@ -61,7 +61,10 @@ class CachedControl:
         self.CachedBoundingRectangle = Rect(0, 0, 40, 20)
         self.ControlTypeName = "EditControl"
         self.Name = "live"
-        self.AutomationId = "live"
+        # Not the same string as the name: a control whose Name property is identical to its
+        # AutomationId loses the name, because that is the id read back rather than a word.
+        # This fixture is about which property the read came from, not about naming.
+        self.AutomationId = "id-live"
         self.IsEnabled = False
         self.IsOffscreen = False
         self.BoundingRectangle = Rect(0, 0, 99, 99)

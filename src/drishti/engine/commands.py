@@ -281,6 +281,15 @@ def element_names(el: dict[str, Any]) -> list[str]:
         value = el.get(key)
         if isinstance(value, str) and value.strip():
             names.append(value.strip())
+    # The id is evidence for the machine's risk assessment and never a word spoken to the
+    # person. The reader stopped repeating a control's own id back as its name (a
+    # captionless button arrives from UI Automation with "2001" for a Name and the same
+    # "2001" for an AutomationId), and that decision must not soften the gate: a control
+    # whose AutomationId says "Delete" is as dangerous as one captioned "Delete", and the
+    # row still carries the id, so it is read here for the risk words and nowhere else.
+    eid = el.get("eid")
+    if isinstance(eid, str) and eid.strip() and eid.strip() not in names:
+        names.append(eid.strip())
     if names:
         return names
     ancestor = el.get("ancestor")
