@@ -9,6 +9,15 @@
 # out of the tree when the fault is closed: it is an instrument for one fault, not a fixture.
 name: hammer
 
+permissions:
+  contents: read
+
+# One run per ref: a second [hammer] push replaces the first, because the older loop is
+# chasing a tree nobody is looking at any more.
+concurrency:
+  group: hammer-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -34,6 +43,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
           python-version: "3.11.9"
       - name: install (with the UIA client)
         run: |
@@ -65,9 +76,10 @@ jobs:
 
       - name: keep the breadcrumb either way
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hammer-breadcrumb
           path: evidence/**
           if-no-files-found: warn
+          retention-days: 7
 
