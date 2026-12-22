@@ -806,9 +806,30 @@ class Client:
         # Telugu-first product ended up unable to read a Telugu control name in a picture.
         # A `--stt-language` on the brain's command line is the one source that does not
         # reach this process; the brain's own reader has it.
+        # THE APP THIS CLIENT WAS TOLD TO ACT IN, read as that app. Without it the read
+        # answered about whatever window was in front: the v0.3.4 tag run gave the client
+        # `--target-app drishti-click-probe`, the client opened its own first-run page in a
+        # browser, and the session's table came back as a browser tab strip - row #1 was a
+        # `tab` named `TabView` at (52,61,340,32). The plan pressed that instead of the
+        # probe's button and the window counted nothing. A client bound to one app reads
+        # that app, whatever the person is looking at.
+        root = None
+        find = getattr(reader, "window", None)
+        if self.target_app and callable(find):
+            try:
+                root = find(title_contains=self.target_app)
+            except Exception as exc:  # noqa: BLE001 - a window not found is not a crash
+                root = None
+                try:
+                    from . import applog
+
+                    applog.write(f"elements: no window for {self.target_app!r} ({type(exc).__name__}: {exc})")
+                except Exception:
+                    pass
         read = ocr_read.read_screen(
             reader,
             frame,
+            root=root,
             display=display,
             platform=sys.platform,
             requested=ocr.configured_language(),
