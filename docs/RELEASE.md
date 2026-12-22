@@ -23,6 +23,15 @@ gh api "repos/Samrudh2006/drishti/actions/runs?head_sha=<sha>" \
 
 Merge only when that line says `completed` and `success`.
 
+**A claim scoped to an old commit is not a defence for the current build.** The public
+pages carry sentences about a version and the commit they were checked against:
+`docs/compare.html` says the consent gate was verified in "the v0.2.0 source at
+fa338a6f", and three releases have shipped since. A sentence that was true of one commit
+says nothing about the tree being tagged. Before a release, every claim on a public page
+that names a version or a commit is re-read against the head being released; one that no
+longer holds is fixed or removed, not left standing because it was true when it was
+written.
+
 The gate for a release is the Windows check, not the Linux one:
 
 - `ci` green on the head, Windows jobs included. The Windows lane is the only place the

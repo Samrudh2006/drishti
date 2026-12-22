@@ -439,6 +439,19 @@ class Session:
         self.mode = "dry-run"
         self.modes = {"dry-run"}
         self.consent = False
+        # The instruction this session's own yes was asked for, and whether this session
+        # has answered for itself. An answer given here covers the instruction it was
+        # asked for and nothing else: a line that was already waiting behind the question
+        # is a different instruction and asks for itself. Measured on 22 December - a
+        # second instruction typed while the question was open ran under the answer to
+        # the first, and both tasks started from one yes.
+        self.consent_answered_for = ""
+        self.consent_recorded_here = False
+        # An agreement that was already kept before this session started - a yes from an
+        # earlier run, or `DRISHTI_CONSENT` - covers every instruction in it. Read once,
+        # here, because this session's own `consent.record` writes the same file and
+        # would otherwise be indistinguishable from one that was already there.
+        self.consent_from_before = consent.accepted(self.cfg)
         self._bad_audio_chunk = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool, bool]] = {}
@@ -2504,6 +2517,19 @@ class Session:
             await self.publish_tasks()
             await self._run_next_queued()
             return
+        # A queued instruction asks for itself when its turn comes. The answer that
+        # started the task ahead of it was asked for that instruction, not this one, so
+        # it cannot carry it - and a line typed while the question was open is exactly
+        # how a second instruction used to run under the first one's yes.
+        try:
+            await self.require_consent(candidate.title)
+        except ConsentNeeded as exc:
+            self.stopped.add(candidate.id)
+            self.tasks.stop(candidate.id)
+            await self.not_taken(candidate.title, str(exc))
+            await self.publish_tasks()
+            await self._run_next_queued()
+            return
         nxt = self.tasks.activate(candidate.id)
         if nxt is None:
             return
@@ -4337,6 +4363,20 @@ class Session:
             return True
         return consent.accepted(self.cfg)
 
+    def _answered_here_for_another(self, asking: str) -> bool:
+        """Whether this session's own yes was for a different instruction than `asking`.
+
+        The question is the disclosure, and it is asked for one instruction. Once this
+        session has answered it, that answer carries that instruction and no other; a
+        second instruction asks for itself. An agreement kept from before the session
+        started is not this session's answer and covers every instruction in it.
+        """
+        if not self.consent_recorded_here:
+            return False
+        if consent.forced() == "yes" or self.consent_from_before:
+            return False
+        return asking != self.consent_answered_for
+
     async def require_consent(self, asking: str = "") -> None:
         """Ask once, before the first frame, and refuse to look without a yes.
 
@@ -4349,7 +4389,10 @@ class Session:
         an answer that never came, and a no are all the same answer - the run does not
         look, and says so.
         """
-        if self.consent_given():
+        # The same instruction, after this session's own yes, is not asked twice.
+        if asking and self.consent_recorded_here and asking == self.consent_answered_for:
+            return
+        if self.consent_given() and not self._answered_here_for_another(asking):
             return
         if self.ws is None:
             raise ConsentNeeded(
@@ -4382,6 +4425,10 @@ class Session:
                 if asking
                 else "Screen access was not approved. I did not start the task."
             )
+        # Named before the record, so an instruction that arrives behind this one is a
+        # different instruction and asks for itself rather than riding this answer.
+        self.consent_answered_for = asking
+        self.consent_recorded_here = True
         try:
             consent.record(self.cfg)
         except OSError:
