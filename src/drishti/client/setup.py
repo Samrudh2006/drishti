@@ -58,6 +58,14 @@ HOTKEY_KEYS = ("Ctrl", "Alt", "Space")
 KEY_LABELS = {0x11: "Ctrl", 0x12: "Alt", 0x20: "Space", 0x10: "Shift"}
 
 
+def keys_of(name: str) -> list[str]:
+    """The keys a preset draws, by its name. A name this build does not know is the default."""
+    from .hotkey import DEFAULT_HOTKEY, PRESETS
+
+    preset = PRESETS.get(name) or PRESETS[DEFAULT_HOTKEY]
+    return [KEY_LABELS.get(key, "?") for key in preset.keys]
+
+
 def chosen_hotkey(cfg: Any) -> tuple[str, list[str]]:
     """The hotkey this person chose: its name, and the keys the page draws.
 
@@ -69,7 +77,19 @@ def chosen_hotkey(cfg: Any) -> tuple[str, list[str]]:
     name = str(getattr(cfg, "hotkey", "") or DEFAULT_HOTKEY)
     if name not in PRESETS:
         name = DEFAULT_HOTKEY
-    return name, [KEY_LABELS.get(key, "?") for key in PRESETS[name].keys]
+    return name, keys_of(name)
+
+
+def hook_cause(why: str) -> str:
+    """The Windows error from the hook's own sentence, in the form a card can carry.
+
+    The number is the difference between a policy on this machine and a bug of ours, so it
+    goes in the sentence a person reads rather than only in the state behind it.
+    """
+    found = re.search(r"Windows error (\d+)", why or "")
+    if found:
+        return f" (Windows error {found.group(1)})"
+    return f" ({why})" if why else ""
 
 # The vendors a person can have a key for, in the order the page offers them. The
 # middle name is the environment variable, which is the only place this product
@@ -1096,10 +1116,19 @@ LINK_DROPPED = (
 # refused is a hook for both, so "pick another chord below" was an offer that could not work.
 # The way in that does work is the eye, and the sentence names it and nothing else.
 HOTKEY_DEAD = (
-    "The {keys} chord is not working on this machine, and the double-tap is not either: both "
-    "are read by one keyboard hook, and Windows refused it{cause}. Click the eye to open "
-    "Drishti. If a security tool on this PC blocks keyboard hooks, that is why, and restarting "
-    "Drishti will not change it."
+    "No key calls Drishti on this machine. The {keys} chord and the double-tap are both read "
+    "by one keyboard hook, Windows refused it{cause}, and Windows' own hotkey could not be "
+    "registered either. Click the eye to open Drishti. If a security tool on this PC blocks "
+    "keyboard hooks, that is why, and restarting Drishti will not change it."
+)
+
+# The hook was refused and the chord was registered with Windows itself, so the chord works
+# and the double tap cannot. The card has to draw the keys that work rather than the ones the
+# person chose, or it is telling them to press something that does nothing.
+HOTKEY_TAP_NEEDS_HOOK = (
+    "The double-tap needs a keyboard hook that Windows refused{cause}, so on this machine "
+    "{keys} is what calls Drishti: hold those keys to talk. Click the eye to open Drishti "
+    "instead if you would rather not use the keys."
 )
 
 
@@ -1768,19 +1797,25 @@ class SetupServer:
         if not reading:
             return {"installed": None, "why": "", "sentence": "", "choosable": True}
         installed = bool(reading.get("installed"))
-        keys = " + ".join(chosen_hotkey(self.cfg)[1]) or "hotkey"
+        chosen_name, chosen_keys = chosen_hotkey(self.cfg)
+        keys = " + ".join(chosen_keys) or "hotkey"
         why = str(reading.get("why") or "")
+        route = str(reading.get("route") or "")
+        live = str(reading.get("live") or "")
+        cause = hook_cause(why)
         if installed:
-            return {"installed": True, "why": "", "sentence": "", "choosable": True}
-        # The cause goes in the sentence, not only in the state: the number is the difference
-        # between a policy on this PC and a bug of ours, and the person reading the card is
-        # the one who can act on it.
-        cause = ""
-        found = re.search(r"Windows error (\d+)", why)
-        if found:
-            cause = f" (Windows error {found.group(1)})"
-        elif why:
-            cause = f" ({why})"
+            if route == "registerhotkey" and live and live != chosen_name:
+                # The hook is the only thing the double tap needs, and it is the thing Windows
+                # refused. The chord is registered with Windows itself, so it is the way in -
+                # and the card draws its keys, not the ones the person chose.
+                live_keys = " + ".join(keys_of(live)) or keys
+                return {
+                    "installed": True,
+                    "why": why,
+                    "sentence": HOTKEY_TAP_NEEDS_HOOK.format(keys=live_keys, cause=cause),
+                    "choosable": False,
+                }
+            return {"installed": True, "why": why, "sentence": "", "choosable": True}
         # `choosable` is false for the same reason the sentence names one way in: another
         # preset would be read by the hook that is not there.
         return {

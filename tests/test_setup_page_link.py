@@ -83,11 +83,12 @@ def test_a_chord_that_is_not_installed_is_said_on_the_page(tmp_path) -> None:
     finally:
         server.stop()
     assert live["installed"] is False
-    assert "not working on this machine" in live["sentence"]
+    assert "No key calls Drishti on this machine" in live["sentence"], live["sentence"]
     assert "Click the eye" in live["sentence"]
     assert "Windows error 5" in live["sentence"], live["sentence"]
     assert "another chord" not in live["sentence"], "a chord that the same missing hook would carry"
-    assert "double-tap is not either" in live["sentence"]
+    assert "double-tap" in live["sentence"]
+    assert "registered either" in live["sentence"], "both ways were refused, and the card says so"
     assert live["choosable"] is False
 
 
@@ -100,6 +101,52 @@ def test_a_chord_that_is_installed_says_nothing(tmp_path) -> None:
     assert live["installed"] is True
     assert live["sentence"] == ""
     # The choice stays: with the hook installed, another preset is a preset that works.
+    assert live["choosable"] is True
+
+
+def test_a_chord_registered_without_a_hook_is_the_keys_the_card_draws(tmp_path) -> None:
+    """The double tap needs the hook Windows refused; the chord is registered instead.
+
+    The card must draw the keys that work. A page still showing the double tap would be
+    telling the person to tap twice for a hotkey that is listening for three keys, which is
+    the same deaf product one screen further on.
+    """
+    server = SetupServer(
+        hotkey_live=lambda: {
+            "installed": True,
+            "why": "the keyboard hook could not be installed (Windows error 5)",
+            "route": "registerhotkey",
+            "live": "ctrl+alt+space",
+        }
+    )
+    server.cfg = type("Cfg", (), {"hotkey": "double-ctrl"})()
+    try:
+        live = server.hotkey_live()
+    finally:
+        server.stop()
+    assert live["installed"] is True
+    assert "Windows error 5" in live["sentence"], live["sentence"]
+    assert "Ctrl + Alt + Space" in live["sentence"], live["sentence"]
+    assert "double-tap needs a keyboard hook" in live["sentence"], live["sentence"]
+    assert live["choosable"] is False, "a tap that cannot work was offered again"
+
+
+def test_a_chord_registered_without_a_hook_says_nothing_when_it_is_the_one_chosen(tmp_path) -> None:
+    """The default chord, registered with Windows itself, is a working way in: no caveat."""
+    server = SetupServer(
+        hotkey_live=lambda: {
+            "installed": True,
+            "why": "the keyboard hook could not be installed (Windows error 5)",
+            "route": "registerhotkey",
+            "live": "ctrl+alt+space",
+        }
+    )
+    try:
+        live = server.hotkey_live()
+    finally:
+        server.stop()
+    assert live["installed"] is True
+    assert live["sentence"] == "", live["sentence"]
     assert live["choosable"] is True
 
 

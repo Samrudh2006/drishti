@@ -179,6 +179,32 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-DisplayResolution
+      # The way in when Windows refuses the keyboard hook. No runner refuses one, so the
+      # refusal is forced with DRISHTI_FORCE_HOOK_REFUSED=1; everything after it is real -
+      # RegisterHotKey on this machine, a WM_HOTKEY from really injected keys, the release
+      # poll, and the combination given back. Without this the fallback would first run on a
+      # person's machine, which is the one place a never-fired path must not be debugged.
+      - name: the way in when the keyboard hook is refused
+        shell: pwsh
+        run: |
+          $env:DRISHTI_FORCE_HOOK_REFUSED = "1"
+          python scripts/ci/hotkey_fallback_check.py --report hotkey-fallback.txt
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content hotkey-fallback.txt -ErrorAction SilentlyContinue
+            throw "the RegisterHotKey fallback did not work"
+          }
+      - name: what the fallback check said
+        if: always()
+        shell: pwsh
+        run: Get-Content hotkey-fallback.txt -ErrorAction SilentlyContinue
+      - name: keep the fallback report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: hotkey-fallback
+          path: hotkey-fallback.txt
+          if-no-files-found: warn
       # DRISHTI_ENGINE=ours names our engine explicitly. It has been the default since
       # afa4b34, and naming it keeps this job independent of what the default does next.
       # The done check is on by default now, so this run answers the question that
