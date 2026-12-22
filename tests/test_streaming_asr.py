@@ -10,7 +10,6 @@ files, no clock.
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from drishti.audio.streaming_asr import Partial, StreamingConfig, StreamingTranscriber
 
