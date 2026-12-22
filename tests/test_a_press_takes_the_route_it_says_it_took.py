@@ -19,6 +19,7 @@ What is held down here:
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -308,3 +309,34 @@ def test_the_printed_table_is_numbered_the_way_the_session_numbers_it(
     printed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("click-table: #")]
     assert printed[0].endswith("role=button title='Press me'"), printed
     assert printed[1].endswith("role=window title='probe'"), printed
+
+
+def test_a_working_press_is_seen_in_the_row_it_changed() -> None:
+    """The press's own change check has to read the row it compares.
+
+    Every row in a session's table is a dict, and `_element_state` read attributes off it:
+    "" for every name, True for every flag, so the state before and after a press was the
+    same empty tuple. Run 51042146191 invoked the probe's button, the button's title went
+    from "Press me" to "pressed 1", the check said "the control looks the same afterwards"
+    and the run pressed it again - the window counted two presses for one plan line.
+    """
+    from drishti.engine.adapter import OurBrain
+
+    def table_with(title: str) -> Any:
+        return parse_table(
+            {
+                "table": "t1",
+                "frame_seq": 1,
+                "frame": [640, 480],
+                "elements": [{"n": 2, "role": "button", "title": title, "x": 10, "y": 10, "w": 20, "h": 20}],
+            }
+        )
+
+    stub = SimpleNamespace(elements=table_with("Press me"))
+    before = OurBrain._element_state(stub, 2)
+    stub.elements = table_with("pressed 1")
+    after = OurBrain._element_state(stub, 2)
+
+    assert before != ("", "", "", True, "", ()), f"the row was read as nothing: {before}"
+    assert "Press me" in before, before
+    assert before != after, "a changed title was not seen as a change"
