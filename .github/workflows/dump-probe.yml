@@ -1,0 +1,66 @@
+# Does this runner write a dump when a process dies of an access violation?
+#
+# The shard's two deaths on 22 December left death.json, an empty faulthandler stream and no
+# dump, although LocalDumps is configured in the job and the folder is uploaded - the upload
+# step said "No files were found with the provided path". That silence is only readable once
+# the mechanism itself has been measured on this runner, which is what this workflow does.
+#
+# The crash is the fault's shape: an access violation on a thread CreateThread made, inside
+# the callback that thread called, not an exception on Python's main thread. A probe that
+# proves the mechanism with a different kind of crash proves the wrong thing.
+#
+# It is not a gate. It is one question asked on demand, and it comes out of the tree when the
+# answer stops mattering: the answer is in the artifact and in the step that names it.
+name: dump-probe
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dump-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  # Any branch, because the question is about the runner and not about the change. The job's
+  # own `if` decides, so a push without the marker costs nothing.
+  push:
+
+jobs:
+  probe:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[dump-probe]')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          cache: pip
+          cache-dependency-path: pyproject.toml
+          python-version: "3.11.9"
+      # The same key the shard job writes, so the probe answers for the job that crashes.
+      - name: Windows writes a dump when the interpreter dies
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value "$env:RUNNER_TEMP\dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -Value 4 -PropertyType DWord -Force | Out-Null
+      - name: die of an access violation on a native thread
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python scripts/ci/dump_probe.py --die
+          Write-Host "dump probe: the process exited with $LASTEXITCODE, which should be 0xC0000005"
+      - name: say whether a dump appeared
+        shell: pwsh
+        run: python scripts/ci/dump_probe.py --check "$env:RUNNER_TEMP\dumps" --wait 30
+      - name: the dump, either way
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dump-probe
+          path: ${{ runner.temp }}/dumps
+          if-no-files-found: warn
+          retention-days: 7
