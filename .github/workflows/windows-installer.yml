@@ -131,6 +131,20 @@ jobs:
             if (-not $notepad.HasExited) { $notepad.Kill() }
           }
 
+      - name: a plan line naming a control reaches it on the packaged exe
+        # THE PRESS, ON THE ARTIFACT THAT IS PUBLISHED. `client-exe` proves it on a build
+        # from a checkout; this job publishes an installer, and a release that cannot
+        # press the control it names is the one thing a person would judge it on. The
+        # check builds its own probe window, runs one plan line `press #N` with the brain
+        # in the loop, and reads the window's own press counter: the count has to move by
+        # exactly one, and the client's answer has to name the control it pressed.
+        # Run 51053564441 is the first green of this step, on a checkout build.
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          python -u scripts/ci/client_press_named_control_check.py --exe dist/drishti-client.exe 2>&1 | Tee-Object -FilePath client-press-named.log
+          if ($LASTEXITCODE -ne 0) { throw "a plan line naming a control did not reach it, or the window counted the wrong number of presses" }
+
       - name: the packaged client can hear (its microphone runtime loads inside the exe)
         # A build whose microphone is not proved is a build that fails at the first thing a
         # person does after they have set a model up. sounddevice is a base dependency now, and
