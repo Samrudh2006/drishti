@@ -41,14 +41,16 @@ def test_nothing_is_decoded_before_a_chunk_of_audio():
 
 
 def test_each_chunk_is_published_once_and_in_order():
-    transcriber, _prompts = make(["one", "two", "three"])
+    transcriber, _prompts = make(["one", "two"])
     transcriber.push(chunk(2.0))
     first = transcriber.decode()
     assert first is not None and first.text == "one"
     transcriber.push(chunk(2.0))
     second = transcriber.decode()
     assert second is not None and second.text == "one two"
-    assert transcriber.finish().text == "one two three"
+    # Nothing is left in the buffer, so the finish is the same text, marked final.
+    final = transcriber.finish()
+    assert final.text == "one two" and final.is_final is True
 
 
 def test_audio_is_not_decoded_twice():
