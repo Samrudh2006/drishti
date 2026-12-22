@@ -50,7 +50,14 @@ def test_off_windows_it_refuses_instead_of_pretending() -> None:
 def test_a_real_window_becomes_click_through_and_uncapturable() -> None:
     import tkinter as tk
 
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        # The same allowance the test below carries, and for the same reason: this Python
+        # has no usable Tcl/Tk runtime, so there is no real window to ask. It is a gap in
+        # the machine, not in the product, and it is named here so it reads as a skip in
+        # the report rather than as a failure of the overlay.
+        pytest.skip(f"Tcl/Tk is unavailable here: {exc}"[:200])
     try:
         applied = overlay.prepare_tk_window(root)
         assert applied is not None

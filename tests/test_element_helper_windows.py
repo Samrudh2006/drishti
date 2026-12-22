@@ -13,6 +13,7 @@ could not prove and which test proves the half that does not need a desktop.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import sys
@@ -20,6 +21,7 @@ import time
 
 import pytest
 
+from tests.tk_guard import no_tk_said
 from tests.uia_client import require_client
 
 pytestmark = pytest.mark.windows
@@ -94,6 +96,106 @@ root.after(60000, root.destroy)
 root.mainloop()
 '''
 
+# The Tk leg above cannot run on a machine whose Tcl/Tk is not usable, and that left the
+# guard silent exactly where the runner needed it. This is the leg that does not need a
+# toolkit: a real Win32 window, built by user32 in a child process, with one BUTTON that has
+# no caption. The button was the first guess and it is not the nameless control: measured on
+# run 50890569879, UIA publishes a captionless button's control id as its name, so it came
+# back as "2001". What comes back with no name at all is the window's own client area, which
+# is a real element of a real window and is not something built to suit the test. That is
+# what the test asserts on.
+NAMELESS_TITLE = "drishti-nameless-probe"
+
+NAMELESS_APP = '''
+import ctypes
+from ctypes import wintypes
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT,
+                             wintypes.WPARAM, wintypes.LPARAM)
+
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+]
+user32.DefWindowProcW.restype = ctypes.c_ssize_t
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetMessageW.restype = ctypes.c_int
+user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND,
+                               wintypes.UINT, wintypes.UINT]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+
+WS_OVERLAPPEDWINDOW = 0x00CF0000
+WS_CHILD, WS_VISIBLE, WS_TABSTOP = 0x40000000, 0x10000000, 0x00010000
+BS_PUSHBUTTON = 0x00000000
+SW_SHOW = 5
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT), ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+def proc(hwnd, msg, wparam, lparam):
+    if msg == 0x0002:  # WM_DESTROY
+        user32.PostQuitMessage(0)
+        return 0
+    return int(user32.DefWindowProcW(hwnd, msg, wparam, lparam))
+
+
+def main():
+    hinstance = kernel32.GetModuleHandleW(None)
+    klass = WNDCLASSW()
+    klass.lpfnWndProc = WNDPROC(proc)
+    klass.hInstance = hinstance
+    klass.hbrBackground = wintypes.HBRUSH(6)
+    klass.lpszClassName = "DrishtiNamelessProbe"
+    if not user32.RegisterClassW(ctypes.byref(klass)):
+        raise SystemExit("RegisterClassW refused")
+
+    hwnd = user32.CreateWindowExW(
+        0, "DrishtiNamelessProbe", "drishti-nameless-probe", WS_OVERLAPPEDWINDOW,
+        240, 160, 320, 180, None, None, hinstance, None,
+    )
+    if not hwnd:
+        raise SystemExit("CreateWindowExW gave no window")
+
+    # No caption, no AutomationId, no help text: the one control in this window has no name
+    # for Windows to publish, which is the case the reader has to survive.
+    user32.CreateWindowExW(0, "BUTTON", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                           20, 40, 120, 32, hwnd, 2001, hinstance, None)
+
+    user32.ShowWindow(hwnd, SW_SHOW)
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.TranslateMessage(ctypes.byref(msg))
+        user32.DispatchMessageW(ctypes.byref(msg))
+
+
+main()
+'''
+
+
+def _window_exists(title: str) -> bool:
+    """Whether a window with exactly this title is on the desktop yet."""
+    return bool(ctypes.WinDLL("user32", use_last_error=True).FindWindowW(None, title))
+
+
+# The recogniser lives in `tests/tk_guard.py` so that the decision can be proved on a box
+# whose Tcl/Tk works, by pointing TCL_LIBRARY at nothing: see tests/test_tk_guard.py. It
+# used to be a tuple of strings here, and it knew "Can't find a usable init.tcl" but not
+# "Cannot find a usable init.tcl", which is what this machine's Python actually says.
+
 
 def _skip_no_desktop(what: str) -> None:
     pytest.skip(
@@ -142,7 +244,13 @@ def probe_window(tmp_path):
 
 @pytest.fixture
 def tk_probe_window(tmp_path):
-    """The toolkit that publishes boxes and no words: the case the reader must not invent for."""
+    """The toolkit that publishes boxes and no words: the case the reader must not invent for.
+
+    When this machine's Tcl/Tk is not usable the child says so in its own words and the leg
+    skips with that reason in the log. It does not fail - a missing toolkit is not a fault in
+    the reader - and it does not pass either: the skip is reported, so the shard log says this
+    leg did not run, and the native leg below is the one that ran the guard on that machine.
+    """
     import subprocess
 
     if sys.platform != "win32":
@@ -150,13 +258,145 @@ def tk_probe_window(tmp_path):
     require_client()
     script = tmp_path / "helper_probe_window.py"
     script.write_text(TK_APP, encoding="utf-8")
-    process = subprocess.Popen([sys.executable, str(script)])  # noqa: S603 - fixed argv, no shell
+    errors = (tmp_path / "helper_probe_window.err").open("wb")
+    process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, str(script)], stderr=errors
+    )
     try:
-        time.sleep(3.0)
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if _window_exists(TITLE) or process.poll() is not None:
+                break
+            time.sleep(0.25)
+        if not _window_exists(TITLE):
+            errors.close()
+            said = (tmp_path / "helper_probe_window.err").read_text(
+                encoding="utf-8", errors="replace"
+            )
+            if no_tk_said(said):
+                last = said.strip().splitlines()[-1][:200] if said.strip() else "(it said nothing)"
+                pytest.skip(
+                    "this machine has no usable Tcl/Tk, so the toolkit that publishes boxes and no "
+                    "words could not be opened here; the guard ran in its native leg instead "
+                    "(test_a_native_control_with_no_name_comes_back_nameless_and_counted). The child "
+                    f"said: {last}"
+                )
+            pytest.fail(
+                "the Tk probe window never appeared and the child did not say Tcl/Tk was missing, "
+                f"so this is a real failure of the probe; it said: {said[-400:] or '(nothing)'}"
+            )
         yield
     finally:
         process.terminate()
-        process.wait(timeout=10)
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover - a hung fixture
+            process.kill()
+        if not errors.closed:
+            errors.close()
+
+
+@pytest.fixture
+def nameless_probe_window(tmp_path):
+    """A real Win32 control with no name of its own, in a window another process owns."""
+    import subprocess
+
+    if sys.platform != "win32":
+        _skip_no_desktop("that a control Windows gives no name comes back as a box with no words")
+    require_client()
+    script = tmp_path / "nameless_probe_window.py"
+    script.write_text(NAMELESS_APP, encoding="utf-8")
+    errors = (tmp_path / "nameless_probe_window.err").open("wb")
+    process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
+        [sys.executable, str(script)], stderr=errors
+    )
+    try:
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if _window_exists(NAMELESS_TITLE) or process.poll() is not None:
+                break
+            time.sleep(0.25)
+        if not _window_exists(NAMELESS_TITLE):
+            errors.close()
+            said = (tmp_path / "nameless_probe_window.err").read_text(
+                encoding="utf-8", errors="replace"
+            )
+            pytest.fail(
+                "the nameless probe window never appeared on the desktop, so there was no control "
+                f"to read; the probe process said: {said[-400:] or '(nothing)'}"
+            )
+        yield
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:  # pragma: no cover - a hung fixture
+            process.kill()
+        if not errors.closed:
+            errors.close()
+
+
+def test_a_native_control_with_no_name_comes_back_nameless_and_counted(
+    nameless_probe_window, tmp_path
+) -> None:
+    """A real element Windows gives no name is a box with no words, and it is counted.
+
+    This is the leg that runs on a machine whose Tcl/Tk is dead, so the guard against the
+    reader inventing a name has teeth there too.
+
+    What Windows actually does, measured on run 50890569879: a BUTTON with no caption, no
+    AutomationId and no help text does NOT come back nameless - UIA publishes its control id
+    as the name, "2001" in this window, which is the same thing it does for a button whose
+    caption is a symbol. So a captionless button is not a control with an empty name, and
+    claiming it as one would be the mistake this file exists to avoid. What is genuinely
+    nameless in a real Win32 window is the window's own client area: the walk returns it with
+    a box and no name at all, and the reader counts it. That is what this leg asserts on -
+    that such an element comes back with a box and no words, that the reader's own count of
+    nameless controls matches the table it returned, and that no element carries a name
+    assembled from its class, its role or the window it sits in.
+
+    The print names every element and its role, so the next reader can see which one it was
+    rather than trusting this docstring.
+    """
+    from drishti.structure.elements import tree_from_json
+    from drishti.structure.reader_process import ProcessReader
+
+    dumped = tmp_path / "nameless.json"
+    reader = ProcessReader()
+    try:
+        summary = reader.dump(str(dumped), NAMELESS_TITLE)
+    finally:
+        reader.close()
+
+    found = tree_from_json(json.loads(dumped.read_text(encoding="utf-8")))
+    names = [element.name for element in found]
+    table = [(element.role, element.name) for element in found]
+    print(
+        f"\nnative nameless table: {len(found)} elements, unnamed {summary['unnamed']}, "
+        f"table {table[:12]}"
+    )
+    assert found, "the nameless probe window produced no elements at all"
+    assert names[0] == NAMELESS_TITLE, f"the window itself is not named: {names[:5]}"
+
+    nameless = [element for element in found if not element.name]
+    assert nameless, (
+        "every element in the table had a name, so the control with no caption was either "
+        f"missed or given one: {names[:12]}"
+    )
+    assert all(element.rect is not None for element in nameless), (
+        "a control with no name came back with no box either, so nothing could act on it: "
+        f"{[(element.role, element.rect) for element in nameless]}"
+    )
+    assert summary["unnamed"] == len(nameless), (
+        "the reader's count of nameless controls does not match the table it returned: "
+        f"{summary['unnamed']} against {len(nameless)}"
+    )
+
+    inventions = {"button", "push button", "unnamed", "unknown", "control", NAMELESS_TITLE}
+    for element in found:
+        assert (element.name or "").strip().lower() not in inventions - {NAMELESS_TITLE}, (
+            f"the reader gave a nameless control a name of its own making: {element.name!r}"
+        )
 
 
 def test_a_toolkit_that_publishes_no_names_is_a_table_of_boxes_and_the_reader_counts_them(
