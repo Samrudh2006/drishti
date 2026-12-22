@@ -18,6 +18,7 @@ proves the mechanism with a different kind of crash proves the wrong thing.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -25,48 +26,44 @@ from pathlib import Path
 WINDOWS_ONLY = "the dump mechanism is Windows Error Reporting's, so this needs Windows"
 
 
+def sigsegv() -> int:
+    """Die of a real access violation, raised in native code and not through ctypes."""
+    import faulthandler
+
+    print("dump probe: about to fault in native code, in this process", flush=True)
+    # Private to faulthandler and undocumented, which is why mypy cannot see it: it raises a
+    # real SIGSEGV from C rather than through ctypes, which is the whole point here.
+    faulthandler._sigsegv()  # type: ignore[attr-defined]
+    return 2
+
+
 def die() -> int:
-    """Raise an access violation on a thread CreateThread made, and do not come back."""
+    """Start a child that dies of an access violation, and say which code it died with.
+
+    The child is a separate process on purpose. Three attempts to fault inside this one were
+    all translated into Python exceptions and the callback returned: a NULL write through a
+    ctypes pointer, ctypes.memmove, and a call to address zero. A fourth, RaiseException with
+    the fault's own code, came back as `OSError: exception: access violation reading 0x0`
+    printed as "Exception ignored on calling ctypes callback function". ctypes absorbs a
+    structured exception raised inside anything it calls, so a real access violation cannot be
+    staged from Python at all.
+
+    That answers one question about the shard on its own: a fault inside a ctypes callback
+    would have been translated, so the shard's death is not in one. What is left to measure is
+    the process boundary, which is also where the shard dies - windows_shard.py runs the suite
+    in a child - so the probe crashes a child of its own and reads its exit code.
+    """
     if sys.platform != "win32":
         print(f"dump probe: {WINDOWS_ONLY}")
         return 2
-    import ctypes
-    from ctypes import wintypes
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
-    thread_proc = ctypes.WINFUNCTYPE(wintypes.DWORD, ctypes.c_void_p)  # type: ignore[attr-defined]
-
-    def body(_param: int) -> int:
-        print("dump probe: inside the native thread's callback, about to fault inside native code", flush=True)
-        # Three earlier attempts were translated into Python exceptions and the callback
-        # returned: a NULL write through a ctypes pointer, ctypes.memmove, and a call to address
-        # zero. ctypes catches a structured exception raised inside anything it calls and raises
-        # OSError instead, so a real access violation cannot be staged from Python at all - which
-        # is itself the answer to one question about the shard: a fault inside a ctypes callback
-        # would have been translated, so the shard's death is not in one.
-        #
-        # What is left is the path WER actually keys on: an unhandled exception raised on a
-        # native thread, with the fault's own code. RaiseException is native, the thread is one
-        # CreateThread made, and nothing in Python sees it.
-        kernel32.RaiseException.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
-        kernel32.RaiseException(0xC0000005, 0, 0, None)
-        return 0
-
-    # Held in a local that outlives the wait: a trampoline freed while the thread is still
-    # inside it would be a second, unrelated way to die, and this probe is about the dump.
-    proc = thread_proc(body)
-    kernel32.CreateThread.argtypes = [ctypes.c_void_p, ctypes.c_size_t, thread_proc, ctypes.c_void_p,
-                                      wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-    kernel32.CreateThread.restype = wintypes.HANDLE
-    thread_id = wintypes.DWORD()
-    handle = kernel32.CreateThread(None, 0, proc, None, 0, ctypes.byref(thread_id))
-    if not handle:
-        print(f"dump probe: CreateThread failed, error {ctypes.get_last_error()}")  # type: ignore[attr-defined]
+    print("dump probe: starting a child that dies of an access violation", flush=True)
+    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--sigsegv"], check=False)
+    code = done.returncode & 0xFFFFFFFF
+    print(f"dump probe: the child exited with 0x{code:08x}")
+    if code != 0xC0000005:
+        print("dump probe: that is not the fault's own code, so this measured something else")
         return 2
-    print(f"dump probe: native thread {thread_id.value} started; waiting for it to fault", flush=True)
-    kernel32.WaitForSingleObject(handle, 30_000)
-    print("dump probe: the thread returned without faulting, which is a bug in the probe")
-    return 2
+    return 0
 
 
 def check(folder: Path, wait_s: float) -> int:
@@ -91,10 +88,13 @@ def check(folder: Path, wait_s: float) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--die", action="store_true", help="crash this process on a native thread")
+    parser.add_argument("--die", action="store_true", help="start a child that dies of an access violation")
+    parser.add_argument("--sigsegv", action="store_true", help="die here, in native code")
     parser.add_argument("--check", type=Path, help="say whether a dump appeared in this folder")
     parser.add_argument("--wait", type=float, default=30.0, help="seconds to wait for the dump")
     args = parser.parse_args(argv)
+    if args.sigsegv:
+        return sigsegv()
     if args.die:
         return die()
     if args.check is not None:
