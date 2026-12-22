@@ -166,13 +166,7 @@ def key_lparam(msg: int, scan: int, extended: bool) -> int:
     silent failure this packing exists to avoid.
     """
     up = 1 if msg == WM_KEYUP else 0
-    return (
-        1
-        | ((scan & 0xFF) << 16)
-        | ((1 if extended else 0) << 24)
-        | (up << 30)
-        | (up << 31)
-    )
+    return 1 | ((scan & 0xFF) << 16) | ((1 if extended else 0) << 24) | (up << 30) | (up << 31)
 
 
 def wheel_wparam(delta: int) -> int:
@@ -399,8 +393,7 @@ class Poster:
             there = self.desk.name(handle)
             return (
                 None,
-                f"the point ({x:.0f}, {y:.0f}) is over {there or 'another window'}, "
-                f"not {self.target.name}",
+                f"the point ({x:.0f}, {y:.0f}) is over {there or 'another window'}, not {self.target.name}",
             )
         return handle, ""
 
@@ -628,9 +621,15 @@ def honest(observed: dict[str, object]) -> str:
     pointer = str(observed.get("pointer") or "")
     window = str(observed.get("window") or "")
     because = str(observed.get("because") or "")
+    route = str(observed.get("route") or "")
+    if route == "invoke":
+        # The control pressed itself. Saying "posted" here would be the same sentence for
+        # two different mechanisms, and the difference is the whole point of the fix.
+        return "invoked the control's own action; no pointer moved, no focus taken"
     if pointer == "untouched":
         where = f" to {window}" if window else ""
-        return f"posted{where}; no pointer moved, no focus taken"
+        why = f", because {route}" if route else ""
+        return f"posted{where}{why}; no pointer moved, no focus taken"
     if pointer == "moved":
         why = f" ({because})" if because else ""
         return f"took the mouse and the keyboard{why}; the real pointer moved"
@@ -641,8 +640,11 @@ def short_honest(observed: dict[str, object]) -> str:
     """The pill's version of `honest`: one line, in the row's own small type."""
     pointer = str(observed.get("pointer") or "")
     because = str(observed.get("because") or "")
+    route = str(observed.get("route") or "")
+    if route == "invoke":
+        return "the control pressed itself"
     if pointer == "untouched":
-        return "no pointer moved"
+        return "no pointer moved, and the control has no press of its own" if route else "no pointer moved"
     if pointer == "moved":
         return f"took the mouse: {because}" if because else "took the mouse"
     return ""

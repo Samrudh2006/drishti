@@ -223,6 +223,16 @@ def _invoke(request: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "v": VERSION, "invoked": bool(invoked), "why": why}
 
 
+def _invoke_at(request: dict[str, Any]) -> dict[str, Any]:
+    """Ask the control under a screen point to press itself, in the process that walks."""
+    from .uia_win import invoke_at_point
+
+    x = int(request.get("x") or 0)
+    y = int(request.get("y") or 0)
+    invoked, why = invoke_at_point(x, y)
+    return {"ok": True, "v": VERSION, "invoked": bool(invoked), "why": why}
+
+
 def _ping() -> dict[str, Any]:
     return {
         "ok": True,
@@ -238,6 +248,8 @@ def _answer(op: str, request: dict[str, Any]) -> dict[str, Any]:
         return _ping()
     if op == "invoke":
         return _invoke(request)
+    if op == "invoke_at":
+        return _invoke_at(request)
     if op == "windows":
         return _windows()
     if op == "read":
@@ -271,7 +283,10 @@ def serve(requests: BinaryIO, answers: BinaryIO) -> int:
         try:
             request = json.loads(text)
         except ValueError:
-            _write(answers, {"ok": False, "v": VERSION, "kind": "protocol", "message": "a request is one JSON object on one line"})
+            _write(
+                answers,
+                {"ok": False, "v": VERSION, "kind": "protocol", "message": "a request is one JSON object on one line"},
+            )
             continue
         if not isinstance(request, dict):
             _write(answers, {"ok": False, "v": VERSION, "kind": "protocol", "message": "a request is a JSON object"})

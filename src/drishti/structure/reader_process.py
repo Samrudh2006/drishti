@@ -332,6 +332,16 @@ class ProcessReader:
         answer = self._ask("invoke", name=str(name), title=str(title_contains))
         return bool(answer.get("invoked")), str(answer.get("why") or "")
 
+    def invoke_at(self, x: int, y: int) -> tuple[bool, str]:
+        """Ask the control under a screen point to press itself.
+
+        The point is where the line's own box centre was, so the control this reaches is
+        the one the table measured, in whichever window is really there - no name to
+        match and no foreground window assumed.
+        """
+        answer = self._ask("invoke_at", x=int(x), y=int(y))
+        return bool(answer.get("invoked")), str(answer.get("why") or "")
+
     def focused_value(self) -> str | None:
         """What the focused control holds, or None when it cannot say."""
         answer = self._ask("focused_value")

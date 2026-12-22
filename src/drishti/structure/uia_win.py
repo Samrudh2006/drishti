@@ -678,6 +678,40 @@ def invoke_named(auto: Any, name: str, *, title_contains: str = "") -> tuple[boo
     return False, f"no control named {name!r} in the window"
 
 
+def invoke_at_point(x: int, y: int, *, auto: Any = None) -> tuple[bool, str]:
+    """Ask the control under a screen point to press itself.
+
+    A line names a control by its box, so the box is where the invoke is aimed: no name
+    to match against, and no foreground window to guess at. This is what replaces a
+    posted mouse message - a WinForms control turns one into nothing, which is how a
+    press that the log called "sent" left the app's own counter at zero - while
+    InvokePattern is the call the control publishes for exactly this: no pointer, no
+    keys, nothing taken from the person.
+
+    A control that publishes no pattern is an answer, not a fault. The caller falls back
+    to the pointer and says which route it took.
+    """
+    if not IN_THE_HELPER and sys.platform == "win32" and auto is None:
+        raise UiaUnavailable(
+            "the point lookup runs in the element helper process, not here: a UIA call on a "
+            "control that has gone faults instead of raising, and a fault in this process ends "
+            "the session. Ask the helper through drishti.structure.reader.invoke_at_point."
+        )
+    reader = UiaReader(auto)
+    client = reader.auto()
+    lookup = getattr(client, "ElementFromPoint", None)
+    if lookup is None:
+        return False, "this UI Automation client cannot read a control at a point"
+    try:
+        breadcrumb(f"ElementFromPoint {int(x)},{int(y)}")
+        control = lookup(int(x), int(y))
+    except Exception as exc:
+        return False, f"nothing could be read at ({x}, {y}) ({type(exc).__name__}: {exc})"
+    if control is None:
+        return False, f"no control is at ({x}, {y})"
+    return invoke(control)
+
+
 def merge_children(elements: Iterable[Element]) -> list[Element]:
     """Drop depth indentation past the first level so a deep tree still reads."""
     merged: list[Element] = []
