@@ -1525,7 +1525,16 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # One sentence a person can act on, and a status a script can read. No type
         # name and no traceback: the person who double-clicked the exe is not reading
         # a stack, and the script only wants the number.
-        trouble.say(exc.sentence)
+        #
+        # On the panel when there is one. The sentence "start it with `drishti serve` and
+        # check the address" is written for the person who double-clicked the exe, and a
+        # console they never see is not where it belongs - the same shape as a chord Windows
+        # refused, and the reason an installed client could fail with nothing on screen but
+        # an eye that does nothing.
+        if icon is not None:
+            _report_failure(icon, exc.sentence)
+        else:
+            trouble.say(exc.sentence)
         return exc.status
     except trouble.Refused as exc:
         # A refusal is a sentence, not a crash: no type name, and the status the

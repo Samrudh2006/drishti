@@ -108,3 +108,45 @@ def test_the_page_reads_the_hotkey_reading_and_names_the_way_in() -> None:
 
     assert "hotkey_live" in setup_page.PAGE
     assert "Click the eye" in setup_page.PAGE
+
+
+def test_the_brain_trouble_branch_paints_before_it_prints() -> None:
+    """The wiring, not the behaviour: the catch that ends a run must reach the panel.
+
+    A behaviour test would have to drive the whole client into a dead socket, which is the
+    run that takes a Windows desktop. This holds the one line that matters - the sentence is
+    painted on the panel, and the console is only the fallback when there is no panel - so
+    removing it fails here rather than in a person's evening.
+    """
+    import inspect
+
+    from drishti.client import __main__ as entry
+
+    source = inspect.getsource(entry._main_locked)
+    branch = source.split("except trouble.BrainTrouble as exc:", 1)[1].split("except trouble.Refused", 1)[0]
+    assert "_report_failure(icon" in branch, "a brain that cannot be reached is back to a console line"
+    assert branch.index("_report_failure") < branch.index("trouble.say"), "the console is tried before the panel"
+
+
+def test_a_brain_that_cannot_be_reached_is_said_on_the_panel(monkeypatch) -> None:
+    """A console line is not a message to somebody who double-clicked an exe.
+
+    The installed client printed "the brain did not answer at ws://127.0.0.1:8765/v1/session
+    after 3 attempts (...); start it with `drishti serve` and check the address" and exited.
+    A person saw an eye that did nothing. The sentence is written for them, so it goes where
+    they are looking.
+    """
+    from drishti.client import __main__ as entry
+    from drishti.client import trouble
+
+    said: list[str] = []
+
+    class Icon:
+        def say(self, sentence: str) -> bool:
+            said.append(sentence)
+            return True
+
+    monkeypatch.setattr(entry.time, "sleep", lambda _s: None)
+    entry._report_failure(Icon(), "the brain did not answer")
+    assert said == ["the brain did not answer"]
+    assert trouble.SERVE in trouble.missing("ws://127.0.0.1:8765/v1/session", 3, None).sentence

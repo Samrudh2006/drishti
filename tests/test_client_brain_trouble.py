@@ -226,7 +226,11 @@ def test_the_entry_point_prints_one_sentence_and_returns_the_status(
     assert exc.sentence in said
     assert "RuntimeError" not in said
     assert "Traceback" not in said
-    assert said.strip() == exc.sentence.strip()
+    # One line, and the same sentence the panel paints. The client marks a sentence it has
+    # already put on the panel with "[drishti] " so the log records what the person saw; the
+    # marker is the log's, and the sentence after it is compared exactly, so a second line or
+    # a rewritten sentence still fails here.
+    assert said.strip() == f"[drishti] {exc.sentence}".strip()
 
 
 def test_a_failed_open_cancels_the_deadline_so_a_host_process_is_not_killed(
