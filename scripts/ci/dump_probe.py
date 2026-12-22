@@ -38,12 +38,12 @@ def die() -> int:
 
     def body(_param: int) -> int:
         print("dump probe: inside the native thread's callback, about to fault inside native code", flush=True)
-        # The fault has to happen INSIDE a native function. A NULL write made by ctypes itself
-        # is translated into a Python exception - the first version of this probe did that,
-        # printed "the thread returned without faulting", and measured nothing at all - so the
-        # write is handed to the C runtime, where an access violation is a fault and not a
-        # Python error to raise.
-        ctypes.memmove(0, b"dump probe" * 8, 80)
+        # The fault has to be one ctypes cannot turn into an exception. Both earlier attempts
+        # were translated and the callback returned - a NULL write through a ctypes pointer, then
+        # ctypes.memmove - so the process survived and the probe measured nothing. Calling
+        # address zero is a jump to unmapped memory inside native code: there is no Python frame
+        # and nothing to translate, which is the shape the shard dies in.
+        ctypes.CFUNCTYPE(None)(0)()
         return 0
 
     # Held in a local that outlives the wait: a trampoline freed while the thread is still
