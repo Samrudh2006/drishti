@@ -145,3 +145,56 @@ Hindi speaker waits once.
   number is quoted until it lands.
 - **A microphone.** This is files through the model, not the audio path.
 
+
+## Streaming, 22 December 2026
+
+The question this section answers: what does it cost to transcribe while a person
+is still talking, on the fine-tuned Telugu Whisper checkpoint, on a CPU with no
+GPU. Measured with `stream_bench.py` on the same 24 of the 30 pinned FLEURS
+Telugu clips (291.7 s of audio, 1315 reference words), so both rows below are the
+same audio and the same model.
+
+The model is his own cycle1 fine-tune (`voice-te-ft-cycle1`, `model-final` on
+Kaggle: whisper-small, FLEURS Telugu train, validation WER 0.5763, held-out
+0.6131 on his 100-clip eval), converted to CTranslate2 int8. The machine is one
+vCPU (AMD EPYC 9655), 2 GB RAM, no GPU, one thread, `compute_type=int8`,
+`beam_size=1`, `temperature=0`, language forced to `te`.
+
+| Path | Chunk | WER | RTF | Time to first partial | End of speech to final |
+| --- | --- | --- | --- | --- | --- |
+| Batch (one decode per clip) | - | 0.3506 | 0.38 | - | median 4.78 s, p90 4.93 s |
+| Streaming | 4.0 s | 0.7262 | 0.93 | median 6.97 s, p90 7.51 s | median 4.25 s, p90 6.98 s |
+
+Both rows: 24 clips, 291.7 s of audio, corpus-level WER (sum of edits over sum of
+reference words), one thread. Streaming was fed at the speed it was spoken, in
+20 ms frames on the wall clock, while a second thread decoded; the wall clock
+over the whole run was 402 s for 292 s of audio, so the streaming path fell
+behind real time by 38% on this machine.
+
+**What the numbers say.** Chunked streaming more than doubles the word error rate
+of this checkpoint (0.3506 -> 0.7262) and buys almost nothing in the one latency
+that matters at the end of an utterance: 4.25 s against 4.78 s. It is worse than
+batch on both counts, because a 4 s chunk is not what the model was fine-tuned
+on: it hears a sentence fragment with no audio before it and, with the previous
+text as its prompt, sometimes keeps generating that fragment instead of stopping
+(it repeats words: see the 1.68-2.51 WER clips). A 2.0 s chunk was tried first
+and was worse still: one clip decoded to a repeating loop and scored WER 1.27.
+
+**Why the chunk is not smaller and the overlap is not audio.** Two costs are
+measured here rather than assumed. A decode of a 4 s window costs 2.6 s on this
+CPU, and a 2 s window 1.8 s: Whisper runs a 30 s mel frame whatever the audio
+length, so short chunks are cheap only relative to long ones, and a decode every
+second is 1.8 s of compute per second of audio before anything else. Word-level
+timestamps, which is what a re-decoded audio overlap needs to cut the replayed
+words off the new hypothesis, cost 3-4x a plain decode (4 s window: 2.6 s ->
+10.1 s). So the streaming path overlaps text - the published text is the next
+chunk's prompt - and not audio.
+
+**What is not measured, and what would change the answer.** These numbers are one
+thread on one vCPU. A laptop with 4-8 cores runs the same decode several times
+faster, which moves RTF and time-to-first-partial, and would make a smaller chunk
+affordable; that has not been measured here and is not claimed. A real streaming
+decoder (a model trained for it, or a conformer/CTC path with real partial
+alignment) is a different build, not a tuning change to this one. And this is read
+speech from FLEURS; commands, the register the product actually hears, are not
+measured.

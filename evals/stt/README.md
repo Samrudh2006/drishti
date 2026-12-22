@@ -74,3 +74,11 @@ It now writes only the copy whose SHA-256 matches `manifest.json`, names a copy 
 not match and skips it, and reports `ok` when every clip has a matching copy. Id 1729 is
 the one that shows it: one copy matches this manifest and one does not. The manifest is the
 authority, and no file whose bytes disagree with it is written.
+
+`stream_bench.py` measures the streaming path against the batch one on the same
+pinned clips: time to the first partial transcript, time from the end of speech
+to the final transcript, real-time factor, and word error rate for both. It feeds
+the clip in 20 ms frames on the wall clock while a second thread decodes, so a
+machine that cannot keep up shows it as growing lag. The numbers are in the
+streaming section of `RESULTS.md`, with the machine and the chunk size beside
+them.
