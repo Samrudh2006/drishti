@@ -89,6 +89,19 @@ def test_an_abort_then_a_real_failure_still_blocks(tmp_path: Path, monkeypatch) 
     assert module.main(["--shard", "4", "--evidence", str(tmp_path)]) == 1
 
 
+def test_the_numbers_are_numbers_even_when_the_summary_holds_lists() -> None:
+    """`collected` is the list of node ids; the report must not print 2,162 of them."""
+    module = _module()
+    said = module._numbers(
+        {"collected": ["tests/a.py::t1", "tests/a.py::t2"], "finished_count": 1,
+         "failures": [], "primary_aborts": 1, "death": {"windows_hex": "0xc0000005"}},
+        3221225477,
+    )
+    assert "collected=2" in said, said
+    assert "tests/a.py" not in said, said
+    assert "0xc0000005" in said
+
+
 def test_the_classifier_reads_the_failure_records_before_anything_else() -> None:
     module = _module()
     assert module._is_abort(3221225477, ABORT)

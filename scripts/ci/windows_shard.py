@@ -171,6 +171,40 @@ def death_record(evidence: Path, exit_code: int) -> dict[str, Any]:
     the artifact the workflow already uploads.
     """
     said: dict[str, Any] = {"exit_code": exit_code, "windows_hex": f"0x{exit_code & 0xFFFFFFFF:08x}"}
+    # The breadcrumb is read here, before the file is written, because the record is the
+    # thing a merge-blocking report shows. It used to be added by the caller after
+    # death.json had already been written, so the file carried the crash code and the
+    # machine's noise and none of the one line that names the call: shard 4 at 81c19a50
+    # died inside GetChildren and death.json did not say so.
+    crumb = evidence / "uia-breadcrumb.log"
+    try:
+        lines = [
+            line for line in crumb.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip()
+        ]
+    except OSError:
+        lines = []
+    said["uia_last_calls"] = lines[-20:]
+    said["uia_calls_logged"] = len(lines)
+    # Which process each of those lines came from, and which process is writing this
+    # record. The breadcrumb is shared with the element helper, so "the walk died" and
+    # "the shard died" are two different findings that look the same in a log: shard 4 at
+    # 81c19a50 died with 0xc0000005 while its journal's last event was a passing teardown,
+    # and the breadcrumb's lines all carried a pid that never appears in the journal. One
+    # number here settles that on the next abort instead of an hour of reading.
+    said["pid"] = os.getpid()
+    pids: list[int] = []
+    for line in lines:
+        for part in line.split():
+            if part.startswith("pid="):
+                try:
+                    seen_pid = int(part[4:])
+                except ValueError:
+                    continue
+                if seen_pid not in pids:
+                    pids.append(seen_pid)
+                break
+    said["uia_breadcrumb_pids"] = pids
     if sys.platform != "win32":
         return said
     queries = {
@@ -275,12 +309,10 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
         aborts = None
     death = death_record(evidence, actual) if outcome == "primary_abort" else {}
     if death:
-        crumb = evidence / "uia-breadcrumb.log"
-        if crumb.is_file():
-            lines = crumb.read_text(encoding="utf-8", errors="replace").splitlines()
-            death["uia_last_calls"] = lines[-20:]
+        # death_record already put these in the file; this only says them out loud.
+        if death.get("uia_last_calls"):
             print("WINDOWS SHARD: the last UI Automation calls before the fault:")
-            for line in lines[-20:]:
+            for line in death["uia_last_calls"]:
                 print(f"  {line}")
     if death:
         print(f"WINDOWS SHARD: the process died with {death.get('windows_hex')}; the machine's "
