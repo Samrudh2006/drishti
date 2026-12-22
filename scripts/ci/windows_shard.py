@@ -347,6 +347,33 @@ def _read_summary(path: Path) -> dict[str, Any]:
     return record
 
 
+def _allowed_abort(path: Path, number: int) -> dict[str, Any] | None:
+    """The allowance's own record, when it let this shard's abort through.
+
+    A shard that aborted did not pass, and the aggregate must not take the shard's word for
+    it that the death was the fault rather than a failure. The allowance is the only thing
+    that can decide that, because it is the only thing that saw both attempts, so its
+    record is what the aggregate reads - and it must name this shard, or it belongs to
+    another one.
+    """
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("shard") != number:
+        return None
+    return record
+
+
+def _is_allowed_abort(shard: dict[str, Any]) -> bool:
+    """The fault and nothing else: an abort, and not one failure record anywhere."""
+    return (
+        shard.get("outcome") == "primary_abort"
+        and bool(shard.get("primary_aborts"))
+        and not shard.get("failures")
+    )
+
+
 def aggregate(manifest_path: Path, shards_root: Path, chunks: int, proofs: list[str]) -> int:
     problems: list[str] = []
     try:
@@ -371,8 +398,24 @@ def aggregate(manifest_path: Path, shards_root: Path, chunks: int, proofs: list[
                   f"failures={len(shard['failures'])}, skips/expected={len(shard['skips_and_expected'])}")
             for failure in shard["failures"]:
                 print(f"  failed {failure.get('phase', 'collection')}: {failure['nodeid']}")
+            allowed = _allowed_abort(shards_root / f"shard-{number}" / "abort-allowed.json", number)
             if shard["outcome"] != "passed" or shard["pytest_returned"] != 0 or shard["primary_aborts"] != 0:
-                problems.append(f"shard {number} is not a completed pass")
+                if allowed and _is_allowed_abort(shard):
+                    # The allowance retried this shard, it aborted twice, and it recorded both
+                    # attempts. The merge proceeds and the abort is visible here in the
+                    # shard's own numbers - which is the rule, and a record that contradicted
+                    # it would be worse than no record at all.
+                    print(
+                        f"Shard {number}/{chunks}: ABORT ALLOWED by the allowance, attempt 1 exit "
+                        f"{allowed.get('attempt_1_exit', '?')}, attempt 2 exit "
+                        f"{allowed.get('attempt_2_exit', '?')} "
+                        f"({allowed.get('windows_hex', 'no hex recorded')}): "
+                        f"{len(shard['collected'])} collected, {shard['finished_count']} finished, "
+                        f"{len(shard.get('not_reached') or [])} not reached, "
+                        f"{len(shard['failures'])} failure records. This is the crash, not a pass."
+                    )
+                else:
+                    problems.append(f"shard {number} is not a completed pass")
             seen.update(shard["collected"])
             passed.update(shard["passed_native"])
         except (OSError, KeyError, TypeError, ValueError) as exc:

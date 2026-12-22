@@ -159,6 +159,30 @@ def main(argv: list[str] | None = None) -> int:
         f"attempt 2 {_numbers(summary2, code2)}. The fault is the 0xC0000005 access violation and "
         "it is still a crash that would take a real session with it."
     )
+    # The aggregate reads this file, and only this file, as the licence to accept a shard
+    # that did not pass. It carries both attempts' numbers so the record on the pull request
+    # and the record the gate reads are the same record.
+    record = {
+        "shard": args.shard,
+        "chunks": args.chunks,
+        "windows_hex": (summary2.get("death") or {}).get("windows_hex")
+        or (summary.get("death") or {}).get("windows_hex"),
+        "attempt_1_exit": code,
+        "attempt_2_exit": code2,
+        "attempt_1": {
+            "collected": _count(summary.get("collected")),
+            "finished": summary.get("finished_count"),
+            "not_reached": _count(summary.get("not_reached")),
+            "failure_records": len(summary.get("failures") or []),
+        },
+        "attempt_2": {
+            "collected": _count(summary2.get("collected")),
+            "finished": summary2.get("finished_count"),
+            "not_reached": _count(summary2.get("not_reached")),
+            "failure_records": len(summary2.get("failures") or []),
+        },
+    }
+    (args.evidence / "abort-allowed.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     # Both attempts stay in their own directories for the artifact; the second one is
     # promoted so the aggregate reads the numbers of the run that was allowed through.
     _promote(second, args.evidence)

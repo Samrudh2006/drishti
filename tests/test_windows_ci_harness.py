@@ -191,3 +191,46 @@ def test_the_incident_is_named_with_its_code_and_only_once() -> None:
              "Windows fatal exception: code 0x80000003\n")
     assert shard.incident_lines(fatal) == ["Windows fatal exception: code 0x80000003"]
     assert shard.incident_lines("") == []
+
+
+def test_the_aggregate_accepts_only_an_abort_the_allowance_recorded(tmp_path: Path) -> None:
+    """The gate and the allowance have to tell the same story.
+
+    On 22 December shard 2 aborted twice, the allowance let it through with its numbers, and
+    the aggregate failed the job anyway with "shard 2 is not a completed pass" - a record that
+    contradicts the rule. The licence is the allowance's own file, next to that shard's
+    summary, and it is honoured only when the shard has no failure record at all.
+    """
+    manifest = tmp_path / "manifest.json"
+    shards = tmp_path / "shards"
+    proof = f"{shard.DEFAULT_PROOF}::test_a_real_desktop"
+    second = "tests/test_more.py::test_more"
+    common = {"schema": shard.SCHEMA, "run": shard._run_key(), "python": "3.11.9", "chunks": 2,
+              "outcome": "passed", "pytest_returned": 0, "primary_aborts": 0}
+    manifest.write_text(json.dumps(dict(common, shard=None, collected=[proof, second])), encoding="utf-8")
+
+    def write(number: int, nodeid: str, **extra) -> None:
+        dest = shards / f"shard-{number}" / "summary.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        contents = dict(common, shard=number, collected=[nodeid], finished_count=1,
+                        failures=[], skips_and_expected=[], passed_native=[nodeid], not_reached=[])
+        contents.update(extra)
+        dest.write_text(json.dumps(contents), encoding="utf-8")
+
+    write(1, proof)
+    write(2, second, outcome="primary_abort", primary_aborts=1, pytest_returned=None, passed_native=[])
+    assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 1, "no record, no licence"
+
+    record = shards / "shard-2" / "abort-allowed.json"
+    record.write_text(json.dumps({"shard": 2, "windows_hex": "0xc0000005",
+                                  "attempt_1_exit": 3221225477, "attempt_2_exit": 3221225477}),
+                      encoding="utf-8")
+    assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 0
+
+    record.write_text(json.dumps({"shard": 1, "windows_hex": "0xc0000005"}), encoding="utf-8")
+    assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 1, "another shard's record is not a licence"
+
+    record.write_text(json.dumps({"shard": 2, "windows_hex": "0xc0000005"}), encoding="utf-8")
+    write(2, second, outcome="primary_abort", primary_aborts=1, pytest_returned=None, passed_native=[],
+          failures=[{"nodeid": second, "phase": "call", "outcome": "failed"}])
+    assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 1, "a failure record blocks even with a record"
