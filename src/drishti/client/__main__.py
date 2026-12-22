@@ -1667,8 +1667,17 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         # refused, and the reason an installed client could fail with nothing on screen but
         # an eye that does nothing.
         if icon is not None:
-            _report_failure(icon, exc.sentence)
-        else:
+            # Painted, AND said. The panel alone was the rule while a failure left the panel
+            # up for a person to read; this path ends the process, so the panel goes with it
+            # and a windowed build has no console behind it. The box is the one surface that
+            # waits to be dismissed. Run 51049749027 exited 4 with no dialog, no marker and
+            # nothing on screen, because this called the panel and returned.
+            _report_failure(icon, exc.sentence, hold=0.0)
+        if not trouble.has_stream():
+            # A windowed build: the panel was painted and the process is about to take it
+            # with it, and there is no console behind it, so the box is the only surface
+            # that waits to be dismissed. Run 51049749027 exited 4 with no dialog, no
+            # marker and nothing on screen, because this returned after the panel.
             trouble.say(exc.sentence)
         return exc.status
     except trouble.Refused as exc:
