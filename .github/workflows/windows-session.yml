@@ -372,7 +372,7 @@ jobs:
     # fails. It passes on a real desktop, and docs/HANDRUN.md has the command to run it on
     # one. Not a required check, on purpose: a check that cannot pass must not be able to
     # block a merge, or the first urgent one teaches everybody to unrequire it.
-    name: icon-entry (cannot pass on a hosted runner: it needs a real desktop)
+    name: "icon-entry (cannot pass on a hosted runner: it needs a real desktop)"
     # He photographed the first-run page in a browser tab and said the app's face should be
     # a small floating icon. The code for that is on main; nothing ran it. This job is the
     # proof: a fresh state folder, the packaged client launched with no arguments, the pill
