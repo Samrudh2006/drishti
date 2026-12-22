@@ -29,6 +29,7 @@ until the first Windows run.
 
 from __future__ import annotations
 
+import itertools
 import os
 import time
 
@@ -235,6 +236,36 @@ def to_premultiplied_bgra(image: Image.Image) -> bytes:
     ).tobytes()
 
 
+# A registered window class keeps the address of its window procedure for as long as the
+# class exists, and native code calls that address on the message pump's thread - where
+# there is no Python frame, so a call into a freed trampoline is an access violation that
+# takes the process with it. Two things follow, and both are here rather than at each call
+# site: a class name has to be one no other window can be using, and the procedure has to
+# outlive the class.
+#
+# The class name used to be built from id(self). CPython reuses an id once the object that
+# held it is freed, so a second window could be handed the first one's class name, and with
+# it a registration whose window procedure had already been freed along with that object.
+_CLASS_SERIAL = itertools.count(1)
+_LIVE_PROCS: dict[str, Any] = {}
+
+
+def unique_class_name(prefix: str) -> str:
+    """A window class name nothing else in this process can be using."""
+    return f"{prefix}-{os.getpid()}-{next(_CLASS_SERIAL)}"
+
+
+def keep_class_proc(class_name: str, proc: Any) -> None:
+    """Hold a window procedure for as long as its class is registered."""
+    _LIVE_PROCS[class_name] = proc
+
+
+def release_class(user32: Any, class_name: str, hinstance: int) -> None:
+    """Unregister a class and let go of the procedure it was pointing at."""
+    _LIVE_PROCS.pop(class_name, None)
+    user32.UnregisterClassW(class_name, hinstance)
+
+
 class PillWindow:
     """A layered, never-activating window that shows one image."""
 
@@ -250,7 +281,8 @@ class PillWindow:
         self._window_size: tuple[int, int] | None = None
         self._dlls: DllLoader = dlls or _dll
         self._hwnd: int | None = None
-        self._class_name = f"DrishtiPillWindow-{id(self):x}"
+        self._class_name = ""
+        self._class_registered = False
         self._hinstance: int | None = None
         self._interactive = interactive
         self._decision: tuple[dict[bool, tuple[int, int, int, int]], float, int] | None = None
@@ -439,8 +471,11 @@ class PillWindow:
         prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
         WNDPROC = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
         self._wndproc = WNDPROC(self._default_proc)
+        self._class_name = unique_class_name("DrishtiPillWindow")
         wc = self._window_class(hinstance)
         user32.RegisterClassW(ctypes.pointer(wc))
+        self._class_registered = True
+        keep_class_proc(self._class_name, self._wndproc)
         self._hinstance = hinstance
         x, y = self.position(width, height)
         hwnd = int(
@@ -937,8 +972,12 @@ class PillWindow:
             finally:
                 self._dlls("user32").DestroyWindow(hwnd)
                 self.calls.append("close")
-        if hinstance is not None and self._dlls is _dll:
-            self._dlls("user32").UnregisterClassW(self._class_name, hinstance)
+        if hinstance is not None and self._class_registered:
+            # Unconditionally, and not only for the real DLLs: a class left registered keeps
+            # the address of a procedure that has gone, and the next window of that class is
+            # a call into freed memory.
+            release_class(self._dlls("user32"), self._class_name, hinstance)
+            self._class_registered = False
 
 
 def _screen_size(window: PillWindow) -> tuple[int, int]:
