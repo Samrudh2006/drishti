@@ -53,6 +53,19 @@ def _takes_text(klass: str) -> bool:
     return any(folded.startswith(name) or name in folded for name in _TEXT_CLASSES)
 
 
+def no_field_note(target: Target) -> str:
+    """What to say when the characters went to a window that is not a field.
+
+    Pure, so the sentence a person reads is testable on any machine. A toolkit that handles
+    `WM_CHAR` on its own toplevel takes the characters there; a frame or a widget that does
+    not drops them, and the two look identical until something reads the line back.
+    """
+    return (
+        f"{target.name} gave no field to type into, so the characters go to its window "
+        "itself; if the line does not arrive, nothing in that app can take it"
+    )
+
+
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 # typeshed declares these on Windows targets only and the type check runs on Linux,
@@ -217,6 +230,11 @@ class WinDesk:
         a frame is a field. It is still returned rather than refused: a toolkit that handles
         `WM_CHAR` on its own toplevel - Tk does - takes the characters there and nowhere
         else, and refusing would break the one case that works today.
+
+        A focused window is checked against the text-taking classes for the same reason. The
+        focus is where a person's keystroke would have gone, not a promise that the window
+        takes one: a widget that holds the focus can drop every message, and then the answer
+        is the only thing that says the characters may have gone nowhere.
         """
         top = self._top_window(target.pid)
         if not top:
@@ -224,15 +242,17 @@ class WinDesk:
         thread = self._user32.GetWindowThreadProcessId(wintypes.HWND(top), None)
         focus = self._focused_window(thread, target)
         if focus:
-            return focus, ""
+            # A focused window is where a person's keystroke would have gone, which is not
+            # the same as a window that takes the characters: Tk puts the focus on a widget
+            # of its own class, and that widget drops every posted WM_CHAR. On 22 December
+            # the answer read "posted 7 messages to python.exe (pid 5364) [TkChild]" and the
+            # line never arrived, so the sentence has to carry the same caveat a frame gets.
+            return focus, ("" if _takes_text(self._class_of(focus)) else no_field_note(target))
         field = self._field_under(top, target)
         if field:
             return field, ""
         if target.owns(self.owner(top)):
-            return top, (
-                f"{target.name} gave no field to type into, so the characters go to its window "
-                "itself; if the line does not arrive, nothing in that app can take it"
-            )
+            return top, no_field_note(target)
         return 0, f"{target.name} has no window open that takes keys"
 
     def _focused_window(self, thread: int, target: Target) -> int:  # pragma: no cover - a Windows call

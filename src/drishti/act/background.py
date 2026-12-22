@@ -333,6 +333,17 @@ def unverified(window: str, count: int, at: tuple[int, int] | None = None) -> Re
     )
 
 
+def posted_unread(window: str, count: int, because: str, at: tuple[int, int] | None = None) -> Report:
+    """The messages went, and nothing in the product can read the effect back.
+
+    A typed field has a value and a clicked button has a screen to compare; a single key and
+    a wheel line have neither, so their answers must not read like the ones that were seen to
+    land. The count and the window are the same; the sentence carries the limit.
+    """
+    base = posted(window, count, at)
+    return replace(base, words=f"{base.words}; {because}")
+
+
 def refused(code: str, words: str) -> Report:
     return Report(how=REFUSED, code=code, words=words)
 
@@ -518,7 +529,12 @@ class Poster:
         if why:
             return fell_back(self.desk.name(handle), f"{self.desk.name(handle)} refused posted input: {why}")
         self.window = self.desk.name(handle)
-        return posted(self.window, self.posted_count)
+        return posted_unread(
+            self.window,
+            self.posted_count,
+            "nothing reads a wheel back, so this is unverified: the messages were delivered and "
+            "nothing here saw the app scroll",
+        )
 
     def type(self, text: str) -> Report:
         """Text as WM_CHAR, one UTF-16 unit at a time.
@@ -583,7 +599,12 @@ class Poster:
         if why:
             return fell_back(self.desk.name(handle), f"{self.desk.name(handle)} refused posted input: {why}")
         self.window = self.desk.name(handle)
-        return posted(self.window, self.posted_count)
+        return posted_unread(
+            self.window,
+            self.posted_count,
+            "nothing reads a key back, so this is unverified: the messages were delivered and "
+            "nothing here saw the app act on the key",
+        )
 
     def drag(self, points: Sequence[tuple[float, float]], button: str = "left") -> Report:
         """A drag is the pointer moving, which is the one thing this mode does not do."""
