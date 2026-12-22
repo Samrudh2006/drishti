@@ -33,6 +33,7 @@ after Windows has the machine back.
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import threading
 import time
@@ -305,6 +306,15 @@ class KeyboardHook:
 
     def install(self) -> bool:
         if self._dlls is _dll and not _on_windows():
+            return False
+        if os.environ.get("DRISHTI_FORCE_HOOK_REFUSED") == "1":
+            # Evidence only, like DRISHTI_PILL_CAPTURABLE: no hosted runner refuses a
+            # keyboard hook, so the fallback that keeps the product summonable on a machine
+            # that does would never run before a person's machine runs it. Nothing in the
+            # product sets this; scripts/ci/hotkey_fallback_check.py does, and everything
+            # after the refusal is real.
+            self.calls.append("install_forced_refused")
+            self.last_error = 5
             return False
         user32 = self._dlls("user32")
         kernel32 = self._dlls("kernel32")

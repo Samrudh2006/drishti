@@ -159,6 +159,27 @@ def test_a_registration_that_is_also_refused_leaves_no_way_in_and_says_both() ->
     assert said == [], "a hotkey that was never registered opened the microphone"
 
 
+def test_the_forced_refusal_takes_the_same_path_without_calling_windows(monkeypatch: Any) -> None:
+    """`DRISHTI_FORCE_HOOK_REFUSED=1` is how a runner proves this path before a person does.
+
+    No hosted runner refuses a keyboard hook, so without the flag the fallback would first
+    run on somebody's machine. With it the hook is not even attempted, and everything after
+    the refusal is the real code.
+    """
+    monkeypatch.setenv("DRISHTI_FORCE_HOOK_REFUSED", "1")
+    user32 = User32()
+    hook, said = a_hook(user32)
+    assert hook.start() is True, hook.error
+    assert user32.hook_attempts == 0, "the flag still called SetWindowsHookExW"
+    assert hook.route == "registerhotkey"
+    # The hook object records the refusal it was handed, which is what a log reads.
+    assert "install_forced_refused" in hook._hook.calls, hook._hook.calls
+    assert user32.registered == [(None, HOTKEY_ID, 0x0002 | 0x0001, VK_SPACE)], user32.registered
+    assert until(lambda: said == ["start", "end"]), said
+    user32.gate.set()
+    hook.stop()
+
+
 def test_the_hold_ends_when_the_key_comes_up_not_before() -> None:
     """A release is polled, and the microphone stays open for as long as the key is down."""
     user32 = User32(held_polls=3)

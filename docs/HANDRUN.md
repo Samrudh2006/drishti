@@ -104,6 +104,12 @@ they are written here so the next one does not spend an hour finding them:
 - `DRISHTI_LLAMACPP_BASE_URL` when the local server is not on port 8080.
 - `model_first_token_s` raised for a local model on one vCPU: the default bound is shorter
   than a first token takes there, so the run times out before the model answers.
+- `DRISHTI_FORCE_HOOK_REFUSED=1` makes the keyboard hook return Windows' refusal without
+  calling `SetWindowsHookExW`, so the `RegisterHotKey` fallback can be run on a machine that
+  does not refuse one. Evidence only, like `DRISHTI_PILL_CAPTURABLE`: nothing in the product
+  sets it, and the fallback is what a machine with security software actually uses.
+  `scripts/ci/hotkey_fallback_check.py` is the check, and the `windows-session` workflow runs
+  it on every push to main.
 
 
 ## The pill check, on your own PC
