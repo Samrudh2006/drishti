@@ -536,10 +536,10 @@ Patched upstream files (our changes, not upstream's)
     brain into src/drishti rather than out of the product, so the tree still
     carries upstream code in three forms.
 
-    * 60 of the 314 Python modules under src/drishti carry upstream code at 50
+    * 60 of the 316 Python modules under src/drishti carry upstream code at 50
       percent or more, and 8 of those at 90 percent or more. Measured as ten-token
       shingle containment against the pinned commit's Python source, package
-      __init__.py files not counted. Measured on 2026-12-21 at `a4951c86`;
+      __init__.py files not counted. Measured on 2026-12-22 at `61fca975`;
       `python scripts/engine_containment.py --upstream <checkout> --list` prints the
       share for every module, so any single one can be checked instead of taken from
       a sentence here.
