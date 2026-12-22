@@ -436,21 +436,24 @@ def grab_window(hwnd: int, path: Path) -> bool:
             buffer = ctypes.create_string_buffer(width * height * 4)
             if not gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer, ctypes.byref(header), 0):
                 return False
-            image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1).convert("RGB")
+            image = Image.frombytes("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1).convert("RGB")
             path.parent.mkdir(parents=True, exist_ok=True)
             # A layered window painted with UpdateLayeredWindow answers PrintWindow with one
-            # flat colour: the pill's only picture for weeks was 160x96 of black, which is a
-            # capture that cannot tell "the icon is there" from "the icon is not". When that
-            # happens the screen is grabbed instead - the pill is topmost, so what is on the
-            # screen at its rect is the pill.
+            # flat colour, and that is what the pill's picture has been for weeks: 160x96 of
+            # black, a capture that cannot tell "the icon is there" from "the icon is not".
+            #
+            # A screen grab was tried here as a fallback on run 50950853800 and it is worse
+            # than the flat frame: the job's console sits over the pill's rect on a hosted
+            # runner, so the picture came back with the console's text in it - an image that
+            # looks like evidence of the pill and is a photograph of something else. So a
+            # flat capture is kept and named, and nothing pretends to be a picture of the
+            # window. The panel, not the pill, is what a browser can photograph.
             if len(image.getcolors(maxcolors=1024) or []) <= 1:
-                from PIL import ImageGrab
-
-                screen = ImageGrab.grab(bbox=(_l, _t, _l + width, _t + height))
-                if len(screen.convert("RGB").getcolors(maxcolors=1024) or []) > 1:
-                    screen.convert("RGB").save(path)
-                    return True
-                print(f"(the pill at {_l},{_t} {width}x{height} came back as one flat colour from both PrintWindow and the screen)")
+                print(
+                    f"(the pill at {_l},{_t} {width}x{height} came back as one flat colour: PrintWindow "
+                    "cannot capture a layered window on this runner, and the screen at that rect is "
+                    "the job's console)"
+                )
             image.save(path)
             return True
         finally:
