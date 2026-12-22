@@ -36,6 +36,15 @@ from typing import TypeVar
 from ctypes import wintypes
 from pathlib import Path
 
+# This file runs two ways: `python scripts/ci/<name>.py` from a workflow, and
+# `from scripts.ci.<name> import ...` from a test. Its own folder on the path makes the
+# sibling helper importable both ways.
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from measured import photograph  # noqa: E402 - after the path insert, on purpose
+
 CLIENT = "drishti-client.exe"
 BRAIN = "drishti.exe"
 PILL_CLASS = "DrishtiPillWindow"
@@ -538,6 +547,18 @@ def check(
             if box is None:
                 print("(the pill's rect could not be read, so the rest shot is the whole screen)")
         shots.append(str(out / "0-rest.png"))
+        problem = photograph(out / "0-rest.png", "the rest shot")
+        if problem:
+            # A 160x96 rectangle of one colour is what a capture returns when it cannot read
+            # the window, and it was kept as the picture of the pill. This check's exit 2 is
+            # "could not measure", and the workflow fails on it now.
+            print(f"FAIL: {problem}")
+            print("      this is a missing measurement, not a product fault: the pill was found,")
+            print("      and nothing here could photograph it on this desktop.")
+            print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
+            for line in client_log(env):
+                print(f"client log: {line}")
+            return 2
         print(f"the icon is on screen: {klass} (hwnd {hwnd}, rect {rect_of(hwnd)})")
         # The client is a windowed exe: it has no console, so everything it would have
         # printed goes to its own log file. Read it here rather than needing a console.

@@ -36,6 +36,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+# This file runs two ways: `python scripts/ci/<name>.py` from a workflow, and
+# `from scripts.ci.<name> import ...` from a test. Its own folder on the path makes the
+# sibling helper importable both ways.
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from measured import photograph  # noqa: E402 - after the path insert, on purpose
+
 VIEWPORT = "1300,1600"
 
 
@@ -210,7 +219,19 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         page.stop()
 
-    print(f"wrote {sorted(path.name for path in out.glob('*.png'))}")
+    written = sorted(out.glob("*.png"))
+    if not written:
+        # `wrote []` and exit 0 is a green job with no evidence in it.
+        print("FAIL: no photograph was written, so this run photographed nothing")
+        print("      this is a missing measurement, not a product fault: the page never rendered.")
+        return 1
+    problems = [problem for problem in (photograph(path, "a first-run shot") for path in written) if problem]
+    print(f"wrote {sorted(path.name for path in written)}")
+    for problem in problems:
+        print(f"FAIL: {problem}")
+    if problems:
+        print("      this is a missing measurement, not a product fault: the browser drew nothing.")
+        return 1
     return 0
 
 

@@ -453,7 +453,16 @@ jobs:
         shell: pwsh
         run: |
           python -u scripts/ci/panel_toggle_check.py --out panel-toggle 2>&1 | Tee-Object -FilePath panel-toggle.log
-          if ($LASTEXITCODE -ne 0) { throw "the chord did not reach the client; see panel-toggle.log" }
+          # 2 is "could not measure": the pill was found and this desktop could not show an
+          # open panel or a closed one. It used to exit 0 with a warning, and that green is
+          # what let a client with no keyboard route look proven. The text says which fault
+          # this is, so a red here is not hunted for as a product bug.
+          if ($LASTEXITCODE -eq 2) {
+            Get-Content panel-toggle.log -ErrorAction SilentlyContinue
+            throw "panel-toggle could not measure the panel on this runner: open and closed could not be told apart here. That is a missing measurement, not a product fault - the log above names which."
+          } elseif ($LASTEXITCODE -ne 0) {
+            throw "the chord did not reach the client; see panel-toggle.log"
+          }
 
       - name: keep the chord screenshots, in order
         if: always()
