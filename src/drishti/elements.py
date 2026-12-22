@@ -264,6 +264,16 @@ def parse_table(data: dict[str, Any]) -> ElementTable:
         if ew <= 0 or eh <= 0 or not (0 <= x + ew // 2 < w and 0 <= y + eh // 2 < h):
             continue  # not on the frame: the model cannot see it, so it does not get it
         el: dict[str, Any] = {"role": role[:64], "x": x, "y": y, "w": ew, "h": eh}
+        # The screen box, when the client sent one, is what a pointer and a point lookup
+        # can reach; the frame box is only what the model was shown. Dropping it here made
+        # every press by number aim at the frame box as though it were screen: run
+        # 51035529760 read the button's row as frame=(128,128,22,22) with no screen box at
+        # all and aimed at (139,139) for a control the client had measured at (258,242).
+        # Kept only when it is a real box, so a malformed one cannot become a target.
+        sx, sy = _int(e.get("sx")), _int(e.get("sy"))
+        sw, sh = _int(e.get("sw")), _int(e.get("sh"))
+        if sx is not None and sy is not None and sw is not None and sh is not None and sw > 0 and sh > 0:
+            el["sx"], el["sy"], el["sw"], el["sh"] = sx, sy, sw, sh
         for k in TEXT_KEYS:
             v = _clean_text(e.get(k))
             if v:

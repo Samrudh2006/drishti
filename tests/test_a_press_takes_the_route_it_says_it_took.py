@@ -23,7 +23,8 @@ from typing import Any
 
 import pytest
 
-from drishti.client.dispatch import Dispatcher
+from drishti.client.dispatch import Dispatcher, _screen_centre
+from drishti.elements import parse_table
 from drishti.structure import reader as reader_module
 from drishti.structure import uia_win
 
@@ -190,3 +191,73 @@ def test_a_desktop_with_no_point_route_says_so(monkeypatch: pytest.MonkeyPatch) 
     invoked, why = reader_module.invoke_at_point(1, 2)
     assert not invoked
     assert "not wired on this desktop" in why
+
+
+class ControlFromPointClient:
+    """The spelling the `uiautomation` package actually has.
+
+    `UiaReader.auto()` returns that module on Windows, and it names the point lookup
+    `ControlFromPoint`, not `ElementFromPoint`. Run 51035529760 asked for the second name,
+    got nothing, and fell back to the pointer on every press while saying the client could
+    not read a control at a point.
+    """
+
+    def __init__(self, control: Any) -> None:
+        self.control = control
+        self.points: list[tuple[int, int]] = []
+
+    def ControlFromPoint(self, x: int = 0, y: int = 0) -> Any:
+        self.points.append((x, y))
+        return self.control
+
+
+def test_the_point_lookup_answers_to_the_name_the_module_has() -> None:
+    pattern = FakePattern()
+    client = ControlFromPointClient(FakeControl(pattern))
+    invoked, why = uia_win.invoke_at_point(120, 220, auto=client)
+    assert invoked and why == ""
+    assert pattern.invoked == 1
+    assert client.points == [(120, 220)]
+
+
+def test_a_row_keeps_the_screen_box_the_client_measured() -> None:
+    table = parse_table(
+        {
+            "table": "t1",
+            "frame_seq": 3,
+            "frame": [640, 480],
+            "elements": [
+                {
+                    "n": 2,
+                    "role": "button",
+                    "x": 128,
+                    "y": 128,
+                    "w": 22,
+                    "h": 22,
+                    "sx": 258,
+                    "sy": 242,
+                    "sw": 22,
+                    "sh": 22,
+                }
+            ],
+        }
+    )
+    row = table.get(2)
+    assert row is not None
+    # The invoke is aimed at the screen box, not the frame box: the two disagree by the
+    # frame's own offset, and the frame box aimed at as screen is a press somewhere else.
+    assert _screen_centre(row, 139, 139) == (269, 253)
+
+
+def test_a_row_without_a_screen_box_aims_where_the_click_would() -> None:
+    table = parse_table(
+        {
+            "table": "t1",
+            "frame_seq": 3,
+            "frame": [640, 480],
+            "elements": [{"n": 2, "role": "button", "x": 128, "y": 128, "w": 22, "h": 22}],
+        }
+    )
+    row = table.get(2)
+    assert row is not None
+    assert _screen_centre(row, 139, 139) == (139, 139)

@@ -699,11 +699,22 @@ def invoke_at_point(x: int, y: int, *, auto: Any = None) -> tuple[bool, str]:
         )
     reader = UiaReader(auto)
     client = reader.auto()
-    lookup = getattr(client, "ElementFromPoint", None)
+    # The point lookup has two spellings in the wild, and this asked for one of them. The
+    # `uiautomation` package - which is what `UiaReader.auto()` returns on Windows - names
+    # it `ControlFromPoint`; run 51035529760 fell back to the pointer on every press with
+    # "this UI Automation client cannot read a control at a point", because the name it
+    # looked for was not there. Ask for both, in order, and let the breadcrumb say which
+    # one answered so a log can never leave the spelling to be guessed.
+    lookup = None
+    for name in ("ElementFromPoint", "ControlFromPoint"):
+        candidate = getattr(client, name, None)
+        if callable(candidate):
+            lookup = candidate
+            break
     if lookup is None:
         return False, "this UI Automation client cannot read a control at a point"
     try:
-        breadcrumb(f"ElementFromPoint {int(x)},{int(y)}")
+        breadcrumb(f"{name} {int(x)},{int(y)}")
         control = lookup(int(x), int(y))
     except Exception as exc:
         return False, f"nothing could be read at ({x}, {y}) ({type(exc).__name__}: {exc})"
