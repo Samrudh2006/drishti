@@ -570,6 +570,13 @@ def _start_the_brain(
             print(f"[drishti] {sentence} ({last})", flush=True)
             _report_failure(icon, sentence, hold=0.0)
             if setup_page is None or not open_setup():
+                # No page to put the sentence and its two buttons on. The panel has just
+                # been painted and is about to go with the process, so the box is the only
+                # thing left that a person can read and dismiss - and without it the run
+                # exited 4 with nothing on screen at all. That is the silent window
+                # `client_dead_brain_check.py` exists for: run 51045735625 found no dialog,
+                # no marker, and status 4, on a machine with no browser to open the page in.
+                trouble.say(sentence)
                 return None, True
             again.clear()
             while not again.is_set() and not quit_now.is_set():
