@@ -3391,8 +3391,15 @@ class Session:
         if report is None or not report.short:
             return ""
         missed = ", ".join(report.unfinished)
+        # The name that was looked for stays in the sentence. It used to be replaced by
+        # the budget sentence, so a person who asked for `zzzqqq` was told about the walk
+        # and not about what they said - and the check that holds this sentence failed on
+        # every slow runner for that reason (windows-312 and windows-313, 22 December).
+        # "I did not find it in the list I have" is a claim about the list, not about the
+        # machine, which is what makes it true when the walk was stopped early.
+        called = f"anything called {name}" if name else "it"
         return (
-            f"I could not look for that everywhere: the list of installed apps stopped at its"
+            f"I did not find {called} in the list I have, and the list is short: the walk stopped at its"
             f" {launcher.SCAN_BUDGET_S:.0f} s limit before it finished {missed}. A program in there would not be"
             " in the list, so this is a limit of the lookup and not a missing app."
         )
