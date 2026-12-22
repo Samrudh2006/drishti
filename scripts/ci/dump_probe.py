@@ -38,12 +38,18 @@ def die() -> int:
 
     def body(_param: int) -> int:
         print("dump probe: inside the native thread's callback, about to fault inside native code", flush=True)
-        # The fault has to be one ctypes cannot turn into an exception. Both earlier attempts
-        # were translated and the callback returned - a NULL write through a ctypes pointer, then
-        # ctypes.memmove - so the process survived and the probe measured nothing. Calling
-        # address zero is a jump to unmapped memory inside native code: there is no Python frame
-        # and nothing to translate, which is the shape the shard dies in.
-        ctypes.CFUNCTYPE(None)(0)()
+        # Three earlier attempts were translated into Python exceptions and the callback
+        # returned: a NULL write through a ctypes pointer, ctypes.memmove, and a call to address
+        # zero. ctypes catches a structured exception raised inside anything it calls and raises
+        # OSError instead, so a real access violation cannot be staged from Python at all - which
+        # is itself the answer to one question about the shard: a fault inside a ctypes callback
+        # would have been translated, so the shard's death is not in one.
+        #
+        # What is left is the path WER actually keys on: an unhandled exception raised on a
+        # native thread, with the fault's own code. RaiseException is native, the thread is one
+        # CreateThread made, and nothing in Python sees it.
+        kernel32.RaiseException.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+        kernel32.RaiseException(0xC0000005, 0, 0, None)
         return 0
 
     # Held in a local that outlives the wait: a trampoline freed while the thread is still
