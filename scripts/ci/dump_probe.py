@@ -37,8 +37,13 @@ def die() -> int:
     thread_proc = ctypes.WINFUNCTYPE(wintypes.DWORD, ctypes.c_void_p)  # type: ignore[attr-defined]
 
     def body(_param: int) -> int:
-        print("dump probe: inside the native thread's callback, about to write through NULL", flush=True)
-        ctypes.cast(0, ctypes.POINTER(ctypes.c_int))[0] = 1
+        print("dump probe: inside the native thread's callback, about to fault inside native code", flush=True)
+        # The fault has to happen INSIDE a native function. A NULL write made by ctypes itself
+        # is translated into a Python exception - the first version of this probe did that,
+        # printed "the thread returned without faulting", and measured nothing at all - so the
+        # write is handed to the C runtime, where an access violation is a fault and not a
+        # Python error to raise.
+        ctypes.memmove(0, b"dump probe" * 8, 80)
         return 0
 
     # Held in a local that outlives the wait: a trampoline freed while the thread is still
