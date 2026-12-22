@@ -99,7 +99,12 @@ def _harness(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         if line.strip() == "":
             lines.append("")
             continue
-        assert line.startswith("          "), f"unexpected indent: {line!r}"
+        if not line.startswith("          "):
+            # A YAML block scalar ends at the first line indented less than its own
+            # contents. This harness used to assert instead, which was true only while
+            # the publish step was the last thing in the file; the chord check now runs
+            # after it, and the assertion read that step's comment as a broken block.
+            break
         lines.append(line[10:])
     script = "\n".join(lines).rstrip() + "\n"
     for old, new in SUBSTITUTIONS.items():

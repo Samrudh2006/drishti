@@ -6,6 +6,13 @@ The numbers below were first read at **4777288** (0.1.9) on **2026-12-19**; a re
 **`ea2bda1`** moved some of them, and each moved row says so in its cell, so a stale
 number can be spotted without re-deriving anything.
 
+**Nothing here has been re-derived at 3c8beb7d, the head on 2026-12-22, except A5.** A
+row that cites a commit is a reading at that commit and not a claim about today's head,
+and a row whose number predates today says which commit produced it in its own cell. Where
+a cell names no commit, the number is one of the two dated reads above. This paragraph is
+the honest version of that: re-reading all 45 at a new head is a day of work, and a
+scorecard that silently ages is worse than one that says how old it is.
+
 **Staleness, said once here instead of in twenty-nine cells.** The head of `main` when the
 re-read ran was **`ea2bda1`**, on 2026-12-19 at 14:24 IST, and the rows that moved are
 listed under the table. The cells still naming 4777288, `671855e`, `d5eef51` or `4f4b30d`
@@ -29,7 +36,7 @@ number.
 | A2 | Licence and notice | **pass** | `LICENSE` MIT, `NOTICE` 1831 B, `pyproject.toml` `license = {file = "LICENSE"}`. The newest published release, v0.1.4, carries **two** assets - `Drishti-0.1.4-setup.exe` and its `.sha256` - and no portable zip: the tag before it published a zip, this one publishes the installer alone. `LICENSE` and `NOTICE` reach a person inside the installer's payload folder, which `packaging/drishti-installer.iss` names on its first line, not as release assets. `docs/ATTRIBUTION.md` is in neither: it lives in the repository |
 | A3 | Contribution rules | **pass** | `CONTRIBUTING.md` on main, naming the gate and what a patch has to carry |
 | A4 | Issue and PR templates | **pass**, 4 files | `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `config.yml` and `.github/PULL_REQUEST_TEMPLATE.md`, all present at 4777288 |
-| A5 | Branch protection on main | **pass** | rule **88075746** on `main`: required checks `linux (3.11)`, `linux (3.12)`, `linux (3.13)`, `macos` and `wheel`; force pushes and deletions blocked. A push to main reports it on its own way out - `remote: - 5 of 5 required status checks are expected` - which is the five above. The pull-request requirement is deliberately off: the flow is a direct push through `scripts/land_main.py`, which refuses while `ci` on main is running. The earlier reading in this row - `protected: false` at 4f4b30d - predates the rule and is kept here only as the reason the row once failed |
+| A5 | Branch protection on main | **pass**, read again today | `GET /branches/main/protection` at **3c8beb7d** on **2026-12-22**: **eleven** required checks - `linux (3.11)`, `linux (3.12)`, `linux (3.13)`, `macos`, `wheel`, `Playwright site checks`, `windows-desktop`, `windows-shard (1)`, `windows-shard (2)`, `windows-shard (3)`, `windows-shard (4)`; `strict: true`, so a branch has to be up to date before it merges; force pushes and deletions blocked; the pull-request requirement deliberately off, because the flow is a direct push through `scripts/land_main.py`. This row used to list five checks, which was true when it was written and is not true now: the Windows checks and the site check were made required after that reading, and a row that keeps an old list reads as a current one. The first reading in this row - `protected: false` at 4f4b30d - predates the rule and is kept only as the reason the row once failed |
 | A6 | OpenSSF Scorecard | **part**, 5.5, measured | `api.securityscorecards.dev/projects/github.com/Samrudh2006/drishti` read 2026-12-19T08:54:48Z against **ea2bda1**: score **5.5**, scorecard v5.7.0. The checks below 5, and whether each is a real gap: `Code-Review` 0 (0 of 30 approved changesets, inherent to one author), `Maintained` 0 (created within 90 days, resolves with age), `CII-Best-Practices` 5 (badge detected: Passing, which is what moved the score from 5.3), `Signed-Releases` 0 (no signatures or provenance, a real gap), `Fuzzing` 0 (not fuzzed, a real gap), `Pinned-Dependencies` 0 (actions pinned by tag, not SHA, a real gap, and it fell from 1), `Security-Policy` 4 (policy file found, partial), `Contributors` 3 (one organisation, inherent), `Vulnerabilities` 7 (3 advisories, reconciled in C6). `CI-Tests` -1 (no pull request found) and `Packaging` -1 (no packaging workflow detected) are not scored, and `Branch-Protection` now returns -1 with an internal error rather than a 0, so the same fact as A5 is no longer counted against the score |
 
 ## CI and quality gates
