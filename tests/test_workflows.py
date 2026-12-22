@@ -391,8 +391,8 @@ def test_no_step_has_two_of_the_same_key() -> None:
             duplicated = [key for key, count in keys.items() if count > 1]
             assert not duplicated, f"{workflow.name} step {index + 1} repeats a key at the same indent: {duplicated}"
 
-def test_a_step_that_accepts_an_exit_status_ends_the_step_itself() -> None:
-    """A branch that turns a status into a warning has to end the step.
+def test_a_step_that_reads_an_exit_status_ends_the_step_itself() -> None:
+    """A branch that reads exit 2 has to end the step, whichever verdict it reaches.
 
     Run 50353299286 printed the icon check's deliberate warning - the icon appeared, no
     browser opened, and the session could not post into the pill window - and then
@@ -400,16 +400,21 @@ def test_a_step_that_accepts_an_exit_status_ends_the_step_itself() -> None:
     fell through, so the step exited on the check's own status, and a run that had
     honestly said "could not prove this here" was recorded as a product failure.
 
-    The verdict belongs to the branch that reads the status, so that branch ends the
-    step. Written as a text check for the reason at the top of this file: no YAML parser.
+    The verdict belongs to the branch that reads the status, so that branch ends the step.
+    On 22 December that verdict changed: exit 2 is "could not measure", and a check that
+    cannot measure must fail rather than report a green that proves nothing, so these
+    branches throw instead of exiting 0. Both end the step; falling through is what this
+    holds against. Written as a text check for the reason at the top of this file: no YAML
+    parser.
     """
     checked = 0
     for path in WORKFLOWS:
         text = path.read_text(encoding="utf-8")
         for branch in re.finditer(r"if \(\$LASTEXITCODE -eq 2\) \{(?P<body>.*?)\n\s*\}", text, re.S):
             checked += 1
-            assert "exit 0" in branch.group("body"), (
-                f"{path.name}: the exit-2 branch writes a warning and does not end the step, "
-                "so the check's status decides the run instead of the verdict"
+            body = branch.group("body")
+            assert "exit 0" in body or "throw " in body, (
+                f"{path.name}: the exit-2 branch neither accepts the status nor fails on it, so "
+                "the step falls through and the check's own status decides the run"
             )
     assert checked, "no workflow treats exit 2 as its own answer any more"
