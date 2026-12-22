@@ -637,7 +637,7 @@ def _words(text: str) -> list[str]:
 
 # One token: a quoted string, or anything with no space in it. A path, a URL and a file
 # name are each one thing named, and this is what a person hears when they say them.
-_TOKEN = re.compile(r'''"[^"]*"|'[^']*'|\S+''')
+_TOKEN = re.compile(r""""[^"]*"|'[^']*'|\S+""")
 
 # The shapes a named thing takes, for the one question that needs to touch the disk.
 _NAMED_PATH = re.compile(
@@ -925,6 +925,22 @@ TAKE_IT_BACK = frozenset(
         "that's a task",
         "no, do it",
         "it was a task",
+    }
+)
+
+# A bare "continue" resumes the task that stopped on the step cap. Exact sentences only:
+# a continue buried in an instruction is that instruction, and treating it as a resume
+# would throw away what the person actually asked for.
+CONTINUE = frozenset(
+    {
+        "continue",
+        "continue.",
+        "carry on",
+        "carry on.",
+        "keep going",
+        "keep going.",
+        "go on",
+        "go on.",
     }
 )
 

@@ -257,8 +257,11 @@ def failure_message(result: Any) -> str:
         else:
             text = "Task failed" + (f": {reason}" if reason else "")
     elif result.status == "max_turns":
-        unit = "turn" if result.turns == 1 else "turns"
-        text = f"Stopped after {result.turns} {unit} without finishing"
+        # The cap, in the words a person can act on. The old sentence counted turns and
+        # then told them to say it as smaller steps: it named a number they could not
+        # reach, blamed their phrasing for a limit this build set, and offered no way to
+        # carry on. A budget stop ends exactly at the cap, so the turns that ran are it.
+        text = endings.max_turns_ending(int(getattr(result, "turns", 0) or 0))
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
     elif result.status == "stuck":
@@ -499,6 +502,10 @@ class Session:
         # The text last refused as dictation, kept for exactly one turn: a person told
         # their instruction was text to keep can say "do it" and have it taken as one.
         self.refused_text: str | None = None
+        # The task that stopped on the step cap, kept so a bare "continue" can resume it.
+        # The offer in that ending is only honest while this holds the goal it names, and
+        # a task the person starts instead of continuing clears it.
+        self.cap_stopped = ""
         # Every acting line refused because a plan still looked pending. It is a
         # refusal, not a no-op: the task it belongs to has to end as a failure, and
         # the count is what a green run is allowed to leave at zero.
@@ -1801,13 +1808,21 @@ class Session:
         """
         from drishti import intent
 
+        said = " ".join(str(text).strip().lower().split())
+        if said in intent.CONTINUE:
+            # The answer to the offer the cap ending made: the same task, again, with a
+            # fresh budget. Only the whole sentence counts - "continue and open Spotify"
+            # is a new instruction and is admitted as one - and the goal is the one the
+            # ending named, so nothing is retyped.
+            goal, self.cap_stopped = self.cap_stopped, ""
+            if goal:
+                return goal
         forced = intent.forced(text)
         if forced is not None:
             return forced
         refused, self.refused_text = self.refused_text, None
         if refused is None:
             return None
-        said = " ".join(str(text).strip().lower().split())
         return refused if said in intent.TAKE_IT_BACK else None
 
     def running_title(self) -> str:
@@ -2304,6 +2319,9 @@ class Session:
         every later task - a stall with no error anywhere. A store that does not keep
         owners still works: the call falls back to the plain one.
         """
+        # A task the person starts instead of continuing means the offer is spent: a
+        # later "continue" must not silently pick up the one that stopped on the cap.
+        self.cap_stopped = ""
         try:
             return self.tasks.add(text, activate=activate, owner=self.id)
         except TypeError:
@@ -2788,6 +2806,11 @@ class Session:
                 )
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
+                if result.status == "max_turns":
+                    # The ending just offered a continue, so the goal it named is kept
+                    # for it. The offer and this line are one thing: a sentence that
+                    # offers a resume with nothing to resume is worse than no offer.
+                    self.cap_stopped = str(getattr(t, "title", "") or "")
                 ended = "stopped"
                 pill_reason = message
                 log(f"task {t.id} {result.status}: {message}")
