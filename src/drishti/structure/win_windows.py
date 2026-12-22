@@ -311,7 +311,6 @@ def _pin(api: Any) -> None:
 _KNOWN_CLASSES = {
     "CabinetWClass": "File Explorer",
     "ExploreWClass": "File Explorer",
-    "Notepad": "Notepad",
 }
 
 
