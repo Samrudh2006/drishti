@@ -159,6 +159,43 @@ def rect_of(hwnd: int) -> tuple[int, int, int, int] | None:
     return int(box.left), int(box.top), int(box.right - box.left), int(box.bottom - box.top)
 
 
+def client_size(hwnd: int) -> tuple[int, int] | None:
+    """The window's client area, when its screen rect cannot be read.
+
+    The press used to fall back to 420x175, which is what the pill's theme draws, against a
+    window the runner measured at 160x96 - so the fallback posted a point outside the window
+    and the click landed nowhere. The size has to be measured, not assumed.
+    """
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    box = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(box)):
+        return None
+    width, height = int(box.right - box.left), int(box.bottom - box.top)
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def measurable(hwnd: int, *, seconds: float = 6.0) -> tuple[int, int, str] | None:
+    """Wait for the window to have a size, then say which measurement gave it.
+
+    The scan finds the pill the moment it is visible, and on run 50950853800 that was while
+    the window still had no readable rect: the press went to a window that had not been sized
+    yet, PostMessage refused it, and the log said "this session cannot post to the pill
+    window". Six seconds later the same window photographed at 160x96. So the press waits for
+    a size rather than trusting the first moment the window exists.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        box = rect_of(hwnd)
+        if box is not None and box[2] > 0 and box[3] > 0:
+            return box[2], box[3], "window rect"
+        size = client_size(hwnd)
+        if size is not None:
+            return size[0], size[1], "client rect"
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.2)
+
+
 def press(hwnd: int) -> str:
     """A left click at the middle of the icon. Returns how it pressed, or "" for failure.
 
@@ -171,20 +208,24 @@ def press(hwnd: int) -> str:
     press by client point and a press by screen point are not the same evidence.
     """
     user32 = ctypes.windll.user32  # type: ignore[attr-defined]
-    box = rect_of(hwnd)
-    if box is not None:
-        _left, _top, width, height = box
+    measured = measurable(hwnd)
+    if measured is not None:
+        width, height, how = measured
         point = ((height // 2) << 16) | (width // 2)
-        user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point)
+        if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
+            # The code is the difference between "this desktop will not let us post" and
+            # "that handle is not a window any more", and the two need different answers.
+            return f"refused by Windows (error {ctypes.get_last_error()})"
         user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-        return f"screen point {width // 2},{height // 2} of a {width}x{height} rect"
-    # The pill is 420x175 by its own drawing code; a client point inside that is the middle
-    # of the icon whether or not this session can read where the window is.
+        return f"client point {width // 2},{height // 2} of the {how} {width}x{height}"
+    # Nothing about this window can be measured. The drawn size is the last resort and says
+    # so: it is a guess about the pill's theme, and the runner measured 160x96 when the theme
+    # says 420x175, so a press from here is reported as the guess it is.
     point = ((PILL_HEIGHT // 2) << 16) | (PILL_WIDTH // 2)
     if not user32.PostMessageW(hwnd, WM_LBUTTONDOWN, 1, point):
         return ""
     user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, point)
-    return f"client point {PILL_WIDTH // 2},{PILL_HEIGHT // 2} (no rect readable)"
+    return f"client point {PILL_WIDTH // 2},{PILL_HEIGHT // 2} of the drawn size (nothing measurable)"
 
 
 def browser_processes() -> list[tuple[int, str, str]]:
@@ -395,9 +436,25 @@ def grab_window(hwnd: int, path: Path) -> bool:
             buffer = ctypes.create_string_buffer(width * height * 4)
             if not gdi32.GetDIBits(memory_dc, bitmap, 0, height, buffer, ctypes.byref(header), 0):
                 return False
-            image = Image.frombuffer("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1)
+            image = Image.frombytes("RGBA", (width, height), buffer, "raw", "BGRA", 0, 1).convert("RGB")
             path.parent.mkdir(parents=True, exist_ok=True)
-            image.convert("RGB").save(path)
+            # A layered window painted with UpdateLayeredWindow answers PrintWindow with one
+            # flat colour, and that is what the pill's picture has been for weeks: 160x96 of
+            # black, a capture that cannot tell "the icon is there" from "the icon is not".
+            #
+            # A screen grab was tried here as a fallback on run 50950853800 and it is worse
+            # than the flat frame: the job's console sits over the pill's rect on a hosted
+            # runner, so the picture came back with the console's text in it - an image that
+            # looks like evidence of the pill and is a photograph of something else. So a
+            # flat capture is kept and named, and nothing pretends to be a picture of the
+            # window. The panel, not the pill, is what a browser can photograph.
+            if len(image.getcolors(maxcolors=1024) or []) <= 1:
+                print(
+                    f"(the pill at {_l},{_t} {width}x{height} came back as one flat colour: PrintWindow "
+                    "cannot capture a layered window on this runner, and the screen at that rect is "
+                    "the job's console)"
+                )
+            image.save(path)
             return True
         finally:
             gdi32.DeleteObject(bitmap)
