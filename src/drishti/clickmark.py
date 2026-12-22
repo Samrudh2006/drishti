@@ -108,7 +108,10 @@ class MarkWindow:
     def __init__(self, dlls: Any = None) -> None:
         self._dlls = dlls or pill_win._dll
         self._hwnd: int | None = None
-        self._class = "DrishtiClickMark"
+        self._class = ""
+        self._class_registered = False
+        self._hinstance: int | None = None
+        self._wndproc: Any = None
         self._def_proc: Any = None
 
     def open(self, width: int = 64, height: int = 64) -> bool:  # pragma: no cover - Win32
@@ -123,9 +126,17 @@ class MarkWindow:
             prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
             wndproc = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
             self._wndproc = wndproc(self._proc)
+            # The class carries THIS window's procedure. It used to be built from a
+            # throwaway PillWindow, whose `_wndproc` is None, so the class was registered
+            # with a null window procedure and the window it made could not be created.
             wc = pill_win.PillWindow(dlls=self._dlls)._window_class(hinstance)
+            wc.lpfnWndProc = ctypes.cast(self._wndproc, ctypes.c_void_p).value
+            self._class = pill_win.unique_class_name("DrishtiClickMark")
             wc.lpszClassName = self._class
             user32.RegisterClassW(ctypes.pointer(wc))
+            self._class_registered = True
+            self._hinstance = hinstance
+            pill_win.keep_class_proc(self._class, self._wndproc)
             style = (
                 pill_win.WS_EX_LAYERED
                 | pill_win.WS_EX_TRANSPARENT
@@ -204,6 +215,13 @@ class MarkWindow:
         if self._hwnd is not None:
             self._dlls("user32").DestroyWindow(self._hwnd)
             self._hwnd = None
+        if self._class_registered and self._hinstance is not None:
+            # The class goes with the window. A class left registered keeps the address of
+            # a window procedure that dies with this object, and the next mark to open would
+            # be a call into freed memory.
+            pill_win.release_class(self._dlls("user32"), self._class, self._hinstance)
+            self._class_registered = False
+            self._hinstance = None
 
 
 def mark_window(dlls: Any = None) -> ClickMarker | None:

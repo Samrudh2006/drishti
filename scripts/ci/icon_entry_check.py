@@ -13,8 +13,10 @@ not the first few seconds. A tab that opens late is still the defect he photogra
 the first version of a check like this is exactly where a late tab slips through.
 
 What it expects to find is written down rather than assumed: the pill's window class is
-`DrishtiPillWindow-<id>` (`pill/win.py`), so a window whose class starts with that name is
-the icon and nothing else is.
+`DrishtiPillWindow-<pid>-<serial>` (`pill/win.py`), so a window whose class starts with that
+name is the icon and nothing else is. The prefix is the part that is guaranteed; the suffix
+is per window, because a name that could be reused would hand a later window the registration
+of a window procedure that had already been freed.
 
 Windows only: the window enumeration, the click and the screen grab are Windows.
 """

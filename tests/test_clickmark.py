@@ -161,3 +161,34 @@ def test_the_product_marker_is_none_off_windows_rather_than_broken() -> None:
     if sys.platform != "win32":
         assert mark_window() is None
 
+
+
+def test_a_mark_window_registers_its_own_class_with_its_own_procedure() -> None:
+    """The class has to carry this window's procedure, and go when the window goes.
+
+    Two defects lived here. The class was built from a throwaway PillWindow whose
+    `_wndproc` is None, so it was registered with a null window procedure; and the name was
+    the fixed string "DrishtiClickMark", so a second mark inherited the first mark's
+    registration after the first one's procedure had been freed with it.
+    """
+    from drishti.clickmark import MarkWindow
+    from drishti.pill import win as pill_win
+    from tests.test_pill import FakeGdi32, FakeUser32, fake_loader
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    first = MarkWindow(fake_loader(user32, gdi32))
+    assert first.open(32, 32) is True
+
+    registered = user32.registered_classes[-1]
+    assert registered.lpfnWndProc, "the class was registered with a null window procedure"
+    assert registered.lpszClassName == first._class
+    assert first._class in pill_win._LIVE_PROCS
+
+    first.close()
+
+    assert user32.unregistered_classes == [first._class]
+    assert first._class not in pill_win._LIVE_PROCS
+
+    second = MarkWindow(fake_loader(user32, gdi32))
+    assert second.open(32, 32) is True
+    assert second._class != first._class, "a second mark reused the first mark's class"

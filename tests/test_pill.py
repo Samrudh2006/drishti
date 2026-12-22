@@ -329,6 +329,8 @@ class FakeUser32:
         self.affinity_ok = 1
         self.update_args: tuple[Any, ...] | None = None
         self.window_size: tuple[int, int] | None = None
+        self.registered_classes: list[Any] = []
+        self.unregistered_classes: list[str] = []
 
     def _record(self, name: str, *args: Any) -> None:
         self.calls.append((name, args))
@@ -337,7 +339,13 @@ class FakeUser32:
         return 0
 
     def RegisterClassW(self, wc: Any) -> int:
-        self._record("RegisterClassW")
+        self._record("RegisterClassW", wc)
+        self.registered_classes.append(wc.contents)
+        return 1
+
+    def UnregisterClassW(self, name: str, hinstance: Any) -> int:
+        self._record("UnregisterClassW", name, hinstance)
+        self.unregistered_classes.append(name)
         return 1
 
     def CreateWindowExW(self, *args: Any) -> int:
@@ -707,3 +715,55 @@ def test_the_window_height_is_the_layout_height_and_not_a_guess() -> None:
     assert window.theme.height_for(plan) == draw.render(plan).height
     window.show(draw.render(plan))
     assert user32.window_size == (window.theme.px_width, window.theme.height_for(plan))
+
+
+def test_two_windows_never_share_a_window_class() -> None:
+    """The class name decides which window procedure native code calls.
+
+    It used to be built from `id(self)`. CPython reuses an id once the object that held it
+    is freed, so a second window could be handed the first one's class name - and with it a
+    registration whose window procedure had already been freed along with that object. The
+    next message to that window is then a call into freed memory: an access violation, on
+    the message pump's thread, where no `except` can see it.
+    """
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    first = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    first.open()
+    second = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    second.open()
+
+    assert first._class_name != second._class_name
+    assert [wc.lpszClassName for wc in user32.registered_classes] == [first._class_name, second._class_name]
+    assert f"{id(second):x}" not in second._class_name, "the name is an id again, so it can be reused"
+
+
+def test_closing_a_window_unregisters_its_class_and_lets_go_of_the_procedure() -> None:
+    """A class left registered keeps the address of a procedure that has gone."""
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    window = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    window.open()
+    name = window._class_name
+    assert name in win._LIVE_PROCS
+
+    window.close()
+
+    assert user32.unregistered_classes == [name]
+    assert name not in win._LIVE_PROCS
+
+
+def test_a_class_name_is_never_handed_to_a_later_window() -> None:
+    import gc
+
+    user32, gdi32 = FakeUser32(), FakeGdi32()
+    first = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    first.open()
+    name = first._class_name
+    first.close()
+    del first
+    gc.collect()
+
+    later = win.PillWindow(dlls=fake_loader(user32, gdi32))
+    later.open()
+
+    assert later._class_name != name
+    assert user32.unregistered_classes == [name]
