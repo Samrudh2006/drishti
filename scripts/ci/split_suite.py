@@ -12,8 +12,15 @@ a new test file cannot sit outside the gate. Run it, then run the files it print
     python scripts/ci/split_suite.py --chunks 6 --write /tmp
     for f in /tmp/suite-chunk-*.txt; do python -m pytest $(cat "$f") -q; done
 
-Files are dealt round-robin in sorted order. To run one shard in CI without shell
-word splitting (including on Windows):
+Each file's chunk comes from a hash of its own path, so its shard depends on its name and
+on nothing else in the tree. Dealing the sorted list round-robin instead made every file
+after an added one change shard: between 81c19a50 and 7f138a9e two test files were added
+and one removed, 615 of the 667 files in both trees moved, and the two trees' "shard 4"
+shared 13 files of 167. That is how the hammer chasing the access violation came to run a
+shard that was never the one that died. A shard means the same files on every tree, or
+"this change broke shard 4" is not a sentence anyone can say.
+
+To run one shard in CI without shell word splitting (including on Windows):
 
     python scripts/ci/split_suite.py --chunks 4 --run 1 -- -v -rs
 """
@@ -21,6 +28,7 @@ word splitting (including on Windows):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -35,13 +43,26 @@ def every_test_file(tests: Path = TESTS) -> list[str]:
     return sorted(path.relative_to(ROOT).as_posix() for path in files)
 
 
+def chunk_of(name: str, chunks: int) -> int:
+    """The chunk a file belongs to, decided by its own path and nothing else.
+
+    Stable on purpose: adding, removing or renaming another test file does not move this
+    one, so shard 4 is the same files on every tree and at every commit. The sizes come
+    out statistically even rather than exact - 150, 183, 167 and 173 files at four chunks
+    on 22 December - and that spread is the price of the identity.
+    """
+    if chunks < 1:
+        raise ValueError("a partition needs at least one chunk")
+    return int.from_bytes(hashlib.sha256(name.encode("utf-8")).digest(), "big") % chunks
+
+
 def split(files: list[str], chunks: int) -> list[list[str]]:
-    """The files dealt round-robin into `chunks` groups; every file in exactly one."""
+    """Every file in exactly one group, by hash of its path; each group is in sorted order."""
     if chunks < 1:
         raise ValueError("a partition needs at least one chunk")
     groups: list[list[str]] = [[] for _ in range(chunks)]
-    for position, name in enumerate(files):
-        groups[position % chunks].append(name)
+    for name in sorted(files):
+        groups[chunk_of(name, chunks)].append(name)
     return groups
 
 

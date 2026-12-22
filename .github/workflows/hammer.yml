@@ -7,6 +7,9 @@
 #
 # It runs nightly and it can be summoned with a commit message containing [hammer]. It comes
 # out of the tree when the fault is closed: it is an instrument for one fault, not a fixture.
+# The shard split it drives is not part of that removal. Files are dealt by a hash of their
+# own path, so shard 4 is the same files on every tree and at every commit; that is what
+# lets a change be blamed on a shard at all, and it stays after this workflow goes.
 name: hammer
 
 permissions:
