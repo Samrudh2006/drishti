@@ -215,6 +215,15 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
+<!-- Outside the steps on purpose: a brain that did not start is true of every step, and a
+     card that only appears on the fifth one is a card the person never reaches. -->
+<div class="card hidden" id="card-brain">
+  <h2>Drishti's brain is not running</h2>
+  <p id="brainsentence">Drishti's brain did not start, so nothing can run yet.</p>
+  <p class="sub" id="braindetails"></p>
+  <div class="row"><button class="small" id="braintry">Try again</button></div>
+</div>
+
 <div class="card" id="card-welcome">
   <div class="pillpreview"><img id="pillidle" alt="Drishti at rest"><span>Ask Drishti&hellip;
      <b>&ldquo;open Notepad and type hello&rdquo;</b></span></div>
@@ -362,6 +371,7 @@ PAGE = """<!doctype html>
   <div id="voiceways">
     <p><b>Understand speech on this PC</b></p>
   <p class="sub" id="voiceroute">Checking voice setup&hellip;</p>
+    <p class="sub" id="voicespeak"></p>
     <div class="row hidden" id="voiceinstall">
       <button class="small" id="voicefetch">Download the speech model</button>
       <span class="note" id="voicenote" role="status"></span>
@@ -525,6 +535,9 @@ const STEP_CARDS = [
   ["card-ready", "rows", "card-hotkey"]
 ];
 let step = 0;
+// A brain that did not start is not a screen that "ends in empty space": the wallpaper is
+// sized for the welcome and ready cards, and behind the error card it bleeds off the edge.
+let brainDown = false;
 
 function stepCards(n) {
   const ids = STEP_CARDS[n].slice();
@@ -535,11 +548,14 @@ function stepCards(n) {
 function applyStep() {
   const ids = stepCards(step);
   document.querySelectorAll(".card").forEach((el) => {
-    if (el.id === "card-consent") return;  // the brain's question is never hidden by a step
+    // The brain's question, and a brain that did not start, are true of every step: a card
+    // that only appears on one of them is a card the person never reaches.
+    if (el.id === "card-consent" || el.id === "card-brain") return;
     el.classList.toggle("hidden", ids.indexOf(el.id) === -1);
   });
-  // The wallpaper belongs to the two screens that end in empty space.
-  document.body.classList.toggle("wall", step === 0 || step === STEP_CARDS.length - 1);
+  // The wallpaper belongs to the two screens that end in empty space, and to neither of
+  // them while the brain is down.
+  document.body.classList.toggle("wall", !brainDown && (step === 0 || step === STEP_CARDS.length - 1));
   document.querySelectorAll("#rail .step").forEach((b, i) => {
     b.classList.toggle("on", i === step);
     b.classList.toggle("done", i < step);
@@ -864,6 +880,17 @@ function render(s) {
   // A chord Windows refused is the whole product not working, and the person is looking at
   // a card telling them to press it. The client knows, so the card says it - and the card
   // is already the place with the two ways out: the eye, and another chord below.
+  // A brain that would not start is the one failure with nothing to press: the page stays
+  // up and says it, with the two things the person can do - another attempt, and quit.
+  const brain = s.brain || {};
+  const down = brain.running === false;
+  brainDown = down;
+  $("card-brain").classList.toggle("hidden", !down);
+  if (down) {
+    text("brainsentence", brain.sentence || "Drishti's brain did not start, so nothing can run yet.");
+    text("braindetails", brain.details || "");
+    $("card-brain").classList.remove("hidden");
+  }
   const live = s.hotkey_live || {};
   // Both presets are read by the one keyboard hook, so a hook Windows refused takes the
   // choice with it: the card hides it rather than offering a chord that cannot work.
@@ -904,6 +931,13 @@ function render(s) {
   text("hotkeyvalue", (s.hotkey || []).join(" + "));
   const speech = s.speech || {};
   text("voiceroute", speech.detail || "Could not check voice setup. You can still type.");
+  // The chord is the hotkey card's promise, so this reads the same reading it does: a voice
+  // line that told a person to hold three keys on a machine where Windows refused the hook
+  // was the morning's lie in a second place.
+  const chord = (s.hotkey_live || {}).installed;
+  text("voicespeak", chord === false
+    ? "The keys cannot call it on this machine, so click the eye to open Drishti and type there."
+    : (chord === true ? "Hold Ctrl + Alt + Space to speak, or type below." : "Type below."));
   text("hotkeyvoice", speech.detail || "Could not check voice setup. You can still type.");
   text("voicecommand", speech.command || "");
   $("voicecmd").classList.toggle("hidden", !speech.command);
@@ -1194,6 +1228,13 @@ $("usehotkey").onclick = async () => {
   } else {
     note.textContent = data.error || "that was not saved";
   }
+};
+
+$("braintry").onclick = async () => {
+  $("braintry").disabled = true;
+  const data = await post("/api/brain/retry");
+  text("braindetails", data.asked ? "Trying again. This takes a few seconds." : (data.error || "That was not asked."));
+  $("braintry").disabled = false;
 };
 
 $("quit").onclick = async () => {

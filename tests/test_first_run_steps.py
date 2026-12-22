@@ -173,4 +173,10 @@ def test_the_wallpaper_is_his_ink_his_glow_and_his_own_mark() -> None:
     assert 'id="wallmark"' in PAGE
     assert 'wall.src = BASE + "/pill/idle"' in PAGE, "the mark is not the pill's own drawing"
     assert "url(" not in PAGE, "an image file slipped into the CSS - the wallpaper is his art only"
-    assert 'document.body.classList.toggle("wall", step === 0 || step === STEP_CARDS.length - 1)' in PAGE
+    # The wallpaper belongs to the first and the last card, and it is off while the brain
+    # will not start: a panel that stays up to say nothing is running must not put his
+    # marigold glow behind a card that reports a failure. The steps are still the whole
+    # condition for the wallpaper, and `brainDown` only withholds it.
+    assert (
+        'document.body.classList.toggle("wall", !brainDown && (step === 0 || step === STEP_CARDS.length - 1))' in PAGE
+    ), "the wallpaper is not held to the first and last card, or is not withheld while the brain is down"

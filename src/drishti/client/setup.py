@@ -297,7 +297,11 @@ def speech_state(
                 "kind": "configured",
                 "detail": "Voice is configured for a hosted service. Offline mode is on. You can still type.",
             }
-        return {"kind": "hosted", "detail": f"Hold Ctrl + Alt + Space to speak. {labels[vendor]} is set up for voice."}
+        # No chord and no model name in this line. The chord is the hotkey card's to promise,
+        # and it reads whether the chord is live before it says anything; a voice line that
+        # told a person to hold three keys on a machine where Windows refused the hook was
+        # the same lie in a second place. The model name is an internal name.
+        return {"kind": "hosted", "detail": f"{labels[vendor]} is set up for voice. You can still type."}
     if vendor == stt.LOCAL_VENDOR:
         return {"kind": "configured", "detail": "Voice is configured to use your local Whisper server."}
     if vendor == "fake":
@@ -309,7 +313,7 @@ def speech_state(
     ready = tuple(line.removesuffix(" ready") for line in lines if line.endswith(" ready"))
     selected, _ = stt.choose_spec(cfg, installed_models=ready)
     if selected in ready:
-        return {"kind": "local", "detail": f"Hold Ctrl + Alt + Space to speak. Voice uses {selected} on this PC."}
+        return {"kind": "local", "detail": "Voice runs on this PC, so it needs no key. You can still type."}
     if not lines:
         return {"kind": "unread", "detail": "Could not check voice setup. You can still type."}
     if "needs-runtime" in lines or "unavailable" in lines:
@@ -1381,6 +1385,8 @@ class SetupServer:
         task_action: Callable[[str, int], tuple[bool, str]] | None = None,
         speech_exe: Path | None = None,
         hotkey_live: Callable[[], dict[str, Any]] | None = None,
+        brain: Callable[[], dict[str, Any]] | None = None,
+        retry_brain: Callable[[], bool] | None = None,
     ) -> None:
         self.cfg = cfg
         # The practice canvas, when this launch offers one. It is a reading like the
@@ -1404,6 +1410,12 @@ class SetupServer:
         # means this launch has no hook to ask (an unattended run), and the page says nothing
         # rather than claiming a chord that was never tried.
         self._hotkey_live = hotkey_live
+        # Whether the brain this client ships is running, and the press that asks for
+        # another attempt. None means this launch has no brain of its own to report on (a
+        # client pointed at somebody else's), and the page says nothing rather than
+        # claiming a brain it never tried to start.
+        self._brain = brain
+        self._retry_brain = retry_brain
         self._speech: dict[str, str] | None = None
         self._speech_lock = threading.Lock()
         # The readings are taken once, in the background, when the server starts: a
@@ -1758,6 +1770,7 @@ class SetupServer:
             "hotkey_name": hotkey_name,
             # The chord in words, for the sentence that says it is not working.
             "hotkey_live": self.hotkey_live(),
+            "brain": self.brain_state(),
             "mode": self.mode,
             "model": model.as_dict(),
             "phone": self.phones.state() if self.phones is not None else {"started": False},
@@ -1824,6 +1837,26 @@ class SetupServer:
             "sentence": HOTKEY_DEAD.format(keys=keys, cause=cause),
             "choosable": False,
         }
+
+    def brain_state(self) -> dict[str, Any]:
+        """Whether the brain is running, and what to say when it is not.
+
+        A brain that would not start is the one failure where the person has nothing to
+        press: the client used to paint the sentence on the pill, hold it eight seconds and
+        exit, which leaves an eye that says something and then disappears. The page stays up
+        instead, says it here, and offers the two things they can do - try again, or quit.
+        """
+        if self._brain is None:
+            return {"known": False, "running": True, "sentence": "", "details": ""}
+        reading = dict(self._brain() or {})
+        reading.setdefault("known", True)
+        return reading
+
+    def retry_brain(self) -> dict[str, Any]:
+        """The page asked for another attempt at the brain. Never a promise it worked."""
+        if self._retry_brain is None:
+            return {"asked": False, "error": "this launch has no brain of its own to start"}
+        return {"asked": bool(self._retry_brain())}
 
     def consent_state(self) -> dict[str, Any]:
         """The brain's question about looking at the screen, as the page reads it."""
@@ -2296,6 +2329,9 @@ class SetupServer:
                 if rest == "api/native-panel-loaded":
                     setup.native_panel_loaded.set()
                     self._json(HTTPStatus.OK, {"accepted": True})
+                    return
+                if rest == "api/brain/retry":
+                    self._json(HTTPStatus.OK, setup.retry_brain())
                     return
                 if rest == "api/quit":
                     accepted = setup._quit_client is not None and setup._quit_client()
