@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from drishti import instant, opening
+from drishti import instant, launcher, opening
 from drishti.launcher import AppEntry
 from drishti.server.session import Session
 
@@ -174,6 +174,14 @@ def test_the_app_list_is_cached_to_disk_and_read_back(tmp_path, monkeypatch) -> 
         return [AppEntry("Notepad", r"C:\Windows\notepad.exe")]
 
     monkeypatch.setattr("drishti.launcher.scan", scan)
+    # This test is about the round trip, so it arranges a walk that finished rather than
+    # depending on the runner being fast enough to finish one. A hosted Windows runner
+    # leaves a short report behind from an earlier scan, and a short walk is deliberately
+    # not written to the day cache, so the file this test reads back never appeared.
+    monkeypatch.setattr(
+        "drishti.launcher.last_scan",
+        lambda: launcher.ScanReport(seconds=0.4, entries=1),
+    )
     monkeypatch.setattr(opening, "_cache", {"apps": None, "built_at": 0.0})
 
     first = opening.app_index(data_dir=tmp_path, now=1000.0)
