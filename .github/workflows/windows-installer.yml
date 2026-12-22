@@ -14,6 +14,11 @@
 #
 # Code signing is out of scope, so the artifact is unsigned and Windows will show
 # a SmartScreen warning. The wizard says so, and so do the release notes.
+#
+# One step below fails by design on a hosted runner and its name says so: this session
+# cannot photograph the pill or press it, so the check answers "could not measure" instead
+# of reporting a green that proves nothing. It passes on a real desktop, and
+# docs/HANDRUN.md has the command to run it there. It is not a required check.
 
 name: windows-installer
 
@@ -448,7 +453,7 @@ jobs:
       # way out except the process. This check drives the chord from a machine where
       # Notepad holds the focus - the exact case a person is in when they press it - and
       # fails unless the panel closes, opens again, and closes on Esc.
-      - name: the chord reaches the client from another application's focus
+      - name: the chord reaches the client from another application's focus (cannot pass on a hosted runner: it needs a real desktop)
         timeout-minutes: 10
         shell: pwsh
         run: |

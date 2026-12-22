@@ -10,6 +10,12 @@
 #
 # What neither proves: a laptop, a person at the keyboard, or a screen that reacts
 # slowly. A runner's desktop is a runner's desktop.
+#
+# One job here fails by design on a hosted runner, and its name says so: icon-entry cannot
+# photograph the pill or press it in this session, so its check answers "could not measure"
+# and the step fails rather than reporting a green that proves nothing. It passes on a real
+# desktop, and docs/HANDRUN.md has the command to run it there. It is not a required check:
+# a check that cannot pass must not be able to block a merge.
 name: windows-session
 
 on:
@@ -335,6 +341,12 @@ jobs:
           if-no-files-found: warn
 
   icon-entry:
+    # Fails by design on a hosted runner, and the job name says so: this session cannot
+    # photograph the pill or press it, so the check answers "could not measure" and the step
+    # fails. It passes on a real desktop, and docs/HANDRUN.md has the command to run it on
+    # one. Not a required check, on purpose: a check that cannot pass must not be able to
+    # block a merge, or the first urgent one teaches everybody to unrequire it.
+    name: icon-entry (cannot pass on a hosted runner: it needs a real desktop)
     # He photographed the first-run page in a browser tab and said the app's face should be
     # a small floating icon. The code for that is on main; nothing ran it. This job is the
     # proof: a fresh state folder, the packaged client launched with no arguments, the pill

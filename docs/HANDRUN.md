@@ -104,3 +104,28 @@ they are written here so the next one does not spend an hour finding them:
 - `DRISHTI_LLAMACPP_BASE_URL` when the local server is not on port 8080.
 - `model_first_token_s` raised for a local model on one vCPU: the default bound is shorter
   than a first token takes there, so the run times out before the model answers.
+
+
+## The pill check, on your own PC
+
+Two checks in CI fail on a hosted runner by design: it cannot photograph the pill, and it
+cannot press it. They are not required checks, and they pass on a real desktop. Run them on
+yours, from the repository root, in PowerShell:
+
+```
+python scripts/ci/panel_toggle_check.py --exe "$env:LOCALAPPDATA\Programs\Drishti\drishti-client.exe" --out pill-check
+```
+
+It starts the client, finds the pill, photographs it, presses Ctrl + Alt + Space from
+another application's focus, and prints `the chord opened the panel from another
+application's focus` and `the chord closed it again`, or `FAIL:` with the reason. The
+pictures are in `pill-check\`. Exit 0 is a pass, 1 is a product failure, and 2 is "could
+not measure", with the reason printed.
+
+```
+python scripts/ci/icon_entry_check.py --exe "$env:LOCALAPPDATA\Programs\Drishti\drishti-client.exe" --out icon-entry --hold 30
+```
+
+Same shape for the icon: a fresh state folder, the client started with no arguments, the
+pill photographed and pressed through its own window, and a failure if anything other than
+Drishti's own window opened. Exit 2 is "could not measure", and the log says which part.
