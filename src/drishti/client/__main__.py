@@ -368,6 +368,20 @@ def _is_installed(*, frozen: bool | None = None, under_pytest: bool | None = Non
     return not under_pytest
 
 
+def _hotkey_live(box: dict[str, Any]) -> dict[str, Any]:
+    """Whether the chord is installed, and why not, for the page to say out loud.
+
+    Three answers, and the page needs all three to stay honest: a hook that is installed, a
+    hook that was tried and refused (with the sentence the client already wrote for it), and
+    a launch that has no hook at all - `--unattended` - where the page must say nothing
+    rather than claim a chord nobody tried.
+    """
+    hook = box.get("hotkey")
+    if hook is None:
+        return {"installed": None, "why": ""}
+    return {"installed": bool(getattr(hook, "installed", False)), "why": str(getattr(hook, "error", "") or "")}
+
+
 def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
     """Start the first-run page. The caller shows it - in our window, or a tab."""
     from drishti.client import brainhost, practice as practice_mod, setup as first_page
@@ -392,6 +406,9 @@ def _open_setup(args: argparse.Namespace, box: dict[str, Any]) -> Any:
             box["client"].consent_state() if box.get("client") else {"needed": False, "lines": [], "consent_id": ""}
         ),
         answer_consent=lambda approved, key: _answer_consent(box, approved, key),
+        # The chord is installed after this page exists, so the reading is taken when the
+        # page asks rather than when the page is built.
+        hotkey_live=lambda: _hotkey_live(box),
     )
     url = page.start()
     # The address is printed whether or not a window opens: it is what the client-exe check
@@ -1387,6 +1404,8 @@ def _main_locked(argv: Sequence[str] | None = None) -> int:
         else _start_hotkey(icon, listening_box, allow_injected=bool(getattr(args, "allow_injected_chord", False)))
     )
     icon.route(on_dismiss=lambda: _dismissed(icon, hotkey))
+    # The page reads this to say whether the chord it tells the person to press is real.
+    setup_box["hotkey"] = hotkey
     if hotkey is None and args.log:
         # Only into a log file: a console run prints the sentences a person reads, and a
         # check that holds the entry point to one sentence must not be handed a second.

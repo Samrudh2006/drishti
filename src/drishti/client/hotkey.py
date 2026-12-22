@@ -290,6 +290,8 @@ class KeyboardHook:
         # functions and both are these.
         self._next_hook: Any = None
         self._post_wake: Any = None
+        # Set when Windows refuses the hook, so the reason travels with the failure.
+        self.last_error = 0
 
     def install(self) -> bool:
         if self._dlls is _dll and not _on_windows():
@@ -310,6 +312,11 @@ class KeyboardHook:
             WH_KEYBOARD_LL, self._proc, int(kernel32.GetModuleHandleW(None) or 0), 0
         )
         self.calls.append("install" if self._hook else "install_failed")
+        if not self._hook:
+            # The code is the whole answer to "why does pressing the chord do nothing": a
+            # hook that Windows refused is a product that has no way in, and the number is
+            # the difference between a policy on this machine and a bug of ours.
+            self.last_error = int(getattr(ctypes, "get_last_error", lambda: 0)() or 0)
         return bool(self._hook)
 
     def _callback(self, code: int, wparam: int, lparam: int) -> int:
@@ -501,7 +508,12 @@ class HotkeyHook:
             self._thread_id = int(kernel32.GetCurrentThreadId())
             self.installed = bool(self._hook.install())
             if not self.installed:
-                self.error = "the keyboard hook could not be installed"
+                code = int(getattr(self._hook, "last_error", 0) or 0)
+                self.error = (
+                    f"the keyboard hook could not be installed (Windows error {code})"
+                    if code
+                    else "the keyboard hook could not be installed"
+                )
                 return
             self._ready.set()
             while True:
