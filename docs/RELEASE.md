@@ -9,6 +9,20 @@ in the environment.
 
 ## 0. Before anything
 
+**A merge reads the `ci` run's own conclusion for that exact head, never a commit's check
+list.** The check-runs endpoint answers with the checks that exist *so far*, so a run that
+has not started yet reads as "nothing pending, nothing failed" - an absence that looks
+exactly like green. On 22 December 2026 #87 was merged that way six minutes before its run
+finished, and main went red on six tests. If the run does not exist yet, that is not green,
+it is not-yet:
+
+```
+gh api "repos/Samrudh2006/drishti/actions/runs?head_sha=<sha>" \
+  --jq '.workflow_runs[] | select(.name == "ci") | "\(.id) \(.status) \(.conclusion)"'
+```
+
+Merge only when that line says `completed` and `success`.
+
 The gate for a release is the Windows check, not the Linux one:
 
 - `ci` green on the head, Windows jobs included. The Windows lane is the only place the

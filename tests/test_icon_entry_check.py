@@ -94,7 +94,22 @@ def fake(
     monkeypatch.setattr(
         icon_check, "press", lambda hwnd: calls["pressed"].append(hwnd) or "a test point"
     )
-    monkeypatch.setattr(icon_check, "grab", lambda path, box=None: calls["grabbed"].append(path))
+    def a_photograph(path: Any, box: Any = None) -> None:
+        """A picture with more than one colour in it, which is what a real grab writes.
+
+        The check refuses a shot that is one flat colour: a rectangle of one value is what a
+        capture returns when it cannot read the window. A fake that wrote nothing, or a blank
+        file, would therefore be testing the refusal instead of the run it is here to hold.
+        """
+        from PIL import Image
+
+        calls["grabbed"].append(path)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        image = Image.new("RGB", (120, 32), (0, 0, 0))
+        image.putpixel((0, 0), (255, 255, 255))
+        image.save(path)
+
+    monkeypatch.setattr(icon_check, "grab", a_photograph)
     monkeypatch.setattr(icon_check, "stop", lambda: calls["killed"].append(True))
     monkeypatch.setattr(icon_check.subprocess, "Popen", lambda argv, **kwargs: Process(exit_code))
     monkeypatch.setattr(icon_check.time, "sleep", lambda seconds: None)
