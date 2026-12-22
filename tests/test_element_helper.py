@@ -43,6 +43,8 @@ from drishti.structure.uia_win import UiaTimeout
 #   answer      - answers every read with one button
 #   crash-once  - answers the second read, faults on the first
 #   crash-always - faults on every read
+#   crash-after-first-windows - answers the first window list and faults at once, so the
+#                helper is already dead before the next request is written
 #   sleep       - never answers a read
 CHILD = """
 import ctypes, json, os, sys, time
@@ -105,6 +107,8 @@ for line in sys.stdin.buffer:
                 ],
             }
         )
+        if mode == "crash-after-first-windows" and bump() == 1:
+            ctypes.memset(1, 0, 8)  # a real fault, after the answer and before the next request
         continue
     if op == "read":
         seen = bump()
@@ -171,13 +175,25 @@ def test_an_answer_from_a_helper_without_the_unnamed_count_reads_as_zero(tmp_pat
 
 
 def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -> None:
-    """The one distinction this whole change exists for, tested from the parent's side."""
+    """The one distinction this whole change exists for, tested from the parent's side.
+
+    The helper is made to fault after it answers the window list and before the read is
+    written, and the test waits for the process to be gone before it asks. It used to
+    fault *during* the read, which put the helper's fault and the parent's answer timeout
+    in a race: on a loaded runner the timeout won and this test failed with
+    `UiaTimeout: the window did not answer within 3.00s` where a death was expected -
+    linux (3.13) at 18:29 and linux (3.12) at 18:50 on 22 December, both on commits that
+    change two markdown files. A death that has already happened cannot be raced.
+    """
     deaths: list[dict[str, Any]] = []
-    reader = ProcessReader(argv=child(tmp_path, "crash-once"), on_death=deaths.append)
+    reader = ProcessReader(argv=child(tmp_path, "crash-after-first-windows"), on_death=deaths.append)
     try:
         root = reader.window()
         pump = reader._pump_thread
         assert pump is not None and pump.is_alive()
+        process = reader._process
+        assert process is not None
+        assert process.wait(timeout=30) != 0, "the helper did not fault after answering the window list"
         with pytest.raises(ReaderDied) as died:
             reader.read(root)
         assert not pump.is_alive(), "restarting a helper cannot leave its old pump behind"
