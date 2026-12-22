@@ -6,7 +6,7 @@ A desktop agent for Windows that you talk to. Hold **Ctrl+Alt+Space**, say what 
 
 **Why this one, in three lines.** It transcribes Telugu on the machine, which is the axis this project was started for: no project in the comparison publishes a Telugu or Hindi word error rate, and the one that answers Telugu does it from a fixed list of phrases, which is a grammar and not transcription. It acts on a control **by name** rather than at a pixel, so a line that names nothing is refused instead of guessed. And every line is **priced before it runs** - three tiers, a per-app permission, and the plan's hash bound to the run - so an ordinary click is allowed and a click on something named Send asks. The comparison, cell by cell with its sources, is [further down](#how-it-compares).
 
-Windows · no Python unless you run from source · a model key or a local model · unsigned preview, **v0.1.9**
+Windows · no Python unless you run from source · a model key or a local model · unsigned preview, **v0.3.4**
 
 ![ci](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/ci.yml?label=ci)
 ![packaged client](https://img.shields.io/github/actions/workflow/status/Samrudh2006/drishti/client-exe.yml?label=packaged%20client)
@@ -22,17 +22,17 @@ The packaged client on a Windows runner, cropped from below the typed line down.
 
 What this run did: `drishti-client.exe` opened a session against Notepad, the brain captured its own desktop, the engine planned three steps and the client carried all three out, the click landed at the point the frame maps to, and the client exited 0. What it is not: a laptop (it is a CI runner desktop, taskbar and `Test Mode` watermark included, and nothing here is cropped out), and a demonstration of the confirmation path, because there is nobody on a runner to answer a confirmation, so that path is not shown.
 
-**Download the preview.** [Drishti-0.1.9-setup.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.1.9/Drishti-0.1.9-setup.exe), 93,707,517 bytes. The link starts the download. From a terminal, the same file:
+**Download the preview.** [Drishti-0.3.4-setup.exe](https://github.com/Samrudh2006/drishti/releases/download/v0.3.4/Drishti-0.3.4-setup.exe), 102,396,390 bytes. The link starts the download. From a terminal, the same file:
 
 ```
-curl.exe -L -o Drishti-0.1.9-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.1.9/Drishti-0.1.9-setup.exe
+curl.exe -L -o Drishti-0.3.4-setup.exe https://github.com/Samrudh2006/drishti/releases/download/v0.3.4/Drishti-0.3.4-setup.exe
 ```
 
 `curl.exe`, not `curl`: PowerShell aliases `curl` to `Invoke-WebRequest`, which does not take those flags. Then check what you downloaded before you run it:
 
-SHA-256 `521a73f9a541f4950ac845b7e86f17ac4c0aaf38818d4f9500bb93e10719f199`
+SHA-256 `5eaeac0597b0f20880f959283d06a5115c8a6835fd386e54266abcc83f7d5cdc`
 
-0.1.9 is what this README describes and what you can download. The tree is one step ahead of it: `src/drishti/__init__.py` reads `0.2.0`, which is the next release and is not published yet. Two things are worth saying plainly before you download it. The hotkey chord has not been seen working on a painted screen, because every Windows run so far has been on a runner with a scripted planner and nobody has held the keys. And the pill excludes itself from screen capture on purpose - `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` in `src/drishti/pill/win.py`, so it never lands in a recording or a screenshot. That is a design property, not a fault, and it has a consequence worth knowing: no picture of it exists, and our automated checks cannot see it. It is drawn and proven to paint in a real window, but how it looks on a real desktop is something only a real desktop shows.
+0.3.4 is what this README describes and what you can download, and `src/drishti/__init__.py` reads `0.3.4` too. Main carries commits after the `v0.3.4` tag that are not in that build: they are fixes to the app list and to a test that raced the clock, not new features. Two things are worth saying plainly before you download it. The hotkey chord has not been seen working on a painted screen, because every Windows run so far has been on a runner with a scripted planner and nobody has held the keys. And the pill excludes itself from screen capture on purpose - `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE` in `src/drishti/pill/win.py`, so it never lands in a recording or a screenshot. That is a design property, not a fault, and it has a consequence worth knowing: no picture of it exists, and our automated checks cannot see it. It is drawn and proven to paint in a real window, but how it looks on a real desktop is something only a real desktop shows.
 
 It is unsigned, so Windows will warn you the first time you run it. It is a preview build, not a finished release.
 
@@ -75,7 +75,7 @@ Ask it about the screen instead and it answers instead of acting: `drishti look 
 
 ## What is new, and what each of it has not proved
 
-The changes between the last download and this one are listed in [the release notes for 0.1.9](https://github.com/Samrudh2006/drishti/releases/tag/v0.1.9). Each line below says what it does and, next to it, what it has not proved yet - because a feature list without the second column is a brochure.
+The changes between the last download and this one are listed in [the release notes for 0.3.4](https://github.com/Samrudh2006/drishti/releases/tag/v0.3.4). Each line below says what it does and, next to it, what it has not proved yet - because a feature list without the second column is a brochure.
 
 | What it does | What it has not proved |
 |---|---|
@@ -386,7 +386,7 @@ The benchmark in `evals/` is 20 fixed desktop tasks against a scripted provider 
 - The picture at the top is cropped, and the crop is honest about why: in that build the typed line came out doubled, `drishti click checkdrishti click check`, which is the typing defect 0.1.8 fixes. The whole capture is `assets/screenshot-windows.png` if you want to see it. The client job runs on every release, so the next clean capture replaces the crop with the full frame.
 - A confirmation has not been answered by a person in this build. On a runner the line is refused rather than clicked.
 - The pill is painted in `drishti talk`, which needs a Windows desktop and has not run on one. The pill's window itself has run there, in the `pill-clock` job (`docs/WINDOWS.md`); what has not is a session painting it. The `serve` path that `run.bat` starts feeds the panel from the session now (`tests/test_session_pill.py`), and what has still never happened is a session painting one on a real desktop.
-- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.1.9-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `4777288`.
+- The installer is not code-signed, so Windows warns on the first run. Otherwise it is ours and it works: `packaging/drishti-installer.iss` builds the setup exe (this release: `Drishti-0.3.4-setup.exe`), and `windows-installer.yml` installed, launched and uninstalled it on a runner at `4777288`.
 - Voice has not met a microphone in this build.
 - Telugu first is the aim, and it now has a recogniser of its own: the on-device Swanada tier in `src/drishti/voice/` (MIT, 186 MB of weights per language, fetched on first use, no key) takes Telugu and Hindi by default, and English stays on whisper. The three languages measured on the same 30 pinned FLEURS clips each read 11.39% (Telugu), 9.51% (Hindi) and 7.69% (English) word error rate, and on 8 kHz spontaneous conversation Telugu reads 42.68% script-normalised: the tables, the conditions and the harness are in [the speech section](#speech) above and in `evals/stt/`. Commands are not measured yet. This file used to say that no open Tenglish corpus existed; it does (CoSTA, IIT Bombay, COLING 2025), and it is worse than the FLEURS number, so both are written down rather than only the better one. The hosted model is still what the downloaded exe answers with by default, even though its brain can run the on-device recogniser: speech is local in 0.1.9, the planning model is not.
 - The on-device recogniser is in the published installer, and has been since v0.1.4: that build's brain was Python 3.13 with the `local-stt` extra, and its release records the frozen exe hearing a Telugu clip at `b73ed6a`. v0.1.9's brain is Python 3.13 with `local-stt` and `voice`; v0.1.3's brain was Python 3.11 and sent speech to the hosted model. In a source install the `local-stt` extra builds it and `drishti speech-model` works:

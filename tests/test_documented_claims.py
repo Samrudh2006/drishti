@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,12 +58,53 @@ def test_the_download_hash_in_the_readme_is_the_published_installer_hash() -> No
     assert published[0] in README, "the README's hash is not the one the release publishes"
 
 
+def _installer_record() -> dict[str, Any]:
+    return json.loads((ROOT / "packaging" / "installer.json").read_text(encoding="utf-8"))
+
+
+def _tree_version() -> str:
+    found = re.search(r'__version__ = "([^"]+)"', (ROOT / "src" / "drishti" / "__init__.py").read_text(encoding="utf-8"))
+    assert found, "src/drishti/__init__.py no longer carries __version__"
+    return found.group(1)
+
+
+def test_the_download_line_is_the_installer_the_tree_records() -> None:
+    """README: version, file name, byte size and digest, all against one record.
+
+    On 22 December 2026 the front page offered `Drishti-0.1.9-setup.exe` while the site
+    and the release page served 0.3.4. `packaging/installer.sha256` and the README agreed
+    with each other and neither was tied to `__version__`, so every bump left the two of
+    them consistent with each other and wrong about the release, and the old test that
+    compared them passed the whole way. The record is `packaging/installer.json`; the
+    version comes from the package; the README has to carry both.
+    """
+    record = _installer_record()
+    version = _tree_version()
+    assert record["file"] == f"Drishti-{version}-setup.exe", (
+        f"the record names {record['file']} and the package says {version}: a bump that did not "
+        "move the installer record leaves the front page offering an older build"
+    )
+    assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), record["sha256"]
+    assert record["bytes"] > 1_000_000, record["bytes"]
+
+    assert f"releases/download/v{version}/{record['file']}" in README, "the download line is not this release"
+    assert f"{record['bytes']:,} bytes" in README, "the README states a size the record does not"
+    assert record["sha256"] in README, "the README's digest is not the record's"
+    assert f"**v{version}**" in README, "the preview line states another version"
+    assert f"releases/tag/v{version}" in README, "the release-notes link is not this release"
+
+    published = (ROOT / "packaging" / "installer.sha256").read_text(encoding="utf-8").split()
+    assert published == [record["sha256"], record["file"]], published
+
+
 def test_the_readme_still_points_at_the_asset_that_exists() -> None:
     """README: the download line names the release asset, not a page to hunt in."""
-    assert "releases/download/v0.1.9/Drishti-0.1.9-setup.exe" in README
-    size = re.search(r"[.]exe\), ([\d,]+) bytes", README)
-    assert size, "the README no longer states the download size"
-    assert int(size.group(1).replace(",", "")) > 1_000_000
+    record = _installer_record()
+    version = _tree_version()
+    assert f"releases/download/v{version}/{record['file']}" in README
+    line = next(line for line in README.splitlines() if line.startswith("**Download the preview.**"))
+    assert record["file"] in line, "the download line names another build"
+    assert f"{record['bytes']:,} bytes" in line, "the download line states another size"
 
 
 def test_the_first_run_claim_names_every_step_the_tree_requires() -> None:
