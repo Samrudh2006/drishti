@@ -340,7 +340,7 @@ STUDIO_HTML = """<!doctype html>
       <span class="brand-dot"></span>
       <span>Drishti Studio</span>
     </div>
-    <span class="version" id="ver-badge">v0.3.4</span>
+    <span class="version" id="ver-badge"></span>
     <span class="version" id="run-state">Idle</span>
     <div class="spacer"></div>
     <button class="pill-btn mode-btn dry" id="mode-toggle" title="Toggle between Safe Dry-Run and Live Desktop Control">
@@ -474,7 +474,7 @@ async function loadStatus() {
   state.live = !!data.live;
   state.running = !!data.running;
   state.provider = data.provider || "";
-  $("#ver-badge").textContent = "v" + (data.version || "0.3.4");
+  $("#ver-badge").textContent = data.version ? "v" + data.version : "";
   $("#provider-label").textContent = state.provider + (data.has_key ? "" : " (no key)");
   $("#cfg-provider").value = state.provider;
   renderMode();
