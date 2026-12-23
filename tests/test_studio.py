@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -32,8 +33,9 @@ def _post(url: str, payload: dict[str, object]) -> tuple[int, dict[str, object]]
         return int(exc.code), json.loads(exc.read().decode("utf-8"))
 
 
-def test_studio_serves_ui_status_and_config() -> None:
-    state = StudioState(live=False)
+def test_studio_serves_ui_status_and_config(tmp_path: Any) -> None:
+    prefs = tmp_path / "studio.json"
+    state = StudioState(live=False, prefs_path=prefs)
     server = make_server(state, port=0)
     port = server.server_address[1]
     t = threading.Thread(target=server.serve_forever, daemon=True)
@@ -51,6 +53,10 @@ def test_studio_serves_ui_status_and_config() -> None:
         assert isinstance(status["ollama_models"], list)
         assert isinstance(status["pieces"], list) and len(status["pieces"]) > 0
 
+        code, jraw = _get(f"http://127.0.0.1:{port}/api/journal")
+        assert code == 200
+        assert isinstance(json.loads(jraw).get("entries"), list)
+
         code, undo_res = _post(f"http://127.0.0.1:{port}/api/undo", {"dry_run": True})
         assert code == 200 and "output" in undo_res
 
@@ -60,6 +66,11 @@ def test_studio_serves_ui_status_and_config() -> None:
         )
         assert code == 200 and res["ok"] is True
         assert state.has_key() is True
+        assert prefs.is_file()
+
+        reloaded = StudioState(live=False, prefs_path=prefs)
+        assert reloaded.provider == "openrouter:google/gemini-3.1-flash-lite"
+        assert reloaded.extra_env.get("OPENROUTER_API_KEY") == "test-key-123"
 
         code, bad = _post(f"http://127.0.0.1:{port}/api/run", {"text": "   "})
         assert code == 400 and "error" in bad
@@ -68,8 +79,8 @@ def test_studio_serves_ui_status_and_config() -> None:
         server.server_close()
 
 
-def test_studio_runs_fake_demo_and_streams_events() -> None:
-    state = StudioState(live=False)
+def test_studio_runs_fake_demo_and_streams_events(tmp_path: Any) -> None:
+    state = StudioState(live=False, prefs_path=tmp_path / "studio.json")
     sub = state.subscribe()
     server = make_server(state, port=0)
     port = server.server_address[1]
@@ -95,6 +106,39 @@ def test_studio_runs_fake_demo_and_streams_events() -> None:
         state.stop_run()
         server.shutdown()
         server.server_close()
+
+
+def test_studio_detects_confirmation_prompt_and_answers(tmp_path: Any) -> None:
+    state = StudioState(live=False, prefs_path=tmp_path / "studio.json")
+    sub = state.subscribe()
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            "-c",
+            "import sys; sys.stdout.write('[confirm] click Send. Run it? [y/N] '); sys.stdout.flush(); ans = sys.stdin.readline().strip(); print('answered:' + ans)",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.PIPE,
+        text=True,
+    )
+    state._proc = proc
+    threading.Thread(target=state._pump_process, args=(proc,), daemon=True).start()
+
+    seen_confirm = False
+    seen_done = False
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        ev = sub.get(timeout=5.0)
+        if ev.get("kind") == "confirm":
+            seen_confirm = True
+            assert state.confirm(approved=True) is True
+        elif ev.get("kind") == "done":
+            seen_done = True
+            assert "answered:y" in str(ev.get("text", ""))
+            break
+    assert seen_confirm and seen_done
 
 
 def test_cli_app_help() -> None:

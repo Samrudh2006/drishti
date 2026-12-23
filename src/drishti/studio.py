@@ -13,16 +13,18 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from . import __version__
 from .app_ui import STUDIO_HTML
-from .config import Config, load_config
+from .config import Config, config_dir, load_config
 from .readiness import pieces
 
 _PROVIDER_KEY_ENV: dict[str, str] = {
@@ -60,14 +62,44 @@ def ollama_models(timeout: float = 0.5) -> list[str]:
 class StudioState:
     """Thread-safe state for a running Drishti Studio session."""
 
-    def __init__(self, *, live: bool = False, cfg: Config | None = None) -> None:
+    def __init__(self, *, live: bool = False, cfg: Config | None = None, prefs_path: Path | None = None) -> None:
         self.cfg = cfg or load_config()
         self.live = live
         self.provider = self.cfg.provider
         self.extra_env: dict[str, str] = {}
+        self._prefs_path = prefs_path or (config_dir() / "studio.json")
         self._lock = threading.Lock()
         self._proc: subprocess.Popen[str] | None = None
         self._subscribers: list[queue.Queue[dict[str, Any]]] = []
+        self._load_prefs()
+
+    def _load_prefs(self) -> None:
+        try:
+            if not self._prefs_path.is_file():
+                return
+            data = json.loads(self._prefs_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return
+            prov = str(data.get("provider", "")).strip()
+            if prov:
+                self.provider = prov
+            env_map = data.get("keys")
+            if isinstance(env_map, dict):
+                for k, v in env_map.items():
+                    if isinstance(k, str) and isinstance(v, str) and v.strip():
+                        self.extra_env[k] = v.strip()
+        except Exception:
+            return
+
+    def _save_prefs(self) -> None:
+        try:
+            self._prefs_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {"provider": self.provider, "keys": self.extra_env}
+            self._prefs_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            if os.name != "nt":
+                os.chmod(self._prefs_path, 0o600)
+        except Exception:
+            return
 
     def subscribe(self) -> queue.Queue[dict[str, Any]]:
         q: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -111,6 +143,28 @@ class StudioState:
             "pieces": [{"name": p.name, "ok": p.ok, "detail": p.detail} for p in pieces()],
         }
 
+    def journal_payload(self, limit: int = 40) -> dict[str, Any]:
+        path = Path(self.cfg.runs_dir) / "journal.jsonl"
+        if not path.is_file():
+            return {"entries": []}
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            entries: list[dict[str, Any]] = []
+            for raw in lines[-limit:]:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    item = json.loads(raw)
+                    if isinstance(item, dict):
+                        entries.append(item)
+                except ValueError:
+                    continue
+            entries.reverse()
+            return {"entries": entries}
+        except Exception:
+            return {"entries": []}
+
     def set_config(self, *, provider: str = "", api_key: str = "") -> None:
         with self._lock:
             if provider:
@@ -119,6 +173,7 @@ class StudioState:
                 vendor = (provider or self.provider).split(":", 1)[0].strip().lower()
                 env_name = _PROVIDER_KEY_ENV.get(vendor, "OPENROUTER_API_KEY")
                 self.extra_env[env_name] = api_key
+            self._save_prefs()
 
     def start_run(
         self, *, text: str = "", live: bool = False, provider: str = "", voice: bool = False
@@ -176,13 +231,30 @@ class StudioState:
 
     def _pump_process(self, proc: subprocess.Popen[str]) -> None:
         last_line = ""
+        buf = ""
         try:
             if proc.stdout is not None:
-                for raw in proc.stdout:
-                    line = raw.rstrip("\r\n")
-                    if line:
-                        last_line = line
-                        self.publish({"kind": "log", "text": line})
+                while True:
+                    ch = proc.stdout.read(1)
+                    if not ch:
+                        break
+                    if ch in ("\n", "\r"):
+                        line = buf.strip()
+                        buf = ""
+                        if line:
+                            last_line = line
+                            self.publish({"kind": "log", "text": line})
+                    else:
+                        buf += ch
+                        if buf.endswith("[y/N] ") or buf.endswith("[y/N]: "):
+                            prompt = buf.strip()
+                            buf = ""
+                            last_line = prompt
+                            self.publish({"kind": "confirm", "id": str(time.time()), "text": prompt})
+                tail = buf.strip()
+                if tail:
+                    last_line = tail
+                    self.publish({"kind": "log", "text": tail})
             code = proc.wait()
         except Exception as exc:
             self.publish({"kind": "done", "code": 1, "text": f"{type(exc).__name__}: {exc}"})
@@ -266,6 +338,9 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 return
             if path == "/api/status":
                 self._send_json(state.status_payload())
+                return
+            if path == "/api/journal":
+                self._send_json(state.journal_payload())
                 return
             if path == "/api/screen.jpg":
                 jpeg = capture_screen_jpeg()
