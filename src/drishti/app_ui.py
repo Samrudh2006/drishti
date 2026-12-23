@@ -480,8 +480,20 @@ async function loadStatus() {
   renderMode();
   renderRunning();
 
-  const ollamaList = $("#ollama-list");
   const ollamaModels = data.ollama_models || [];
+  $("#setup-banner").classList.toggle("show", !data.has_key && !ollamaModels.length);
+
+  const dispSel = $("#display-select");
+  dispSel.innerHTML = "";
+  for (const d of data.displays || []) {
+    const opt = document.createElement("option");
+    opt.value = String(d.id);
+    opt.textContent = d.label;
+    if (d.id === data.display_id) opt.selected = true;
+    dispSel.appendChild(opt);
+  }
+
+  const ollamaList = $("#ollama-list");
   ollamaList.innerHTML = "";
   $("#ollama-wrap").style.display = ollamaModels.length ? "flex" : "none";
   for (const m of ollamaModels) {
@@ -504,6 +516,24 @@ async function loadStatus() {
     list.appendChild(div);
   }
 }
+
+$("#display-select").onchange = async (e) => {
+  await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ display_id: Number(e.target.value) }),
+  });
+  refreshScreen();
+};
+$("#banner-model-btn").onclick = () => $("#settings-modal").showModal();
+$("#banner-demo-btn").onclick = () => {
+  $("#prompt").value = "hi";
+  startRun("fake:demo");
+};
+$("#banner-live-btn").onclick = () => {
+  state.live = true;
+  renderMode();
+};
 
 async function refreshScreen() {
   try {

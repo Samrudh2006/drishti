@@ -59,6 +59,25 @@ def ollama_models(timeout: float = 0.5) -> list[str]:
         return []
 
 
+def available_displays() -> list[dict[str, object]]:
+    """Return available displays for the Studio screen selector."""
+    try:
+        from .capture.displays import list_displays
+
+        found = list_displays()
+        if found:
+            return [
+                {
+                    "id": int(d.display_id),
+                    "label": f"Display {d.display_id} · {d.width_pt}x{d.height_pt}" + (" (main)" if d.is_main else ""),
+                }
+                for d in found
+            ]
+    except Exception:
+        pass
+    return [{"id": 0, "label": "Display 0 (Primary)"}]
+
+
 class StudioState:
     """Thread-safe state for a running Drishti Studio session."""
 
@@ -66,6 +85,7 @@ class StudioState:
         self.cfg = cfg or load_config()
         self.live = live
         self.provider = self.cfg.provider
+        self.display_id = 0
         self.extra_env: dict[str, str] = {}
         self._prefs_path = prefs_path or (config_dir() / "studio.json")
         self._lock = threading.Lock()
@@ -83,6 +103,8 @@ class StudioState:
             prov = str(data.get("provider", "")).strip()
             if prov:
                 self.provider = prov
+            if isinstance(data.get("display_id"), int):
+                self.display_id = int(data["display_id"])
             env_map = data.get("keys")
             if isinstance(env_map, dict):
                 for k, v in env_map.items():
@@ -94,7 +116,7 @@ class StudioState:
     def _save_prefs(self) -> None:
         try:
             self._prefs_path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {"provider": self.provider, "keys": self.extra_env}
+            payload = {"provider": self.provider, "display_id": self.display_id, "keys": self.extra_env}
             self._prefs_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             if os.name != "nt":
                 os.chmod(self._prefs_path, 0o600)
@@ -139,6 +161,8 @@ class StudioState:
             "running": self.running,
             "provider": self.provider,
             "has_key": self.has_key(),
+            "display_id": self.display_id,
+            "displays": available_displays(),
             "ollama_models": ollama_models(),
             "pieces": [{"name": p.name, "ok": p.ok, "detail": p.detail} for p in pieces()],
         }
@@ -165,10 +189,12 @@ class StudioState:
         except Exception:
             return {"entries": []}
 
-    def set_config(self, *, provider: str = "", api_key: str = "") -> None:
+    def set_config(self, *, provider: str = "", api_key: str = "", display_id: int | None = None) -> None:
         with self._lock:
             if provider:
                 self.provider = provider
+            if display_id is not None:
+                self.display_id = int(display_id)
             if api_key:
                 vendor = (provider or self.provider).split(":", 1)[0].strip().lower()
                 env_name = _PROVIDER_KEY_ENV.get(vendor, "OPENROUTER_API_KEY")
@@ -195,6 +221,8 @@ class StudioState:
                 "run",
                 "--provider",
                 chosen,
+                "--display",
+                str(self.display_id),
             ]
             if voice:
                 argv.append("--voice")
@@ -286,14 +314,15 @@ class StudioState:
             return False
 
 
-def capture_screen_jpeg() -> bytes | None:
-    """Grab a single JPEG frame of the primary display, or None if unavailable."""
+def capture_screen_jpeg(display_id: int = 0) -> bytes | None:
+    """Grab a single JPEG frame of the selected display, or None if unavailable."""
     try:
         import mss
         from PIL import Image
 
         with mss.mss() as sct:
-            mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+            idx = display_id + 1 if 0 <= display_id + 1 < len(sct.monitors) else (1 if len(sct.monitors) > 1 else 0)
+            mon = sct.monitors[idx]
             raw = sct.grab(mon)
             img = Image.frombytes("RGB", raw.size, raw.rgb)
             img.thumbnail((1280, 720))
@@ -343,7 +372,7 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 self._send_json(state.journal_payload())
                 return
             if path == "/api/screen.jpg":
-                jpeg = capture_screen_jpeg()
+                jpeg = capture_screen_jpeg(state.display_id)
                 if not jpeg:
                     self.send_response(HTTPStatus.NO_CONTENT)
                     self.end_headers()
@@ -414,9 +443,12 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 return
             if path == "/api/config":
                 data = self._read_json()
+                raw_disp = data.get("display_id")
+                disp_id = int(raw_disp) if isinstance(raw_disp, int) else None
                 state.set_config(
                     provider=str(data.get("provider", "")).strip(),
                     api_key=str(data.get("api_key", "")).strip(),
+                    display_id=disp_id,
                 )
                 self._send_json({"ok": True})
                 return

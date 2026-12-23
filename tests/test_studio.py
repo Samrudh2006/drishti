@@ -50,6 +50,7 @@ def test_studio_serves_ui_status_and_config(tmp_path: Any) -> None:
         status = json.loads(raw)
         assert status["live"] is False
         assert status["running"] is False
+        assert isinstance(status["displays"], list) and len(status["displays"]) >= 1
         assert isinstance(status["ollama_models"], list)
         assert isinstance(status["pieces"], list) and len(status["pieces"]) > 0
 
@@ -62,14 +63,16 @@ def test_studio_serves_ui_status_and_config(tmp_path: Any) -> None:
 
         code, res = _post(
             f"http://127.0.0.1:{port}/api/config",
-            {"provider": "openrouter:google/gemini-3.1-flash-lite", "api_key": "test-key-123"},
+            {"provider": "openrouter:google/gemini-3.1-flash-lite", "api_key": "test-key-123", "display_id": 1},
         )
         assert code == 200 and res["ok"] is True
         assert state.has_key() is True
+        assert state.display_id == 1
         assert prefs.is_file()
 
         reloaded = StudioState(live=False, prefs_path=prefs)
         assert reloaded.provider == "openrouter:google/gemini-3.1-flash-lite"
+        assert reloaded.display_id == 1
         assert reloaded.extra_env.get("OPENROUTER_API_KEY") == "test-key-123"
 
         code, bad = _post(f"http://127.0.0.1:{port}/api/run", {"text": "   "})
