@@ -13,7 +13,6 @@ import hashlib
 import importlib.util
 import json
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -75,22 +74,6 @@ def _record_version() -> str:
     return found.group(1)
 
 
-def _release_tags() -> set[str]:
-    """The `v*` tags this clone can see, without the `v`.
-
-    CI checks out with tags fetched, so a release that exists as a tag is visible here.
-    A checkout that cannot see tags returns nothing and the tag half of the check below
-    says so instead of pretending the tag is missing.
-    """
-    try:
-        finished = subprocess.run(
-            ["git", "tag", "--list", "v*"], cwd=ROOT, capture_output=True, text=True, check=True
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return set()
-    return {line.strip()[1:] for line in finished.stdout.splitlines() if line.strip().startswith("v")}
-
-
 def _as_numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split(".") if part.isdigit())
 
@@ -105,12 +88,15 @@ def test_the_download_line_is_the_installer_the_tree_records() -> None:
     compared them passed the whole way.
 
     The record is the published build's own numbers, because the byte size and digest of
-    a build do not exist until it is built: a bump to a version that has not been tagged
-    yet cannot fill them in, and a check that demanded it would fail on the bump itself
-    and teach everyone to skip it. So the tie to the package is the release tag. While
-    `v{__version__}` does not exist, the front page may still name the last published
-    build; the moment that tag exists, the front page has to name it. The package is
-    never allowed to be behind the record, which is a downgrade of the download.
+    a build do not exist until it is built, so a bump to a version that has not been built
+    cannot fill them in. The tie to the package is therefore the minor version: the front
+    page may lag the package by a patch release, which is the window between a bump and
+    the build that fills the record in, and never by a minor. That is the drift that bit
+    this file - the page offered 0.1.9 while the package said 0.3.4 - and it stays caught.
+
+    It is deliberately not keyed on a tag. A tag can exist with no release behind it: on
+    23 December 2026 `v0.3.5` was cut and the installer run failed before it published, so
+    a tag-based rule would have demanded a record naming a build that does not exist.
     """
     record = _installer_record()
     version = _tree_version()
@@ -123,18 +109,11 @@ def test_the_download_line_is_the_installer_the_tree_records() -> None:
     assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), record["sha256"]
     assert record["bytes"] > 1_000_000, record["bytes"]
 
-    tags = _release_tags()
-    if tags:
-        assert version in tags or _as_numbers(recorded) < _as_numbers(version), (
-            f"the package says {version} and the record says {recorded}"
-        )
-        if version in tags:
-            assert recorded == version, (
-                f"v{version} is tagged, so the release exists: the front page and the record must "
-                f"name {version}, not {recorded}"
-            )
-    else:
-        print("this checkout cannot see tags, so only the record-and-README half is checked")
+    assert _as_numbers(recorded)[:2] == _as_numbers(version)[:2], (
+        f"the front page names {recorded} and the package says {version}: a download may lag the "
+        "tree by a patch release, never by a minor one"
+    )
+    print(f"the record names {recorded}, the package says {version}")
 
     assert f"releases/download/v{recorded}/{record['file']}" in README, "the download line is not the record's release"
     assert f"{record['bytes']:,} bytes" in README, "the README states a size the record does not"
