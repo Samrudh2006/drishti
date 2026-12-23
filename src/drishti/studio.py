@@ -1,0 +1,387 @@
+"""Drishti Studio: unified desktop app server and launcher.
+
+Serves the Studio UI on 127.0.0.1, exposes readiness, live screen preview,
+task execution over SSE, and opens in a native pywebview window (falling back
+to the default browser when pywebview or a desktop display is unavailable).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+from typing import Any
+from urllib.parse import urlsplit
+
+from . import __version__
+from .app_ui import STUDIO_HTML
+from .config import Config, load_config
+from .readiness import pieces
+
+_PROVIDER_KEY_ENV: dict[str, str] = {
+    "openrouter": "OPENROUTER_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "vercel": "AI_GATEWAY_API_KEY",
+    "openai-compatible": "OPENAI_COMPATIBLE_API_KEY",
+    "typesafe": "TYPESAFE_API_KEY",
+    "deepgram": "DEEPGRAM_API_KEY",
+}
+
+
+def ollama_models(timeout: float = 0.5) -> list[str]:
+    """Return local Ollama model specs (e.g. 'ollama:qwen2.5vl:7b') if Ollama is running."""
+    from urllib.request import urlopen
+
+    try:
+        with urlopen("http://127.0.0.1:11434/api/tags", timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        models = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(models, list):
+            return []
+        out: list[str] = []
+        for item in models:
+            if isinstance(item, dict) and item.get("name"):
+                out.append(f"ollama:{item['name']}")
+        return out
+    except Exception:
+        return []
+
+
+class StudioState:
+    """Thread-safe state for a running Drishti Studio session."""
+
+    def __init__(self, *, live: bool = False, cfg: Config | None = None) -> None:
+        self.cfg = cfg or load_config()
+        self.live = live
+        self.provider = self.cfg.provider
+        self.extra_env: dict[str, str] = {}
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen[str] | None = None
+        self._subscribers: list[queue.Queue[dict[str, Any]]] = []
+
+    def subscribe(self) -> queue.Queue[dict[str, Any]]:
+        q: queue.Queue[dict[str, Any]] = queue.Queue()
+        with self._lock:
+            self._subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
+        with self._lock:
+            if q in self._subscribers:
+                self._subscribers.remove(q)
+
+    def publish(self, event: dict[str, Any]) -> None:
+        with self._lock:
+            targets = list(self._subscribers)
+        for q in targets:
+            q.put(event)
+
+    @property
+    def running(self) -> bool:
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None
+
+    def has_key(self) -> bool:
+        vendor = self.provider.split(":", 1)[0].strip().lower()
+        if vendor in {"fake", "ollama", "lmstudio", "vllm", "local"}:
+            return True
+        env_name = _PROVIDER_KEY_ENV.get(vendor)
+        if not env_name:
+            return True
+        return bool(self.extra_env.get(env_name) or os.environ.get(env_name))
+
+    def status_payload(self) -> dict[str, Any]:
+        return {
+            "version": __version__,
+            "live": self.live,
+            "running": self.running,
+            "provider": self.provider,
+            "has_key": self.has_key(),
+            "ollama_models": ollama_models(),
+            "pieces": [{"name": p.name, "ok": p.ok, "detail": p.detail} for p in pieces()],
+        }
+
+    def set_config(self, *, provider: str = "", api_key: str = "") -> None:
+        with self._lock:
+            if provider:
+                self.provider = provider
+            if api_key:
+                vendor = (provider or self.provider).split(":", 1)[0].strip().lower()
+                env_name = _PROVIDER_KEY_ENV.get(vendor, "OPENROUTER_API_KEY")
+                self.extra_env[env_name] = api_key
+
+    def start_run(
+        self, *, text: str = "", live: bool = False, provider: str = "", voice: bool = False
+    ) -> tuple[bool, str]:
+        with self._lock:
+            if self._proc is not None and self._proc.poll() is None:
+                return (False, "A task is already running.")
+            self.live = live
+            chosen = provider.strip() or self.provider
+            if chosen:
+                self.provider = chosen
+            env = dict(os.environ)
+            env.update(self.extra_env)
+            env["PYTHONUNBUFFERED"] = "1"
+            argv = [
+                sys.executable,
+                "-m",
+                "drishti",
+                "run",
+                "--provider",
+                chosen,
+            ]
+            if voice:
+                argv.append("--voice")
+            else:
+                argv.extend(["--text", text])
+            if live:
+                argv.extend(["--live", "--yes-live"])
+            proc = subprocess.Popen(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+            )
+            self._proc = proc
+
+        threading.Thread(target=self._pump_process, args=(proc,), daemon=True).start()
+        return (True, "started")
+
+    def run_undo(self, *, dry_run: bool = False) -> tuple[bool, str]:
+        with self._lock:
+            if self._proc is not None and self._proc.poll() is None:
+                return (False, "Stop the active task before running undo.")
+        argv = [sys.executable, "-m", "drishti", "undo"]
+        if dry_run:
+            argv.append("--dry-run")
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+        output = (proc.stdout or proc.stderr or "").strip() or f"Exited with {proc.returncode}"
+        self.publish({"kind": "log", "text": f"[undo] {output}"})
+        return (proc.returncode == 0, output)
+
+    def _pump_process(self, proc: subprocess.Popen[str]) -> None:
+        last_line = ""
+        try:
+            if proc.stdout is not None:
+                for raw in proc.stdout:
+                    line = raw.rstrip("\r\n")
+                    if line:
+                        last_line = line
+                        self.publish({"kind": "log", "text": line})
+            code = proc.wait()
+        except Exception as exc:
+            self.publish({"kind": "done", "code": 1, "text": f"{type(exc).__name__}: {exc}"})
+            return
+        finally:
+            with self._lock:
+                if self._proc is proc:
+                    self._proc = None
+        self.publish({"kind": "done", "code": code, "text": last_line or f"Exited with {code}"})
+
+    def stop_run(self) -> bool:
+        with self._lock:
+            proc = self._proc
+        if proc is None or proc.poll() is not None:
+            return False
+        proc.terminate()
+        return True
+
+    def confirm(self, *, approved: bool) -> bool:
+        with self._lock:
+            proc = self._proc
+        if proc is None or proc.poll() is not None or proc.stdin is None:
+            return False
+        try:
+            proc.stdin.write("y\n" if approved else "n\n")
+            proc.stdin.flush()
+            return True
+        except OSError:
+            return False
+
+
+def capture_screen_jpeg() -> bytes | None:
+    """Grab a single JPEG frame of the primary display, or None if unavailable."""
+    try:
+        import mss
+        from PIL import Image
+
+        with mss.mss() as sct:
+            mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+            raw = sct.grab(mon)
+            img = Image.frombytes("RGB", raw.size, raw.rgb)
+            img.thumbnail((1280, 720))
+            buf = BytesIO()
+            img.save(buf, format="JPEG", quality=70)
+            return buf.getvalue()
+    except Exception:
+        return None
+
+
+def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
+    """Build the local HTTP server bound to `host:port`."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def _send_json(self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            data = json.loads(raw.decode("utf-8"))
+            return data if isinstance(data, dict) else {}
+
+        def do_GET(self) -> None:
+            path = urlsplit(self.path).path
+            if path == "/":
+                body = STUDIO_HTML.encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path == "/api/status":
+                self._send_json(state.status_payload())
+                return
+            if path == "/api/screen.jpg":
+                jpeg = capture_screen_jpeg()
+                if not jpeg:
+                    self.send_response(HTTPStatus.NO_CONTENT)
+                    self.end_headers()
+                    return
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(jpeg)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(jpeg)
+                return
+            if path == "/api/events":
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                sub = state.subscribe()
+                try:
+                    while True:
+                        try:
+                            ev = sub.get(timeout=15.0)
+                            payload = f"data: {json.dumps(ev)}\n\n".encode("utf-8")
+                            self.wfile.write(payload)
+                            self.wfile.flush()
+                        except queue.Empty:
+                            self.wfile.write(b": keepalive\n\n")
+                            self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    return
+                finally:
+                    state.unsubscribe(sub)
+            self.send_error(HTTPStatus.NOT_FOUND)
+
+        def do_POST(self) -> None:
+            path = urlsplit(self.path).path
+            if path == "/api/run":
+                data = self._read_json()
+                voice = bool(data.get("voice", False))
+                text = str(data.get("text", "")).strip()
+                if not voice and not text:
+                    self._send_json({"error": "Instruction text is required."}, HTTPStatus.BAD_REQUEST)
+                    return
+                ok, msg = state.start_run(
+                    text=text,
+                    live=bool(data.get("live", state.live)),
+                    provider=str(data.get("provider", "")),
+                    voice=voice,
+                )
+                if not ok:
+                    self._send_json({"error": msg}, HTTPStatus.CONFLICT)
+                    return
+                self._send_json({"ok": True})
+                return
+            if path == "/api/undo":
+                data = self._read_json()
+                ok, output = state.run_undo(dry_run=bool(data.get("dry_run", False)))
+                self._send_json({"ok": ok, "output": output})
+                return
+            if path == "/api/stop":
+                stopped = state.stop_run()
+                self._send_json({"ok": stopped})
+                return
+            if path == "/api/confirm":
+                data = self._read_json()
+                ok = state.confirm(approved=bool(data.get("approved", False)))
+                self._send_json({"ok": ok})
+                return
+            if path == "/api/config":
+                data = self._read_json()
+                state.set_config(
+                    provider=str(data.get("provider", "")).strip(),
+                    api_key=str(data.get("api_key", "")).strip(),
+                )
+                self._send_json({"ok": True})
+                return
+            self.send_error(HTTPStatus.NOT_FOUND)
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    return server
+
+
+def launch(*, port: int = 0, browser: bool = False, no_open: bool = False, live: bool = False) -> int:
+    """Start Drishti Studio and open its window (pywebview, browser, or headless)."""
+    state = StudioState(live=live)
+    server = make_server(state, port=port)
+    actual_port = server.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}/"
+
+    serve_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    serve_thread.start()
+    print(f"Drishti Studio listening on {url}", flush=True)
+
+    try:
+        if no_open:
+            serve_thread.join()
+            return 0
+        if not browser:
+            try:
+                import webview
+
+                webview.create_window("Drishti Studio", url, width=1220, height=800)
+                webview.start()
+                return 0
+            except Exception as exc:
+                print(f"Native window unavailable ({exc}); opening in browser...", flush=True)
+        webbrowser.open(url)
+        serve_thread.join()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        state.stop_run()
+        server.shutdown()
+        server.server_close()
+    return 0

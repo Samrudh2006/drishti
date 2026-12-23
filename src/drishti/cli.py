@@ -3094,6 +3094,18 @@ def _cmd_indicator(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_app(args: argparse.Namespace) -> int:
+    """Open the unified Drishti Studio desktop window (or browser fallback)."""
+    from .studio import launch
+
+    return launch(
+        port=int(args.port),
+        browser=bool(args.browser),
+        no_open=bool(args.no_open),
+        live=bool(args.live),
+    )
+
+
 def _cmd_capture_probe(args: argparse.Namespace) -> int:
     """Report the capture ladder: which rungs exist here and which one serves."""
     from .capture.ladder import CaptureUnavailable, frame_stats
@@ -4198,6 +4210,13 @@ def build_parser() -> argparse.ArgumentParser:
     probe.add_argument("--max-edge", type=int, default=1280)
     probe.add_argument("--out", default="", metavar="PATH", help="write the grabbed frame here as a PNG")
     probe.set_defaults(func=_cmd_capture_probe)
+
+    app = sub.add_parser("app", help="open Drishti Studio desktop window (unified UI + runner)")
+    app.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: pick a free port)")
+    app.add_argument("--browser", action="store_true", help="open in the default browser instead of native window")
+    app.add_argument("--no-open", action="store_true", help="start the local server without opening a window")
+    app.add_argument("--live", action="store_true", help="start with LIVE desktop control enabled")
+    app.set_defaults(func=_cmd_app)
 
     return p
 

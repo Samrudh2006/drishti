@@ -104,6 +104,7 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--setup"; WorkingDir: "{app}"
+Name: "{group}\{#AppName} Studio"; Filename: "{app}\drishti\drishti.exe"; Parameters: "app"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--setup"; WorkingDir: "{app}"; Tasks: desktopicon
 

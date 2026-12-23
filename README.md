@@ -216,9 +216,9 @@ The installer above is the way a person installs this. A contributor who wants t
 
 3. A model: `OPENROUTER_API_KEY` in the environment, or Ollama if nothing should leave the machine. With neither, typing and the file tools still work and a task that needs a model fails with a sentence naming what is missing.
 
-4. `run.bat`. It starts the brain on port 8765 and launches the client in dry run.
+4. `app.bat` (or `python -m drishti app`) opens **Drishti Studio** — a unified desktop window with a Live/Dry-Run toggle, voice mic button, 1-click Undo, live screen preview, and model/key setup. (`run.bat` starts the separate brain on port 8765 and launches the client in dry run.)
 
-5. To let it click instead of only pointing, start the client with `--mode background` rather than the default dry run.
+5. To let it click instead of only pointing, toggle **LIVE** in Drishti Studio or start the client with `--mode background` rather than the default dry run.
 
 Steps 1 to 4 are what makes a run happen; step 5 changes what the run does. The page's install section lists the same steps, with one more for asking for a document instead of a click.
 

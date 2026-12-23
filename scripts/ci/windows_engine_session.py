@@ -550,7 +550,7 @@ def brain_url(log_path: Path, address: str, port: int, seconds: float = 10.0) ->
 #
 # One a second is roughly the rate a person's screen is read at while work is happening,
 # and a frame is a JPEG of a 960x600 desktop.
-FRAME_EVERY_S = 1.0
+FRAME_EVERY_S = 0.4
 
 
 async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, stop_when: Any) -> None:
@@ -561,45 +561,52 @@ async def pump_and_answer(harness: Any, seen: dict[str, Any], seconds: float, st
     task that never ran, so this answers the go and records that it did - the frame
     then proves the confirmation path rather than skipping it.
 
-    A frame on a clock while the wait runs is what the shipped client does, and it is
-    what lets the brain read a screen that changed after the line rather than refusing
-    a frame that is seconds old.
+    A background task sends frames on a clock while the wait runs, just like the
+    shipped client's continuous capture thread, so a slow `pump()` or desktop
+    action (e.g. launching Notepad) never starves frame freshness past the 2 s
+    staleness bound.
     """
     deadline = time.monotonic() + seconds
     answered = len(harness.result.plans)
     seen.setdefault("plans_answered", 0)
-    last_frame = time.monotonic()
-    last_pixels: bytes | None = None
-    while time.monotonic() < deadline:
-        await harness.pump(seconds=0.5, stop_when=stop_when)
-        if stop_when(harness.result):
-            return
-        if len(harness.result.plans) > answered:
-            answered = len(harness.result.plans)
-            await harness.approve_plan(approved=True)
-            seen["plans_answered"] = int(seen.get("plans_answered", 0)) + 1
-        # `getattr`, because a stand-in that cannot photograph is the older behaviour and
-        # is still a supported one - and because the fakes in the tests predate this.
-        fresh = getattr(harness, "recapture", None)
-        if fresh is not None and time.monotonic() - last_frame >= FRAME_EVERY_S:
-            pixels = fresh()
-            # The shipped client answers "are these the pixels you sent last time?" on
-            # every frame, and the brain needs that answer to know a still screen is
-            # still the screen. This stand-in never sent it, so a screen that had not
-            # moved looked like a picture nobody had re-read and the type line was
-            # refused for its age (run 50722169402, our-engine (typing-into) job
-            # 156516709379, 2.3 s). Sending the answer is what makes the stand-in
-            # faithful here; it does not make the staleness check easier to pass,
-            # because a screen that really did change still says so.
-            same = last_pixels is not None and pixels == last_pixels
-            await harness.frame(
-                pixels,
-                changed_rect=None if same else [0, 0, harness.size[0], harness.size[1]],
-                unchanged=same,
-            )
-            last_pixels = pixels
-            seen["frames"] = int(seen.get("frames", 0)) + 1
-            last_frame = time.monotonic()
+    fresh = getattr(harness, "recapture", None)
+
+    async def keep_fresh() -> None:
+        last_pixels: bytes | None = None
+        while time.monotonic() < deadline:
+            if fresh is not None:
+                try:
+                    pixels = await asyncio.to_thread(fresh)
+                except Exception:
+                    pixels = None
+                if pixels:
+                    same = last_pixels is not None and pixels == last_pixels
+                    await harness.frame(
+                        pixels,
+                        changed_rect=None if same else [0, 0, harness.size[0], harness.size[1]],
+                        unchanged=same,
+                    )
+                    last_pixels = pixels
+                    seen["frames"] = int(seen.get("frames", 0)) + 1
+            await asyncio.sleep(FRAME_EVERY_S)
+
+    frame_task = asyncio.create_task(keep_fresh()) if fresh is not None else None
+    try:
+        while time.monotonic() < deadline:
+            await harness.pump(seconds=0.5, stop_when=stop_when)
+            if stop_when(harness.result):
+                return
+            if len(harness.result.plans) > answered:
+                answered = len(harness.result.plans)
+                await harness.approve_plan(approved=True)
+                seen["plans_answered"] = int(seen.get("plans_answered", 0)) + 1
+    finally:
+        if frame_task is not None:
+            frame_task.cancel()
+            try:
+                await frame_task
+            except asyncio.CancelledError:
+                pass
 
 
 async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "typing") -> dict[str, object]:

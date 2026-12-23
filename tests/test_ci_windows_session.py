@@ -624,3 +624,19 @@ def test_a_stand_in_that_cannot_photograph_sends_nothing(monkeypatch: Any) -> No
     asyncio.run(ci.pump_and_answer(harness, seen, 1.0, lambda result: False))
     assert sent == [], sent
     assert "frames" not in seen, seen
+
+
+def test_frames_keep_flowing_while_pump_is_busy(monkeypatch: Any) -> None:
+    """A slow pump() (e.g. launching Notepad) must not starve frame freshness."""
+    import asyncio
+
+    ci, harness, sent, _said = _a_waiting_stand_in(monkeypatch, recapture=lambda: b"jpeg")
+
+    async def slow_pump(*, seconds: float, stop_when: Any = None) -> Any:
+        await asyncio.sleep(0.6)
+        return harness.result
+
+    harness.pump = slow_pump
+    seen: dict[str, Any] = {}
+    asyncio.run(ci.pump_and_answer(harness, seen, 0.7, lambda result: False))
+    assert len(sent) >= 3, f"expected >= 3 frames during a 0.6s pump, got {len(sent)}"
