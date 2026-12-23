@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -68,30 +69,78 @@ def _tree_version() -> str:
     return found.group(1)
 
 
+def _record_version() -> str:
+    found = re.search(r"Drishti-([\d.]+)-setup[.]exe", _installer_record()["file"])
+    assert found, _installer_record()["file"]
+    return found.group(1)
+
+
+def _release_tags() -> set[str]:
+    """The `v*` tags this clone can see, without the `v`.
+
+    CI checks out with tags fetched, so a release that exists as a tag is visible here.
+    A checkout that cannot see tags returns nothing and the tag half of the check below
+    says so instead of pretending the tag is missing.
+    """
+    try:
+        finished = subprocess.run(
+            ["git", "tag", "--list", "v*"], cwd=ROOT, capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {line.strip()[1:] for line in finished.stdout.splitlines() if line.strip().startswith("v")}
+
+
+def _as_numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split(".") if part.isdigit())
+
+
 def test_the_download_line_is_the_installer_the_tree_records() -> None:
-    """README: version, file name, byte size and digest, all against one record.
+    """README: file name, byte size and digest, against the record of the published build.
 
     On 22 December 2026 the front page offered `Drishti-0.1.9-setup.exe` while the site
     and the release page served 0.3.4. `packaging/installer.sha256` and the README agreed
-    with each other and neither was tied to `__version__`, so every bump left the two of
+    with each other and neither was tied to anything else, so every bump left the two of
     them consistent with each other and wrong about the release, and the old test that
-    compared them passed the whole way. The record is `packaging/installer.json`; the
-    version comes from the package; the README has to carry both.
+    compared them passed the whole way.
+
+    The record is the published build's own numbers, because the byte size and digest of
+    a build do not exist until it is built: a bump to a version that has not been tagged
+    yet cannot fill them in, and a check that demanded it would fail on the bump itself
+    and teach everyone to skip it. So the tie to the package is the release tag. While
+    `v{__version__}` does not exist, the front page may still name the last published
+    build; the moment that tag exists, the front page has to name it. The package is
+    never allowed to be behind the record, which is a downgrade of the download.
     """
     record = _installer_record()
     version = _tree_version()
-    assert record["file"] == f"Drishti-{version}-setup.exe", (
-        f"the record names {record['file']} and the package says {version}: a bump that did not "
-        "move the installer record leaves the front page offering an older build"
+    recorded = _record_version()
+
+    assert _as_numbers(recorded) <= _as_numbers(version), (
+        f"the record names {recorded} and the package says {version}: the download would be a "
+        "build newer than the tree that documents it"
     )
     assert re.fullmatch(r"[0-9a-f]{64}", record["sha256"]), record["sha256"]
     assert record["bytes"] > 1_000_000, record["bytes"]
 
-    assert f"releases/download/v{version}/{record['file']}" in README, "the download line is not this release"
+    tags = _release_tags()
+    if tags:
+        assert version in tags or _as_numbers(recorded) < _as_numbers(version), (
+            f"the package says {version} and the record says {recorded}"
+        )
+        if version in tags:
+            assert recorded == version, (
+                f"v{version} is tagged, so the release exists: the front page and the record must "
+                f"name {version}, not {recorded}"
+            )
+    else:
+        print("this checkout cannot see tags, so only the record-and-README half is checked")
+
+    assert f"releases/download/v{recorded}/{record['file']}" in README, "the download line is not the record's release"
     assert f"{record['bytes']:,} bytes" in README, "the README states a size the record does not"
     assert record["sha256"] in README, "the README's digest is not the record's"
-    assert f"**v{version}**" in README, "the preview line states another version"
-    assert f"releases/tag/v{version}" in README, "the release-notes link is not this release"
+    assert f"**v{recorded}**" in README, "the preview line states another version"
+    assert f"releases/tag/v{recorded}" in README, "the release-notes link is not the record's release"
 
     published = (ROOT / "packaging" / "installer.sha256").read_text(encoding="utf-8").split()
     assert published == [record["sha256"], record["file"]], published
@@ -100,8 +149,8 @@ def test_the_download_line_is_the_installer_the_tree_records() -> None:
 def test_the_readme_still_points_at_the_asset_that_exists() -> None:
     """README: the download line names the release asset, not a page to hunt in."""
     record = _installer_record()
-    version = _tree_version()
-    assert f"releases/download/v{version}/{record['file']}" in README
+    recorded = _record_version()
+    assert f"releases/download/v{recorded}/{record['file']}" in README
     line = next(line for line in README.splitlines() if line.startswith("**Download the preview.**"))
     assert record["file"] in line, "the download line names another build"
     assert f"{record['bytes']:,} bytes" in line, "the download line states another size"
