@@ -34,11 +34,11 @@ WORKFLOW = ROOT / ".github" / "workflows" / "client-exe.yml"
 STEP = "a real browser page's element table, and what is in it"
 
 
-def the_step_script() -> list[str]:
-    """The `run:` lines of the page-probe step, stripped, in order."""
+def the_step_script(name: str = STEP) -> list[str]:
+    """The `run:` lines of a page-probe step, stripped, in order."""
     lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
-    start = next((i for i, line in enumerate(lines) if line.strip() == f"- name: {STEP}"), None)
-    assert start is not None, f"the workflow no longer has a step named {STEP!r}"
+    start = next((i for i, line in enumerate(lines) if line.strip() == f"- name: {name}"), None)
+    assert start is not None, f"the workflow no longer has a step named {name!r}"
     script: list[str] = []
     running = False
     for line in lines[start + 1 :]:
@@ -137,3 +137,35 @@ def test_the_probe_still_says_which_candidate_the_table_supports() -> None:
     assert probe.classify({"ok": True, "elements": [{"role": "text", "name": probe.MARKER, "depth": 3}]})[0] == (
         "page content is in the table"
     )
+
+
+TASK_STEP = "a task opens the page, and the product reads and presses its button"
+
+
+def test_a_task_opens_the_page_and_the_product_reads_it() -> None:
+    """The owed measurement runs in its own step, in the mode where the product opens."""
+    script = statements(the_step_script(TASK_STEP))
+    run = next((line for line in script if line.startswith("python -u scripts/ci/client_page_content_check.py")), "")
+    assert "--how task" in run, f"the step does not run the task mode: {script}"
+    guard = next((i for i, line in enumerate(script) if line.startswith("if ($code -ne 0 -and $code -ne 1)")), None)
+    assert guard is not None, f"the step no longer tolerates a finding: {script}"
+    assert "$code = $LASTEXITCODE" in script[:guard], script
+    assert script[guard + 1 :] == ["exit 0"], script[guard + 1 :]
+
+
+def test_the_task_mode_opens_with_the_product_and_does_not_force_accessibility() -> None:
+    """A page the probe forces into the tree says nothing about the product's own open."""
+    source = (ROOT / "scripts" / "ci" / "client_page_content_check.py").read_text(encoding="utf-8")
+    assert "from drishti.actor import DesktopActor" in source, "the task mode must open through the product"
+    assert 'f"open chrome {uri}"' in source, "the task mode must use the product's own open line"
+    main = source[source.index("def main(") :]
+    assert "--force-renderer-accessibility" in main, "the probe's own launch is the one place the flag belongs"
+    task = source[source.index("def task_opened(") : source.index("def main(")]
+    assert "--force-renderer-accessibility" not in task, "the task path must not force the tree into being"
+
+
+def test_the_marker_is_looked_for_in_the_names_a_table_carries() -> None:
+    probe = load()
+    reply = {"elements": [{"role": "window", "name": "Drishti Page Probe"}, {"role": "text", "name": probe.MARKER}]}
+    assert probe.names_of(reply) == ["Drishti Page Probe", probe.MARKER]
+    assert probe.names_of({}) == []

@@ -497,6 +497,23 @@ jobs:
           if ($code -ne 0 -and $code -ne 1) { throw "the page probe could not run, exit $code" }
           exit 0
 
+      - name: a task opens the page, and the product reads and presses its button
+        # The probe above starts Chrome itself, with --force-renderer-accessibility - a
+        # flag the product never passes - so a table it fills cannot say whether the
+        # product's own open gives the reader a page. This step opens the page the way a
+        # task does: the product's own `open chrome <uri>` line, through its own desktop
+        # actor, and no accessibility flag of ours. Then it asks the same table for the
+        # marker, and for the page's button by its accessible name, and clicks that name.
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          python -u scripts/ci/client_page_content_check.py --exe dist/drishti-client.exe --how task 2>&1 | Tee-Object -FilePath client-page-task.log
+          $code = $LASTEXITCODE
+          Write-Host "task-opened page probe exited $code"
+          if ($code -ne 0 -and $code -ne 1) { throw "the task-opened page probe could not run, exit $code" }
+          exit 0
+
       - name: a plan line presses a control by its number, and the window counts the press
         # The by-name press is proved by the step above, but that is the client resolving a
         # name the script handed it. This is the planner's own element lane: a scripted plan
