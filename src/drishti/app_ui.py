@@ -331,6 +331,109 @@ STUDIO_HTML = """<!doctype html>
     font: 13.5px var(--sans);
   }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  .plan-steps {
+    list-style: none;
+    margin: 0;
+    padding: 10px 16px 6px;
+    border-bottom: 1px solid var(--border);
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .plan-steps.show { display: flex; }
+  .plan-steps li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .plan-steps li .pnum {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    display: grid;
+    place-items: center;
+    font: 600 11px/1 var(--mono);
+    flex: none;
+  }
+  .plan-steps li.active { color: var(--accent); font-weight: 600; }
+  .plan-steps li.active .pnum { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .plan-steps li.done { color: var(--live); }
+  .plan-steps li.done .pnum { border-color: var(--live); background: var(--live-soft); color: var(--live); }
+  #practice-stage {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 16px;
+    background: radial-gradient(600px 320px at 50% 20%, rgba(45, 212, 191, 0.14), #090d14 75%);
+  }
+  #practice-stage.show { display: flex; }
+  .sim-win {
+    background: #141b27;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .sim-calc { width: 220px; }
+  .sim-note { width: 240px; display: none; }
+  .sim-note.show { display: block; }
+  .sim-bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid var(--border);
+  }
+  .sim-disp {
+    text-align: right;
+    padding: 10px 12px 6px;
+    font: 600 26px/1.1 var(--mono);
+  }
+  .sim-formula {
+    text-align: right;
+    padding: 4px 12px 0;
+    font: 500 11px/1 var(--mono);
+    color: var(--muted);
+    min-height: 15px;
+  }
+  .sim-pad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 8px;
+  }
+  .sim-pad span {
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background: #1c2434;
+    font: 600 13px/1 var(--sans);
+    transition: all 0.12s ease;
+  }
+  .sim-pad span.op { background: #222d40; color: var(--accent); }
+  .sim-pad span.eq { background: var(--live); color: #091116; }
+  .sim-pad span.pressed { background: var(--accent); color: #111; transform: scale(0.94); }
+  .sim-pad span.guide { outline: 2px solid var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .sim-paper {
+    margin: 0;
+    padding: 12px;
+    min-height: 165px;
+    max-height: 200px;
+    overflow: auto;
+    font: 12.5px/1.55 var(--mono);
+    white-space: pre-wrap;
+    color: #dbe6f5;
+  }
 </style>
 </head>
 <body>
@@ -343,6 +446,7 @@ STUDIO_HTML = """<!doctype html>
     <span class="version" id="ver-badge"></span>
     <span class="version" id="run-state">Idle</span>
     <div class="spacer"></div>
+    <button class="pill-btn" id="practice-btn" title="Try built-in Calculator & Notepad simulator with zero setup">Practice</button>
     <button class="pill-btn mode-btn dry" id="mode-toggle" title="Toggle between Safe Dry-Run and Live Desktop Control">
       <span class="dot-ind"></span>
       <span id="mode-label">Dry-Run</span>
@@ -356,15 +460,16 @@ STUDIO_HTML = """<!doctype html>
     <section class="col">
       <div class="card composer">
         <div class="input-row">
-          <textarea id="prompt" placeholder="Tell Drishti what to do... (e.g. Open Notepad and type release notes)"></textarea>
+          <textarea id="prompt" placeholder="Tell Drishti what to do... (e.g. Calculate 48 * 7 and save the result in Notepad)"></textarea>
           <button class="btn btn-ghost" id="voice-btn" title="Listen via Microphone (Telugu / Hindi / English)">Mic</button>
           <button class="btn btn-primary" id="run-btn">Run</button>
-          <button class="btn btn-danger" id="stop-btn" style="display:none">Stop</button>
+          <button class="btn btn-danger" id="stop-btn" style="display:none">Stop (Esc)</button>
         </div>
         <div class="chips">
+          <button class="chip" data-text="Calculate 48 × 7 and save the result in Notepad." data-practice="1">Practice: 48 × 7 → Notepad</button>
+          <button class="chip" data-text="Show me the multiply button in Calculator." data-practice="1">Practice: Guide me</button>
           <button class="chip" data-text="hi" data-provider="fake:demo">Try Demo (no key needed)</button>
           <button class="chip" data-text="Open Notepad and type hello from Drishti">Open Notepad &amp; type</button>
-          <button class="chip" data-text="What is currently open on my screen?">Describe screen</button>
           <button class="chip" data-text="Open Chrome and go to example.com">Open Chrome</button>
         </div>
       </div>
@@ -386,10 +491,11 @@ STUDIO_HTML = """<!doctype html>
             <button class="btn btn-danger" id="confirm-no" style="padding:8px 14px">Reject</button>
           </div>
         </div>
+        <ol class="plan-steps" id="plan-steps"></ol>
         <div id="feed">
           <div class="ev">
             <div class="ev-meta"><span>READY</span><span>Drishti Studio</span></div>
-            <div class="ev-body">Type an instruction above and click Run. Switch to <b>LIVE</b> in the top bar when you want Drishti to actually click and type on your desktop.</div>
+            <div class="ev-body">Type an instruction above and click Run. Click <b>Practice</b> to test Calculator &amp; Notepad offline with zero setup, or switch to <b>LIVE</b> to control your real desktop.</div>
           </div>
         </div>
       </div>
@@ -398,12 +504,27 @@ STUDIO_HTML = """<!doctype html>
     <section class="col">
       <div class="card" style="flex:1.2">
         <div class="card-head">
-          <span>Live Screen View</span>
-          <span id="screen-meta" style="font:500 11px var(--mono)">refreshing...</span>
+          <span id="screen-title">Live Screen View</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <select id="display-select" style="background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:3px 8px;font:500 11px var(--sans)"></select>
+            <span id="screen-meta" style="font:500 11px var(--mono)">refreshing...</span>
+          </div>
         </div>
         <div class="screen-wrap">
           <img id="screen-img" alt="Live Desktop Preview">
           <div id="screen-empty">No display available on this session (headless or capture unavailable).</div>
+          <div id="practice-stage">
+            <div class="sim-win sim-calc">
+              <div class="sim-bar"><span>Calculator</span><span style="color:var(--muted)">Standard</span></div>
+              <div class="sim-formula" id="sim-formula"></div>
+              <div class="sim-disp" id="sim-disp">0</div>
+              <div class="sim-pad" id="sim-pad"></div>
+            </div>
+            <div class="sim-win sim-note" id="sim-note">
+              <div class="sim-bar"><span>Note · Notepad</span><span style="color:var(--live)">Saved</span></div>
+              <pre class="sim-paper" id="sim-paper"></pre>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -582,8 +703,126 @@ async function startRun(overrideProvider = null, useVoice = false) {
   }
 }
 
-$("#run-btn").onclick = () => startRun();
-$("#voice-btn").onclick = () => startRun(null, true);
+let practiceMode = false;
+let practiceAborted = false;
+const SIM_KEYS = ["C","÷","×","⌫","7","8","9","−","4","5","6","+","1","2","3","="];
+const simPad = $("#sim-pad");
+SIM_KEYS.forEach((k) => {
+  const s = document.createElement("span");
+  s.textContent = k;
+  s.dataset.key = k;
+  if (["÷","×","−","+","C","⌫"].includes(k)) s.className = "op";
+  if (k === "=") s.className = "eq";
+  simPad.appendChild(s);
+});
+
+function setPracticeMode(on) {
+  practiceMode = !!on;
+  $("#practice-btn").classList.toggle("live", practiceMode);
+  $("#practice-stage").classList.toggle("show", practiceMode);
+  $("#screen-title").textContent = practiceMode ? "Practice Desktop (Simulated)" : "Live Screen View";
+  $("#display-select").style.display = practiceMode ? "none" : "inline-block";
+  if (practiceMode) $("#screen-meta").textContent = "zero setup · safe";
+}
+
+function setPlanSteps(items, activeIdx = -1) {
+  const ol = $("#plan-steps");
+  ol.innerHTML = "";
+  ol.classList.toggle("show", items.length > 0);
+  items.forEach((txt, i) => {
+    const li = document.createElement("li");
+    if (i < activeIdx) li.className = "done";
+    else if (i === activeIdx) li.className = "active";
+    li.innerHTML = `<span class="pnum">${i < activeIdx ? "✓" : i + 1}</span><span></span>`;
+    li.querySelector("span:last-child").textContent = txt;
+    ol.appendChild(li);
+  });
+}
+
+async function runPracticeTask(text) {
+  setPracticeMode(true);
+  practiceAborted = false;
+  state.running = true;
+  renderRunning();
+  simPad.querySelectorAll("span").forEach((el) => el.classList.remove("pressed", "guide"));
+  $("#sim-note").classList.remove("show");
+  $("#sim-formula").textContent = "";
+  $("#sim-disp").textContent = "0";
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clean = text.trim();
+  const guide = /(?:show|where is|highlight|find).*(plus|minus|multiply|divide|equals|clear)/i.exec(clean);
+  const calc = /([0-9]{1,4})\\s*(multiplied by|divided by|plus|minus|times|[+*x/×÷−-])\\s*([0-9]{1,4})(.*(?:note|notepad|save|write))?/i.exec(clean);
+  const note = /^(?:note\\s*:\\s*|write\\s+in\\s+notepad\\s*[:,-]?\\s*)(.+)$/i.exec(clean);
+  try {
+    if (guide) {
+      const map = { plus:"+", minus:"−", multiply:"×", divide:"÷", equals:"=", clear:"C" };
+      const sym = map[guide[1].toLowerCase()] || "×";
+      const steps = ["Open Calculator", `Highlight "${guide[1]}" (${sym}) button`];
+      setPlanSteps(steps, 0);
+      await wait(350);
+      if (practiceAborted) throw new Error("Stopped by user (Esc)");
+      setPlanSteps(steps, 1);
+      const btn = [...simPad.children].find((el) => el.dataset.key === sym);
+      if (btn) btn.classList.add("guide");
+      await wait(450);
+      setPlanSteps(steps, 2);
+      addEvent("done", "PRACTICE", `Highlighted ${guide[1]} (${sym}) in Calculator.`);
+    } else if (calc) {
+      const a = Number(calc[1]), b = Number(calc[3]);
+      const opRaw = calc[2].toLowerCase();
+      const opMap = { plus:"+", "+":"+", minus:"−", "-":"−", "−":"−", times:"×", x:"×", "*":"×", "×":"×", "multiplied by":"×", "/":"÷", "÷":"÷", "divided by":"÷" };
+      const op = opMap[opRaw] || "×";
+      const res = op === "+" ? a + b : op === "−" ? a - b : op === "×" ? a * b : Math.floor(a / b);
+      const saveNote = !!calc[4];
+      const steps = [`Enter ${a} ${op} ${b} in Calculator`, `Verify result (${res})`, ...(saveNote ? ["Save result in Notepad"] : [])];
+      setPlanSteps(steps, 0);
+      $("#sim-formula").textContent = `${a} ${op} ${b}`;
+      for (const ch of String(a) + op + String(b) + "=") {
+        if (practiceAborted) throw new Error("Stopped by user (Esc)");
+        const btn = [...simPad.children].find((el) => el.dataset.key === ch);
+        if (btn) { btn.classList.add("pressed"); await wait(160); btn.classList.remove("pressed"); }
+        else await wait(110);
+      }
+      $("#sim-disp").textContent = String(res);
+      setPlanSteps(steps, 1);
+      await wait(350);
+      if (practiceAborted) throw new Error("Stopped by user (Esc)");
+      if (saveNote) {
+        setPlanSteps(steps, 2);
+        $("#sim-note").classList.add("show");
+        $("#sim-paper").textContent = `${a} ${op} ${b} = ${res}`;
+        await wait(350);
+      }
+      setPlanSteps(steps, steps.length);
+      addEvent("done", "PRACTICE", `Verified ${a} ${op} ${b} = ${res}` + (saveNote ? " and saved to Notepad." : "."));
+    } else if (note) {
+      const steps = ["Open Notepad", "Write note text"];
+      setPlanSteps(steps, 0);
+      await wait(300);
+      setPlanSteps(steps, 1);
+      $("#sim-note").classList.add("show");
+      $("#sim-paper").textContent = note[1].trim();
+      await wait(300);
+      setPlanSteps(steps, 2);
+      addEvent("done", "PRACTICE", "Saved note in simulated Notepad.");
+    } else {
+      addEvent("err", "PRACTICE", "Try 'Calculate 48 × 7 and save the result in Notepad.' or 'Show me the multiply button in Calculator.'");
+    }
+  } catch (err) {
+    addEvent("err", "STOPPED", err.message || "Stopped.");
+  } finally {
+    state.running = false;
+    renderRunning();
+  }
+}
+
+$("#practice-btn").onclick = () => setPracticeMode(!practiceMode);
+$("#run-btn").onclick = () => {
+  const txt = $("#prompt").value.trim();
+  if (practiceMode) runPracticeTask(txt);
+  else startRun();
+};
+$("#voice-btn").onclick = () => { setPracticeMode(false); startRun(null, true); };
 $("#undo-btn").onclick = async () => {
   const res = await fetch("/api/undo", {
     method: "POST",
@@ -596,18 +835,24 @@ $("#undo-btn").onclick = async () => {
 $("#prompt").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    startRun();
+    $("#run-btn").click();
   }
 });
-$("#stop-btn").onclick = async () => {
+async function doStop() {
+  if (practiceMode) { practiceAborted = true; return; }
   await fetch("/api/stop", { method: "POST" });
   addEvent("err", "STOPPED", "Stop requested by user.");
-};
+}
+$("#stop-btn").onclick = doStop;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.running) doStop();
+});
 $("#mode-toggle").onclick = () => {
+  setPracticeMode(false);
   state.live = !state.live;
   renderMode();
 };
-$("#clear-btn").onclick = () => { $("#feed").innerHTML = ""; };
+$("#clear-btn").onclick = () => { $("#feed").innerHTML = ""; setPlanSteps([]); };
 $("#journal-btn").onclick = async () => {
   const res = await fetch("/api/journal");
   const data = await res.json().catch(() => ({ entries: [] }));
@@ -638,8 +883,10 @@ $("#cfg-save").onclick = async () => {
 };
 document.querySelectorAll(".chip").forEach((c) => {
   c.onclick = () => {
-    $("#prompt").value = c.dataset.text || "";
-    startRun(c.dataset.provider || null);
+    const txt = c.dataset.text || "";
+    $("#prompt").value = txt;
+    if (c.dataset.practice) runPracticeTask(txt);
+    else { setPracticeMode(false); startRun(c.dataset.provider || null); }
   };
 });
 $("#confirm-yes").onclick = async () => {
@@ -683,7 +930,7 @@ es.onmessage = (msg) => {
 
 loadStatus();
 refreshScreen();
-setInterval(refreshScreen, 2500);
+setInterval(() => { if (!practiceMode) refreshScreen(); }, 2500);
 </script>
 </body>
 </html>
