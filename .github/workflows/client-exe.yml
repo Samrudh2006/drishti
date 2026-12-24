@@ -538,7 +538,7 @@ jobs:
         timeout-minutes: 12
         shell: pwsh
         run: |
-          python -u scripts/ci/client_repeat_press_check.py --exe dist/drishti-client.exe --mode cross-turn --attempts 3 --turns 6 2>&1 | Tee-Object -FilePath client-repeat-press-cross.log
+          python -u scripts/ci/client_repeat_press_check.py --exe dist/drishti-client.exe --mode cross-turn --control quiet --attempts 3 --turns 6 2>&1 | Tee-Object -FilePath client-repeat-press-cross.log
           $code = $LASTEXITCODE
           Write-Host "cross-turn press probe exited $code"
           if ($code -ne 0) { throw "the cross-turn press probe could not run, exit $code" }
