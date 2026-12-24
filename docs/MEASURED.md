@@ -3,8 +3,11 @@
 Four numbers, measured on a real Windows desktop by
 `scripts/ci/measure_latency.py` in `.github/workflows/latency.yml`, and printed
 by that run. A fifth set, from a Linux machine, is further down under "The instant
-lane, on Linux" - a different script, a different machine, and named as such. Nothing here is typed in by hand: both tables are the ones the
-script prints, and the same tables are in the run's job summary.
+lane, on Linux" - a different script, a different machine, and named as such. A sixth,
+from the `client-exe` job, is under "What a page costs to read": a third script, and the
+only one of the three that reads a browser window. Nothing here is typed in by hand:
+the tables above are the ones the script prints, and the same tables are in the run's
+job summary; the page-read table below is the probe's own printed lines, quoted.
 
 | what | p50 | p95 | n |
 |---|---|---|---|
@@ -154,6 +157,60 @@ What this run cannot say, said rather than estimated:
 - **No model is in it.** The instant lane answers from code, which is the point of
   it. A planned line is a different wait, and it is the one under "The wait a person
   actually has" below, still not measured.
+
+## What a page costs to read, and what starting the client costs
+
+The rows above are Notepad and a Tk window. A Chrome window is the one the product is
+asked to read most, and the probe that proved a page's own text is in the element table
+now times the read as well: `scripts/ci/client_page_content_check.py`, in the `client-exe`
+job, run 51573983574 on head `dcc1295f`, on the `windows-latest` image. These are the
+probe's own lines, quoted:
+
+```
+floor cost: ping before 1842 ms, the helper said 1
+floor cost: a title nothing is called before 1626 ms, 0 elements, ok=False kind=unavailable
+walk cost: max_depth=8 attempt=1 2394 ms, 43 elements, deepest=8, per depth [0:1 1:2 2:1 3:2 4:4 5:6 6:8 7:13 8:6]
+walk cost: max_depth=8 attempt=2 2715 ms, 43 elements, deepest=8, per depth [0:1 1:2 2:1 3:2 4:4 5:6 6:8 7:13 8:6]
+walk cost: max_depth=16 attempt=1 2247 ms, 48 elements, deepest=10, per depth [0:1 1:2 2:1 3:2 4:4 5:6 6:8 7:13 8:6 9:3 10:2]
+walk cost: max_depth=16 attempt=2 2362 ms, 48 elements, deepest=10, per depth [0:1 1:2 2:1 3:2 4:4 5:6 6:8 7:13 8:6 9:3 10:2]
+floor cost: ping after 2702 ms, the helper said 1
+floor cost: a title nothing is called after 1907 ms, 0 elements, ok=False kind=unavailable
+```
+
+| what | first | second | what it contains |
+|---|---|---|---|
+| a ping: the client started, nothing read | 1842 ms | 2702 ms | the packaged exe's own start, up to its first answer |
+| a read of a title nothing is called | 1626 ms | 1907 ms | the start, plus the window lookup, no tree walked |
+| the page at max_depth 8 | 2394 ms | 2715 ms | 43 elements, deepest 8, and the marker not among them |
+| the page at max_depth 16 | 2247 ms | 2362 ms | 48 elements, deepest 10, the marker and the button among them |
+
+**The start is the whole of it, and the walk is not measurable on this page.** The floor
+samples span 1626 to 2702 ms and the page reads span 2247 to 2715 ms, so the page read
+sits inside the floor's own spread: no part of those seconds can be attributed to walking
+Chrome's tree. The floor is measured twice, before the walks and after them, so a cold
+file cache on the job's first read cannot be mistaken for the walk's cost - and the ping
+after the walks was the slowest sample of the four, which is the runner, not the order.
+
+The depths differ by five elements and nothing else. Both walks are identical to level 8;
+depth 16 adds three elements at level 9 and two at level 10, which is where the marker
+text, the paragraph and the button sit. The spread within one depth (321 ms between the
+two depth-8 attempts) is larger than the difference between the depths (147 ms one way,
+353 ms the other), so no millisecond figure for the extra depth is quotable from this run.
+
+**What this means for a person, and what it does not.** The probe starts a packaged
+`drishti-client.exe` for every read, and that exe is a onefile build, so every figure
+above carries the bootloader unpacking the archive. The product does not pay that per
+read: `docs/STRUCTURE-AND-SKILLS.md` keeps one process per line, "not a process per read,
+which would pay interpreter and COM startup on every" read. So the seconds in this table
+are what a person waits when they **launch** the client, and the walk of a Chrome page is
+not a latency they pay per task on this evidence. A cold start of about two seconds is
+its own product problem, and it is a different fix from anything in the reader.
+
+What it cannot say: one page, on one shared runner, with no model in it; and the "start"
+here includes everything the exe does before its first answer, not only the bootloader.
+The first figure of this kind, from run 51570308348 on head `9d13bcb4`, was 2341 and
+2742 ms at depth 8 and 2628 and 2726 ms at depth 16, with no floor measured beside it -
+which is why it was published with the start unnamed rather than as the walk's cost.
 
 ## The six clocks, named
 
