@@ -17,6 +17,7 @@ a way nobody notices until a stranger is staring at it:
 
 from __future__ import annotations
 
+import io
 import json
 import threading
 import time
@@ -371,6 +372,28 @@ def test_a_body_that_is_not_json_is_ignored_rather_than_guessed(server: Any) -> 
 
 
 # ----------------------------------------------------------- the first task
+
+
+def test_the_request_body_is_read_even_when_it_is_not_json() -> None:
+    """The body is drained before the reply, because a body left in the socket is a reset.
+
+    Measured on main at `31da98f8`, windows-shard 3: the endpoint answered 400 to a
+    non-JSON body and the client saw `ConnectionAbortedError: [WinError 10053]` instead.
+    This server closes the connection after every reply (`_send`), so a body it did not
+    read makes that close a reset on Windows, and the reset throws away the reply the
+    client was waiting for. The handler used to return before reading it.
+
+    The assertion is on the stream's own position: the bytes are gone from the socket.
+    """
+    body = b"text=open+Notepad"
+    stream = io.BytesIO(body)
+    assert setup._read_body(stream, len(body), "text/plain") == {}
+    assert stream.tell() == len(body), "the body was left in the socket for the next request line to read"
+
+    json_body = b'{"text": "open Notepad"}'
+    json_stream = io.BytesIO(json_body)
+    assert setup._read_body(json_stream, len(json_body), "application/json") == {"text": "open Notepad"}
+    assert json_stream.tell() == len(json_body)
 
 
 def test_task_state_is_the_sessions_own_record() -> None:
