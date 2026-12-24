@@ -912,6 +912,22 @@ class EngineLoop:
         # fix, not this one. Built on top of a check that reads a stale table, this rule
         # would refuse to retry a press that genuinely failed.
         pressed_this_turn: list[str] = []
+        # The controls this task has pressed and read back unchanged. The within-turn list
+        # is emptied every turn, which left the case that produced the complaint open: a
+        # model that alternates `press Save` with a sentence writes a different turn every
+        # time, so no two turns are identical and the turn-level guard never fires -
+        # measured on the probe window at `ad57943a`, three presses of a control whose own
+        # pixels never changed, over six press turns, stopped only by the model's budget.
+        #
+        # THE EVIDENCE IS THE CONTROL, NOT THE FRAME. The client redraws its own pill every
+        # turn, so the frame changes on a screen where nothing the person cares about moved:
+        # a frame-keyed rule would never fire in the product while passing a test with
+        # still frames. The press lane already reads the control before and after
+        # (`Outcome.witness`, "the control changed afterwards"), so a press that came back
+        # with no change is remembered here and the next press of that control is refused
+        # until it does change - a stepper's label increments, so it is allowed; a dead Save
+        # button does not, so it is not pressed again.
+        unchanged_controls: set[str] = set()
         streak = 0
         pointer: tuple[int, int] | None = None
         # How many turns were skipped because nothing on screen had moved. A run whose
@@ -1266,7 +1282,8 @@ class EngineLoop:
                     # verb, so it used to leave nothing behind, and the press it became
                     # in the same turn had no earlier key to match.
                     acts_on_a_control = bool(control) or decision.verb in PRESSING_VERBS
-                    if decision.verb in PRESSING_VERBS and key in pressed_this_turn:
+                    pressed_and_unchanged = key in unchanged_controls
+                    if decision.verb in PRESSING_VERBS and (key in pressed_this_turn or pressed_and_unchanged):
                         # A line this task already ran, with no change since: running it
                         # again is how one press becomes six. Refused here, with its own
                         # sentence, so the transcript says why the task stopped trying.
@@ -1289,6 +1306,13 @@ class EngineLoop:
                     outcome = self.execute(decision)
                     if acts_on_a_control and outcome.sent:
                         pressed_this_turn.append(key)
+                        if outcome.ok and outcome.witness:
+                            # The control said it changed, so it may be pressed again.
+                            unchanged_controls.discard(key)
+                        elif not outcome.ok and not outcome.refused and not outcome.safety:
+                            # Posted, and the control read back the same (or could not be
+                            # read at all): nothing here says the application received it.
+                            unchanged_controls.add(key)
                     # Only a line that went out and was read back can witness anything:
                     # a failed or refused line clears the last one, because the last
                     # thing that proved nothing must not answer for the done turn.
