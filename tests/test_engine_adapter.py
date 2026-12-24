@@ -1,4 +1,4 @@
-"""Our engine wearing the vendored loop's shape, so the two can be run side by side."""
+"""Our engine wearing the shape a session calls, and the lines it sends to the client."""
 
 from __future__ import annotations
 
@@ -14,8 +14,7 @@ from drishti.engine.safety import SafetyGate  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 
-from tests.test_engine_vendored_parity import (  # noqa: E402
-    Brain,
+from tests.engine_fakes import (  # noqa: E402
     BrainConfig,
     Provider,
     Ring,
@@ -26,33 +25,6 @@ from tests.test_engine_vendored_parity import (  # noqa: E402
 def make_ours(turns: list[list[str]]) -> tuple[OurBrain, Sink]:
     sink = Sink()
     brain = OurBrain(
-        provider=Provider(turns),
-        decider=None,
-        ring=Ring(),
-        executor=sink,
-        gate=SafetyGate(),
-        clock=SessionClock(),
-        tasks=TaskStore(),
-        killswitch=KillSwitch(),
-        # The ring in this file hands back one frame forever, so the change check
-        # would refuse every done here: nothing this run sent could have moved it.
-        # This file is about the two engines' shape and the lines they send; the
-        # frame-change refusal has its own file, tests/test_done_needs_a_change.py.
-        config=BrainConfig(
-            dry_run=False,
-            verify_done=False,
-            max_turns=4,
-            early_done_threshold=None,
-            done_needs_change=False,
-        ),
-        printer=lambda message: None,
-    )
-    return brain, sink
-
-
-def make_theirs(turns: list[list[str]]) -> tuple[Brain, Sink]:
-    sink = Sink()
-    brain = Brain(
         provider=Provider(turns),
         decider=None,
         ring=Ring(),
@@ -89,18 +61,6 @@ def test_ours_returns_the_vendored_result_shape() -> None:
     result = run(ours)
     assert isinstance(result, Result)
     assert result.status == "done" and result.summary == "clicked it"
-
-
-def test_both_engines_send_the_same_actions_to_the_client() -> None:
-    turns = [["click 10 20", "press ctrl+s", 'type "hello"', 'done "saved"']]
-    ours, ours_sink = make_ours(turns)
-    theirs, theirs_sink = make_theirs(turns)
-    ours_result = run(ours)
-    theirs_result = run(theirs)
-    assert ours_result.status == theirs_result.status == "done"
-    ours_actions = [line for line in ours_sink.seen if not line.startswith(("done", "say"))]
-    theirs_actions = [line for line in theirs_sink.seen if not line.startswith(("done", "say"))]
-    assert ours_actions == theirs_actions == ["click 10 20", "press ctrl+s", 'type "hello"']
 
 
 def test_our_status_vocabulary_maps_onto_theirs() -> None:

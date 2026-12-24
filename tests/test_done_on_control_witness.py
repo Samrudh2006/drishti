@@ -17,49 +17,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from drishti.brain.loop import Brain
 from drishti.engine.adapter import OurBrain
 from drishti.engine.decide import Decision
 from drishti.engine.loop import Outcome
-
-
-def satisfied(no_change: bool, witness: str) -> tuple[bool, str]:
-    return Brain._effect_satisfied(no_change, witness)
-
-
-def test_a_control_witness_satisfies_the_effect_the_screen_could_not_show() -> None:
-    ok, why = satisfied(True, "the control changed afterwards")
-    assert ok is True, why
-    assert "the control changed afterwards" in why, why
-
-
-def test_a_witness_can_raise_a_done_the_screen_would_have_refused() -> None:
-    ok, why = satisfied(True, "the field shows the text")
-    assert ok is True, why
-    assert "field" in why, why
-
-
-def test_without_a_witness_a_still_screen_still_refuses_the_done() -> None:
-    """THE GUARD: unverified stays reachable. No control evidence, no change, no done."""
-    ok, why = satisfied(True, "")
-    assert ok is False, "a done with no evidence at all was accepted"
-    assert why == "no visible change after the last action", why
-
-
-def test_a_screen_that_changed_is_still_the_ordinary_path() -> None:
-    ok, why = satisfied(False, "")
-    assert ok is True
-    assert why == "", why
-
-
-def test_a_witness_does_not_turn_a_failed_line_into_a_success() -> None:
-    """A line that errored clears the witness: the last thing that proved nothing wins."""
-    brain = object.__new__(Brain)
-    brain._last_witness = "the field shows the text"
-    brain._last_detail = ""
-    # The rule lives at the dispatch site; this asserts the sentence it produces is not
-    # itself treated as evidence by the effect question.
-    assert satisfied(True, "")[0] is False
 
 
 def an_element_brain(states: list[Any]) -> OurBrain:
@@ -107,22 +67,6 @@ def test_a_typed_line_read_back_carries_a_witness_and_an_unreadable_one_does_not
         SimpleNamespace(error=None, shown=None, observed={"read_back": "unreadable"}), decision, "sent type"
     )
     assert bad.witness == "", f"an unreadable field produced a witness: {bad.witness!r}"
-
-
-def test_the_unverified_sentence_says_what_was_posted_and_what_could_not_be_read() -> None:
-    brain = object.__new__(Brain)
-    brain._last_detail = "posted to notepad.exe (pid 824) [Edit]; no pointer moved, no focus taken"
-    text = brain._unverified_summary("I typed the line")
-
-    assert text.startswith("I typed the line"), text
-    assert "posted to notepad.exe (pid 824) [edit]" in text.lower(), text
-    assert "could not read it back on this window" in text, text
-
-
-def test_the_unverified_sentence_is_unchanged_when_nothing_was_posted() -> None:
-    brain = object.__new__(Brain)
-    brain._last_detail = "sent click 122 82"
-    assert brain._unverified_summary("I clicked the switch") == "I clicked the switch"
 
 
 def test_the_press_check_asks_for_a_fresh_read_before_it_compares() -> None:

@@ -167,7 +167,7 @@ def test_the_served_planner_writes_a_redacted_action_journal_whether_or_not_run_
     """
     from drishti.config import Config
     from drishti.server.session import Session
-    from tests.test_engine_vendored_parity import Provider
+    from tests.engine_fakes import Provider
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
     key = "fixture-provider-secret-not-real"

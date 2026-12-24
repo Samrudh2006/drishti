@@ -17,7 +17,7 @@ from drishti.engine.gatewire import ClientGate
 from drishti.engine.session import SessionOurBrain
 from drishti.engine.sink import ClientSink
 from drishti.engine.tasks import TaskStore
-from tests.test_engine_vendored_parity import Provider, Ring
+from tests.engine_fakes import Provider, Ring
 from tests.test_sink_ours import FakeSession
 
 

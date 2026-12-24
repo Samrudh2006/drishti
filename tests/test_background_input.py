@@ -543,7 +543,7 @@ def test_the_trace_says_the_pointer_never_moved() -> None:
     from drishti.act.executor import ExecResult
     from drishti.engine.commands import parse_line
     from tests.test_acknowledgement_is_not_an_action import brain
-    from tests.test_engine_vendored_parity import Sink
+    from tests.engine_fakes import Sink
 
     cmd = parse_line("click 10 20")
     assert not isinstance(cmd, str), cmd
@@ -585,7 +585,7 @@ def test_the_trace_says_when_the_mouse_was_taken() -> None:
     from drishti.act.executor import ExecResult
     from drishti.engine.commands import parse_line
     from tests.test_acknowledgement_is_not_an_action import brain
-    from tests.test_engine_vendored_parity import Sink
+    from tests.engine_fakes import Sink
 
     cmd = parse_line('type "hello"')
     assert not isinstance(cmd, str), cmd

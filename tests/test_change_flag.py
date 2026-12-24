@@ -23,7 +23,7 @@ from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
 
 from tests.test_change_baseline import Raw, Ring
-from tests.test_engine_vendored_parity import Provider, Sink
+from tests.engine_fakes import Provider, Sink
 from tests.test_instant_lane_trace import Session as InstantSession
 from tests.test_instant_lane_trace import run as run_instant
 

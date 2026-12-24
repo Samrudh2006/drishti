@@ -21,7 +21,7 @@ from drishti.config import Config
 from drishti.engine.adapter import OurBrain
 from drishti.engine.session import SessionOurBrain
 
-from tests.test_engine_vendored_parity import Provider, Ring, Sink
+from tests.engine_fakes import Provider, Ring, Sink
 
 
 def ours(config: Any) -> OurBrain:

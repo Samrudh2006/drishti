@@ -27,7 +27,7 @@ from drishti.engine.sink import ClientSink
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
 
-from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring, Sink
+from tests.engine_fakes import BrainConfig, Provider, Ring, Sink
 
 ASKED = 'type "the code 4471"'
 

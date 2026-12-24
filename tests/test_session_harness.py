@@ -27,14 +27,15 @@ from typing import Any
 import pytest
 from PIL import Image
 
-import drishti.brain as drishti_brain
 import drishti.server as drishti_server
 
 from drishti import cli
 from drishti.config import Config
 
+from drishti.engine.session import SessionOurBrain  # noqa: E402
+
 # The real planner loop, captured before any test swaps it out.
-REAL_BRAIN = drishti_brain.Brain
+REAL_BRAIN = SessionOurBrain
 # The real listener: session_fakes stubs serve out, and one test below needs it back.
 REAL_SERVE = drishti_server.serve
 
@@ -150,7 +151,6 @@ def session_fakes(
 ) -> dict[str, Any]:
     """Every seam `_run_async` crosses, replaced. Returns the objects to assert on."""
     import drishti.act.backend as act_backend
-    import drishti.brain as brain_pkg
     import drishti.capture.backends as capture_backends
     import drishti.capture.displays as capture_displays
     import drishti.decide as decide_pkg
@@ -171,7 +171,8 @@ def session_fakes(
     # The repo's own scripted decider: the planner and the gate want Answer
     # objects, not strings, so the real one is what a session must see.
     monkeypatch.setattr(decide_pkg, "get_decider", lambda spec, cfg=None: RealFakeDecider())
-    monkeypatch.setattr(brain_pkg, "Brain", FakeBrain)
+    # The loop a run builds: the engine, reached through the one module that holds it.
+    monkeypatch.setattr("drishti.engine.session.SessionOurBrain", FakeBrain)
     FakeBrain.made = []
     FakeBrain.result = result or FakeResult()
     FakeTelemetry.made = []
@@ -1084,9 +1085,7 @@ def real_brain_fakes(monkeypatch: pytest.MonkeyPatch, script: str | list[str] = 
     from drishti.engine.provider.fake import FakeProvider
 
     session_fakes(monkeypatch)
-    import drishti.brain as brain_pkg
-
-    monkeypatch.setattr(brain_pkg, "Brain", REAL_BRAIN)  # the real one, not the stub
+    monkeypatch.setattr("drishti.engine.session.SessionOurBrain", REAL_BRAIN)  # the real one, not the stub
     provider = FakeProvider("scripted", script=script)
     monkeypatch.setattr(provider_pkg, "get_provider", lambda spec, cfg: provider)
     return provider

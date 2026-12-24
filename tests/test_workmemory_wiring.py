@@ -22,7 +22,7 @@ from drishti.engine.session import SessionOurBrain
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
 
-from tests.test_engine_vendored_parity import Provider, Ring, Sink
+from tests.engine_fakes import Provider, Ring, Sink
 
 
 class FakeSession:

@@ -1,57 +1,15 @@
-"""The change gate: ours, checked against the vendored rule on the same frames."""
+"""The change gate: which changes are small enough to swallow, on our own rule."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
-import pytest
 
 from drishti.engine.gate import Frame, area_of, needs_decision, small_change
-
-import drishti.brain.loop as vendored
-VendoredBrain = vendored.Brain
-
-
-def vendored_small_change(frame: Frame, base: Frame | None, min_area: float = 0.004) -> bool:
-    """The vendored rule, called on the vendored class with a stub for `self`."""
-    stub = SimpleNamespace(cfg=SimpleNamespace(replan_min_area=min_area))
-    theirs = SimpleNamespace(width=frame.width, height=frame.height, meta=dict(frame.meta))
-    their_base = None if base is None else SimpleNamespace(
-        width=base.width, height=base.height, meta=dict(base.meta)
-    )
-    return bool(VendoredBrain._small_change(stub, theirs, their_base))
-
 
 def frame(rect: object, *, windows: int = 3, width: int = 1000, height: int = 800) -> Frame:
     meta: dict[str, object] = {"windows": windows}
     if rect is not ...:
         meta["changed_rect"] = rect
     return Frame(width=width, height=height, meta=meta)
-
-
-MATRIX = [
-    frame([]),
-    frame([10, 10, 20, 10]),
-    frame([0, 0, 500, 400]),
-    frame([0, 0, 1000, 800]),
-    frame(None),
-    frame(...),
-    frame("nonsense"),
-    frame([1, 2, 3]),
-    frame([], windows=4),
-    frame([10, 10, 20, 10], windows=4),
-]
-
-
-@pytest.mark.parametrize("case", MATRIX, ids=lambda case: f"rect={case.meta.get('changed_rect')!r}")
-def test_our_gate_agrees_with_the_vendored_rule(case: Frame) -> None:
-    base = frame([])
-    assert small_change(case, base) == vendored_small_change(case, base)
-
-
-@pytest.mark.parametrize("case", MATRIX, ids=lambda case: f"rect={case.meta.get('changed_rect')!r}")
-def test_our_gate_agrees_when_there_is_no_base_frame(case: Frame) -> None:
-    assert small_change(case, None) == vendored_small_change(case, None)
 
 
 def test_a_size_change_is_never_small() -> None:

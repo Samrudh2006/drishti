@@ -47,7 +47,7 @@ from drishti.engine.tasks import TaskStore  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.scheduler import Scheduler  # noqa: E402
 
-from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring, Sink  # noqa: E402
+from tests.engine_fakes import BrainConfig, Provider, Ring, Sink  # noqa: E402
 
 UTTERANCE = "open a new tab and search for telugu melody songs"
 HALVES = {

@@ -2,8 +2,7 @@
 
 Not a timeout: nothing was slow, the request never got there. Not an unverified
 task: nothing claimed an effect. Not a raw httpx exception either. It is an error
-that names the adapter and says whether asking again can help, on both loops the
-product can run.
+that names the adapter and says whether asking again can help, 
 """
 
 from __future__ import annotations
@@ -16,13 +15,13 @@ import httpx
 from drishti.clock import SessionClock
 from drishti.engine.adapter import OurBrain, Result
 from drishti.engine.provider.base import ProviderError
-from drishti.engine.provider.errors import own_failure, status_failure
+from drishti.engine.provider.errors import status_failure
 from drishti.engine.safety import SafetyGate
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
 from drishti.server.session import failure_message
 
-from tests.test_engine_vendored_parity import Brain, BrainConfig, Ring, Sink  # noqa: E402
+from tests.engine_fakes import BrainConfig, Ring, Sink  # noqa: E402
 
 NAME = "openrouter:google/gemini-3.1-flash-lite"
 REQUEST = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
@@ -51,27 +50,6 @@ class Broken:
 
 def ours(exc: BaseException) -> OurBrain:
     return OurBrain(
-        provider=Broken(exc),
-        decider=None,
-        ring=Ring(),
-        executor=Sink(),
-        gate=SafetyGate(),
-        clock=SessionClock(),
-        tasks=TaskStore(),
-        killswitch=KillSwitch(),
-        config=BrainConfig(
-            dry_run=False,
-            verify_done=False,
-            max_turns=2,
-            early_done_threshold=None,
-            done_needs_change=False,
-        ),
-        printer=lambda message: None,
-    )
-
-
-def theirs(exc: BaseException) -> Any:
-    return Brain(
         provider=Broken(exc),
         decider=None,
         ring=Ring(),
@@ -157,28 +135,3 @@ def test_an_adapter_failure_with_no_classification_is_still_named() -> None:
     assert "will not help" in (result.error or "")
 
 
-def test_the_vendored_loop_ends_the_same_way() -> None:
-    result = asyncio.run(theirs(CONNECT).run("open the folder"))
-    assert result.status == "error"
-    assert result.failed_model == NAME
-    from drishti.failures import row as failure_row
-
-    assert failure_row("model_unreachable").fix in (result.error or "")
-    assert "ConnectError" not in (result.error or "")
-    assert failure_message(result).startswith(f"Model call failed ({NAME}): ")
-
-
-def test_the_vendored_loop_names_a_missing_key_the_same_way() -> None:
-    missing = ProviderError(
-        "no OpenRouter API key (set OPENROUTER_API_KEY)",
-        failure=own_failure(
-            "config",
-            "no OpenRouter API key (set OPENROUTER_API_KEY)",
-            provider="openrouter",
-            model="google/gemini-3.1-flash-lite",
-        ),
-    )
-    result = asyncio.run(theirs(missing).run("open the folder"))
-    assert result.status == "error"
-    assert result.failed_model == NAME
-    assert "Trying again will not help" in (result.error or "")

@@ -12,7 +12,7 @@ from drishti.engine.safety import SafetyGate  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 
-from tests.test_engine_vendored_parity import Provider, Ring, Sink  # noqa: E402
+from tests.engine_fakes import Provider, Ring, Sink  # noqa: E402
 from drishti.clock import SessionClock  # noqa: E402
 
 
@@ -257,7 +257,7 @@ def brain_with_sink(turns: list[list[str]], sink: WireSinkLike) -> SessionOurBra
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
 
-    from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring
+    from tests.engine_fakes import BrainConfig, Provider, Ring
 
     built = SessionOurBrain(
         provider=Provider(turns),

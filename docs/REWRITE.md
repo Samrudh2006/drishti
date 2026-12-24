@@ -37,7 +37,7 @@ in 50 files under reference.
 |---|---|---|
 | Line parser (`engine/decide.py`) | ours, live | 58-line corpus against the vendored parser, passing |
 | Change gate (`engine/gate.py`) | ours, live | frame matrix against the vendored `_small_change`, passing |
-| Core loop (`engine/loop.py`) | ours, live, and the default | **same scripted session through both loops**, executed actions compared in order (`tests/test_engine_vendored_parity.py`) |
+| Core loop (`engine/loop.py`) | ours, live, and the only one | the vendored loop was retired on 24 December and its parity file went with it; the engine's own behaviour is pinned by `tests/test_engine_adapter.py` and `tests/test_done_witness_wiring.py` |
 | Task store and queue | **ours, live** | 25 cases pinned against the vendored store before it was deleted, then run against ours (`tests/test_task_store_characterization.py`) |
 | Providers | ours, live | every adapter is ours; `src/vendored/providers/` is deleted |
 | Command line (`cli.py`) | ours, live | 87 cases pinned against the vendored CLI, then run against ours (`tests/test_cli_characterization.py`); `src/vendored/cli.py` is deleted |
@@ -47,22 +47,17 @@ in 50 files under reference.
 
 Every Python piece in the table is live: `src/vendored/` no longer exists, the product
 imports none of it, and the loop a session builds by default is `engine/loop.py` (the
-default moved in `afa4b34` on 2026-12-17). The vendored loop is still in the tree at
-`src/drishti/server/dispatch.py`, and still runs when a checkout asks for it with
-`DRISHTI_ENGINE=vendored`.
+default moved in `afa4b34` on 2026-12-17, and it became the only one on 24 December,
+when the vendored loop was deleted from `src/drishti/server/dispatch.py` and
+`src/drishti/brain/loop.py`.
 
-## The vendored-loop harness
+## The fakes the loop tests drive
 
-`tests/test_engine_vendored_parity.py` runs the same scripted session through both
-loops: a fake provider streams a fixed script, a fake ring hands out frames, a
-recording sink says what was actually executed, and the task store, clock, safety gate
-and killswitch are the real classes. The ordered list of executed actions must match.
-Three scenarios are covered - one turn, two turns, and a turn that never ends - and the
-two deliberate differences are asserted so they cannot drift:
-
-* the vendored loop sends `done` and `say` to the executor as commands; ours ends the
-  turn on `done` and keeps `say` for the user;
-* our summaries are normalised (`click #12`), theirs are the raw model line.
+`tests/engine_fakes.py` holds the harness the loop tests share: a fake provider that
+streams a fixed script, a fake ring that hands out frames, a recording sink that says
+what was actually executed. The task store, clock, safety gate and killswitch are the
+real classes. The parity comparisons that once ran both loops on one script went with
+the vendored loop; what remains pins the engine the product ships.
 
 ## The bridge, and what it refuses
 
@@ -76,8 +71,8 @@ refuses two things on purpose, with reasons the user can act on:
 * **drawing lines**, because the client's overlay protocol is not wired through the
   bridge yet.
 
-`engine/select.py` is the selection point: the default is ours, `vendored` (or the
-word a config saved before the rename carries) names the loop it replaced, a name it cannot read is answered
+`engine/select.py` is the selection point: there is one engine, `vendored` names the
+loop that no longer exists and is recorded rather than obeyed, a name it cannot read is answered
 with the default rather than with an error or the old loop, and `ready()` returns True
 because `MISSING_HOOKS` is empty - its one entry, "a real session on a real desktop",
 was taken away by the two Windows runs.

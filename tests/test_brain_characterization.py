@@ -7,7 +7,7 @@ before it acts, the loose app-name match, the config and result defaults, the
 printer, the mono-to-session clock hop, and the timing table.
 
 What is not pinned here: `Brain`'s turn loop, which needs a scripted provider, a
-frame ring and a sink. `tests/test_engine_vendored_parity.py` already runs the
+frame ring and a sink. `tests/engine_fakes.py` supplies the
 same scripted session through both loops and compares the executed actions, so
 that is the proof the turn loop keeps its behaviour when it moves.
 

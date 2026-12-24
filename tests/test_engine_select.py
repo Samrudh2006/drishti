@@ -90,7 +90,7 @@ def test_the_engine_can_be_chosen_from_the_environment() -> None:
 def test_the_factory_builds_ours_whatever_it_is_named() -> None:
     """`build_brain` is what a session calls. One engine, so one answer, and the name
     the retired loop was selected by does not reach a second class."""
-    from tests.test_engine_vendored_parity import Provider, Ring, Sink
+    from tests.engine_fakes import Provider, Ring, Sink
 
     from drishti.engine.adapter import OurBrain
     from drishti.engine.select import build_brain
@@ -99,7 +99,7 @@ def test_the_factory_builds_ours_whatever_it_is_named() -> None:
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
 
-    from tests.test_engine_vendored_parity import BrainConfig
+    from tests.engine_fakes import BrainConfig
 
     built = build_brain(
         "vendored",
@@ -118,7 +118,7 @@ def test_the_factory_builds_ours_whatever_it_is_named() -> None:
 
 
 def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_take() -> None:
-    from tests.test_engine_vendored_parity import Provider, Ring, Sink
+    from tests.engine_fakes import Provider, Ring, Sink
 
     from drishti.engine.adapter import OurBrain
     from drishti.engine.select import build_brain
@@ -127,7 +127,7 @@ def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_
     from drishti.killswitch import KillSwitch
     from drishti.engine.tasks import TaskStore
 
-    from tests.test_engine_vendored_parity import BrainConfig
+    from tests.engine_fakes import BrainConfig
 
     built = build_brain(
         "ours",

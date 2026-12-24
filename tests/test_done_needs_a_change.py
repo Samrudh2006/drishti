@@ -143,7 +143,7 @@ def _brain(moves: bool, lines: list[list[str]]):  # noqa: ANN202
     from drishti.engine.tasks import TaskStore
     from drishti.killswitch import KillSwitch
 
-    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+    from tests.engine_fakes import BrainConfig, Provider, Sink
 
     brain = OurBrain(
         provider=Provider(lines),
@@ -204,7 +204,7 @@ def test_the_wait_ends_on_the_first_changed_frame() -> None:
     from drishti.engine.safety import SafetyGate
     from drishti.engine.tasks import TaskStore
     from drishti.killswitch import KillSwitch
-    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+    from tests.engine_fakes import BrainConfig, Provider, Sink
 
     ring = Reacting(still_polls=4)
     brain = OurBrain(
@@ -301,7 +301,7 @@ def test_the_adapter_asks_for_the_change_check_by_default(monkeypatch: Any) -> N
     from drishti.engine.safety import SafetyGate
     from drishti.engine.tasks import TaskStore
     from drishti.killswitch import KillSwitch
-    from tests.test_engine_vendored_parity import Provider, Ring, Sink
+    from tests.engine_fakes import Provider, Ring, Sink
 
     seen: dict[str, Any] = {}
 

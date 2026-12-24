@@ -269,7 +269,7 @@ def test_a_claim_the_table_does_not_support_is_refused_end_to_end() -> None:
     from drishti.engine.tasks import TaskStore
     from drishti.killswitch import KillSwitch
 
-    from tests.test_engine_vendored_parity import BrainConfig, Provider, Sink
+    from tests.engine_fakes import BrainConfig, Provider, Sink
 
     class Advancing:
         """A ring whose newest frame really is new, and really says it changed.

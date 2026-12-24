@@ -259,16 +259,15 @@ def test_an_ack_without_a_client_time_reports_none() -> None:
     assert result.posted_client_t is None
 
 
-def test_the_session_builds_our_sink_by_default_and_the_vendored_one_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_session_builds_our_sink_whatever_it_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """There is one engine, so there is one sink. The vendored sink stays in the server
+    module only as the fallback for an install whose sink module will not import."""
     from drishti.engine.select import sink_class
-    from drishti.server.dispatch import WireSink as VendoredSink
 
     monkeypatch.delenv("DRISHTI_ENGINE", raising=False)
-    assert sink_class() is ClientSink, "the default is ours now"
-    assert sink_class("vendored") is VendoredSink
+    assert sink_class() is ClientSink, "the default is ours"
+    assert sink_class("vendored") is ClientSink, "the name for the retired loop does not reach a second sink"
     assert sink_class("ours") is ClientSink
-    # A name that cannot be read is the default, not the vendored sink: a typo must
-    # not quietly select the engine without the done check.
     assert sink_class("nonsense") is ClientSink
 
 

@@ -1,9 +1,9 @@
-"""Our loop behind the vendored loop's shape, so the two can be tried side by side.
+"""The loop the product runs, behind the shape a session calls.
 
-The product builds a vendored `Brain` today. This is the same shape - the same
-constructor arguments, the same `await run(task)` returning a result with a status -
-built on our own gate, parser and loop, so `--engine ours` can run the same tasks and
-be compared with the default on a real desktop.
+This is the same shape the vendored loop had - the same constructor arguments, the same
+`await run(task)` returning a result with a status - built on our own gate, parser and
+loop. The vendored loop was retired on 24 December; this is what `drishti run` and a live
+session build.
 
 What it deliberately does not do yet, and says so instead of pretending:
 
@@ -263,6 +263,11 @@ class Result:
     # Lines refused before they reached the client, with the reason. A refusal that
     # is not on the result is one the history cannot show.
     refusals: list[str] = field(default_factory=list)
+    # Per-action clocks. The vendored loop measured them; this engine does not, so this
+    # is empty on every run and the table prints its header with no rows under it. The
+    # field stays because `drishti run` reads it, and a caller must not have to know
+    # which engine answered to find out whether the table has rows.
+    timings: list[Any] = field(default_factory=list)
 
 
 @dataclass

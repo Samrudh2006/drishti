@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from drishti.engine.local_llm import LocalFirst
-from tests.test_engine_vendored_parity import Provider
+from tests.engine_fakes import Provider
 from tests.test_observation_authority_wire import CaptureSession, build
 
 

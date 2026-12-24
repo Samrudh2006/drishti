@@ -16,7 +16,7 @@ from drishti.engine.adapter import OurBrain
 from drishti.engine.safety import SafetyGate
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
-from tests.test_engine_vendored_parity import Ring, Sink
+from tests.engine_fakes import Ring, Sink
 
 PLAN = ["click 10 20", 'type "quarterly report"', "scroll 1 2 0 300"]
 

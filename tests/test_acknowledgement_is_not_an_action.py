@@ -22,7 +22,7 @@ from drishti.engine.sink import ClientSink  # noqa: E402
 from drishti.engine.tasks import TaskStore  # noqa: E402
 from drishti.killswitch import KillSwitch  # noqa: E402
 
-from tests.test_engine_vendored_parity import BrainConfig, Provider, Ring, Sink  # noqa: E402
+from tests.engine_fakes import BrainConfig, Provider, Ring, Sink  # noqa: E402
 
 
 class PlannedSink(Sink):

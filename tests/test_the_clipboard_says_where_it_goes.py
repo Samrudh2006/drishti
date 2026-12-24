@@ -134,7 +134,7 @@ def test_the_served_session_tells_the_gate_where_the_words_go(tmp_path: Path) ->
     test in this file stays green, which is the shape of a control nothing calls.
     """
     from drishti.server.session import Session
-    from tests.test_engine_vendored_parity import Provider
+    from tests.engine_fakes import Provider
 
     session = Session(Config(data_dir=str(tmp_path / "hosted"), provider="openai:gpt-5"))
     try:

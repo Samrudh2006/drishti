@@ -33,7 +33,7 @@ from drishti.engine.journal import records
 from drishti.engine.safety import SafetyGate
 from drishti.engine.tasks import TaskStore
 from drishti.killswitch import KillSwitch
-from tests.test_engine_vendored_parity import Ring, Sink
+from tests.engine_fakes import Ring, Sink
 
 ROWS = {
     1: {"role": "button", "title": "Search", "x": 200, "y": 10, "w": 80, "h": 24},
