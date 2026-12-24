@@ -18,6 +18,7 @@ The browser half - real keys, real clicks, a person's own sentences - is
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
@@ -107,6 +108,25 @@ def test_a_wrong_token_gets_nothing(server: Any) -> None:
     wrong = url.replace("a-token-for-this-run", "not-the-token")
     assert get(wrong + "practice")[0] == 404
     assert post(wrong + "api/practice/hold", {"keys": ["Control", "Alt", "Space"], "held_ms": 400})[0] == 404
+
+
+def test_a_refused_request_has_its_body_read_before_the_close() -> None:
+    """A gate refusal closes the connection, so the body must be gone before the close.
+
+    Measured on main at `062e3c6b`, windows-shard 3: a POST with a wrong token answered
+    404 and the client saw `ConnectionAbortedError: [WinError 10053]`. The gate runs before
+    `_body`, so the bytes stayed in the socket, and closing a socket with unread input
+    makes Windows reset the connection - which discards the reply the client was waiting
+    for. The assertion is on the stream's own position: the bytes are gone.
+    """
+    body = b'{"keys": ["Control", "Alt", "Space"], "held_ms": 400}'
+    stream = io.BytesIO(body)
+    setup._drain_body(stream, {"Content-Length": str(len(body))})
+    assert stream.tell() == len(body), "the body was left in the socket for the close to reset"
+
+    nothing = io.BytesIO(b"")
+    setup._drain_body(nothing, {})
+    assert nothing.tell() == 0, "a request with no body has nothing to drain"
 
 
 def test_a_host_that_is_not_this_pc_gets_nothing(server: Any) -> None:
