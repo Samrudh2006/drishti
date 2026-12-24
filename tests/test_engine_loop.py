@@ -875,6 +875,100 @@ def test_a_press_by_name_is_the_same_press_even_if_its_box_moves() -> None:
     assert executed == ["press #2"], executed
 
 
+def press_loop(script, *, control_changes, frames=None, verify=True):  # type: ignore[no-untyped-def]
+    """A loop whose presses read the control back: changed, or the same as before.
+
+    `control_changes` is one answer per press, in order: True when the control's own state
+    changed afterwards, False when it read back the same. The frames are redrawn on every
+    turn, the way the client redraws its own pill, so a rule keyed on the frame would never
+    fire here - which is the whole point of these tests.
+    """
+    turns = list(script)
+    executed: list[str] = []
+    answers = list(control_changes)
+
+    def decide(frame: Frame, task: str, said, turn: Any = None) -> list:  # type: ignore[no-untyped-def]
+        return turns.pop(0) if turns else [decision('done "finished"')]
+
+    def execute(item) -> Outcome:  # type: ignore[no-untyped-def]
+        executed.append(item.summary())
+        changed = answers.pop(0) if answers else False
+        if changed:
+            return Outcome(True, verified=True, witness="the control changed afterwards")
+        return Outcome(
+            False,
+            verified=False,
+            sent=True,
+            replan=True,
+            detail="sent the press, and the control looks the same afterwards, so nothing here says the "
+            "application received it",
+        )
+
+    engine = EngineLoop(
+        capture=Frames(frames if frames is not None else [changed() for _ in range(40)]),
+        decide=decide,
+        execute=execute,
+        max_steps=10,
+        max_refusals=3,
+    )
+    return engine, executed
+
+
+def test_a_press_in_a_later_turn_whose_control_did_not_change_is_refused() -> None:
+    """The shape that beat the within-turn guard: press, say, press, say, press.
+
+    Measured on the probe window at `ad57943a`: three presses of a control whose own pixels
+    never changed, over six press turns, stopped only by the scripted model's budget. No two
+    turns are identical, so the turn-level guard never fires, and the within-turn list is
+    emptied every turn. The frame is redrawn on every turn here, as the client redraws its
+    pill, so only the control's own state can be the evidence.
+    """
+    engine, executed = press_loop(
+        [
+            [decision("press #2")],
+            [decision('say "pressed it"')],
+            [decision("press #2")],
+            [decision('say "pressed it again"')],
+            [decision("press #2")],
+            [decision('done "pressed"')],
+        ],
+        control_changes=[False, False, False],
+    )
+    run = engine.run("press Save")
+    assert executed == ["press #2"], executed
+    assert any("Not run again" in line for line in run.said), run.said
+
+
+def test_a_press_in_a_later_turn_whose_control_changed_is_allowed() -> None:
+    """A person presses a stepper, sees it move, and presses it again."""
+    engine, executed = press_loop(
+        [
+            [decision("press #2")],
+            [decision('say "it moved"')],
+            [decision("press #2")],
+            [decision('done "pressed twice"')],
+        ],
+        control_changes=[True, True],
+    )
+    engine.run("press Save twice")
+    assert executed == ["press #2", "press #2"], executed
+
+
+def test_a_different_line_on_a_control_that_did_not_change_is_allowed() -> None:
+    """ "press Save" then "click 640 360" is a different attempt, not a repeat."""
+    engine, executed = press_loop(
+        [
+            [decision("press #2")],
+            [decision('say "nothing"')],
+            [decision("click 640 360")],
+            [decision('done "tried twice"')],
+        ],
+        control_changes=[False],
+    )
+    engine.run("press Save")
+    assert executed == ["press #2", "click 640 360"], executed
+
+
 def test_a_page_that_has_not_arrived_yet_is_waited_for_not_re_planned() -> None:
     """The searching frame's fault: a verifier that judges before the page has loaded.
 
