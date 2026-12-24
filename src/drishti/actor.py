@@ -32,6 +32,7 @@ from drishti.act import background
 from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
 from drishti.structure import win_text
+from drishti import windowpick
 
 __all__ = ["BackgroundRefused", "DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
 
@@ -416,6 +417,9 @@ class DesktopActor:
         self.window: int = 0  # the window this actor opened or focused
         self.title: str = ""
         self.exe: str = ""  # the app it launched, for a window that shows up later
+        # What the last open asked for, so the window it keeps is the one named by it
+        # rather than the first window the app happened to put up.
+        self._wanted: str = ""
         self.notes: list[str] = []  # what happened, in order, for the report
         self.candidates: tuple[str, ...] = ()  # window images to look for
         # What is being held down right now. `hold` and `release` are two lines and
@@ -814,6 +818,7 @@ class DesktopActor:
             exe = fallback
             self.candidates = (fallback.lower(),)
         self.exe = exe
+        self._wanted = argument.strip() or name
         # Acknowledge when the app is launched, not when its window appears: a
         # browser can take longer to paint than a client waits for an ack, and a
         # slow launch is not a failure. The window is found when it is needed.
@@ -827,7 +832,19 @@ class DesktopActor:
                     self._focus(self.window)
                 time.sleep(0.3)  # let the window paint before the next frame
                 return
-        self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
+        # Say what was up and why none of it was taken, so a run that ends without a
+        # window says which window it refused rather than nothing at all.
+        try:
+            seen = [str(window.get("title") or "") for window in self.windows_of(exe)]
+        except Exception:  # a note is never worth the run
+            seen = []
+        bubbles = [title for title in seen if windowpick.is_bubble(title)]
+        if bubbles:
+            self.notes.append(
+                f"no window yet after {wait:.0f}s; {bubbles} is browser chrome, not the page"
+            )
+        else:
+            self.notes.append(f"no window yet after {wait:.0f}s; it is looked for again before the crop")
 
     def _through_the_shortcut(self, shortcut: str) -> str:
         """The program a shortcut names, or "" when the shell has already started it.
@@ -1533,10 +1550,15 @@ class DesktopActor:
             return ""
         return ""
     def _window_of(self, exe: str) -> int:
-        """The visible top-level window whose process is running `exe`, if any."""
+        """Which of `exe`'s visible windows to act on, or 0 when none should be taken.
+
+        Not simply the first one: see `windowpick.pick`. A browser can put up a bubble
+        of its own above the page it was asked to open, and that bubble is the same
+        process and just as visible as the page.
+        """
         user32 = self._user32()
         kernel32 = self._kernel32()
-        found: list[int] = []
+        found: list[windowpick.Window] = []
         target = exe.lower()
 
         winfunctype = ctypes.WINFUNCTYPE  # type: ignore[attr-defined]  # Windows only
@@ -1565,10 +1587,16 @@ class DesktopActor:
                 path = ctypes.create_unicode_buffer(1024)
                 if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
                     if path.value.lower().endswith(target):
-                        found.append(hwnd)
+                        rect = wintypes.RECT()
+                        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                        area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+                        found.append(windowpick.Window(handle=hwnd, title=self._title(hwnd), area=area))
             finally:
                 kernel32.CloseHandle(handle)
-        return found[0] if found else 0
+        # Which of them is the window this open should keep is a rule with no Windows in
+        # it: src/drishti/windowpick.py, and the case that made it necessary is a Chrome
+        # "Restore pages?" bubble in front of the page that was just opened.
+        return windowpick.pick(found, self._wanted)
 
     def windows_of(self, exe: str) -> list[dict[str, object]]:
         """Every visible top-level window the process `exe` owns, with what names it.
