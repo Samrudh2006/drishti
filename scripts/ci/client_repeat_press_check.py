@@ -64,12 +64,36 @@ def plan_text(number: int, presses: int) -> str:
     return "\n".join([f"press #{number}"] * presses) + '\ndone "pressed the control"\n'
 
 
+def cross_turn_plan(number: int, turns: int) -> str:
+    """One reply per turn, alternating a press and a sentence, which the fake provider splits.
+
+    `fake:` reads DRISHTI_FAKE_SCRIPT_FILE and treats `---` as the boundary between
+    turns (`engine/provider/fake.py`), so this is the only way to make the planner press
+    on one turn and again on the next with nothing between them. That is the case the
+    bug actually was: a press that worked was reported unverified, so the next turn
+    pressed the same control again.
+    """
+    replies = []
+    for _ in range(turns):
+        replies.append(f"press #{number}")
+        replies.append('say "pressed the control"')
+    replies.append('done "pressed the control"')
+    return "\n---\n".join(replies) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", default="dist/drishti-client.exe")
     parser.add_argument("--port", type=int, default=8810)
     parser.add_argument("--attempts", type=int, default=10)
     parser.add_argument("--presses", type=int, default=6, help="identical plan lines per attempt")
+    parser.add_argument(
+        "--mode",
+        choices=("one-turn", "cross-turn"),
+        default="one-turn",
+        help="one-turn: the six identical lines in a single turn; cross-turn: one press per turn",
+    )
+    parser.add_argument("--turns", type=int, default=6, help="press turns the cross-turn plan offers")
     args = parser.parse_args(argv)
 
     folder = Path(tempfile.mkdtemp(prefix="repeat-press-"))
@@ -94,7 +118,10 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(0.5)
             before = press.count_in(state)
             plan = folder / f"plan-repeat-{attempt}.txt"
-            plan.write_text(plan_text(number, args.presses), encoding="utf-8")
+            plan.write_text(
+                plan_text(number, args.presses) if args.mode == "one-turn" else cross_turn_plan(number, args.turns),
+                encoding="utf-8",
+            )
             # A fresh port per attempt: a port the last brain has only just let go of
             # refuses the next bind, and that would read as a brain that never answered.
             port = args.port + attempt
@@ -121,16 +148,27 @@ def main(argv: list[str] | None = None) -> int:
                 after = press.count_in(state)
             counted.append(after - before)
             total += after - before
+            brain_text = (folder / f"brain-repeat-{attempt}.log").read_text(encoding="utf-8", errors="replace")
+            handed = brain_text.count("line handed to the sink: verb=press")
+            ended = next(
+                (line.strip() for line in brain_text.splitlines() if "engine: loop ended" in line), "no loop-ended line"
+            )
+            offered = args.presses if args.mode == "one-turn" else args.turns
             print(
-                f"attempt {attempt}: the window counted {after - before} press(es) for a plan of "
-                f"{args.presses} identical lines, client exited {code}",
+                f"attempt {attempt}: the window counted {after - before} press(es) for a plan offering "
+                f"{offered} press line(s) in {args.mode} mode; the loop handed {handed} press line(s) to the sink; "
+                f"client exited {code}",
                 flush=True,
             )
+            print(f"attempt {attempt}: {ended[:300]}", flush=True)
             brain.terminate()
             brain.wait(timeout=30)
             brain = None
 
-        print(f"presses per attempt: {total / args.attempts:.2f} over {args.attempts} attempts", flush=True)
+        print(
+            f"presses per attempt: {total / args.attempts:.2f} over {args.attempts} attempts ({args.mode})",
+            flush=True,
+        )
         print(f"presses per attempt, every attempt: {counted}", flush=True)
         return OK
     finally:

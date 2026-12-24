@@ -527,6 +527,22 @@ jobs:
           Write-Host "repeat-press probe exited $code"
           if ($code -ne 0) { throw "the repeat-press probe could not run, exit $code" }
 
+      - name: presses per turn when the same control is pressed again on the next turn
+        # The case the bug actually was, and the one the one-turn count above cannot see: a
+        # press that worked was reported unverified, so the NEXT turn pressed the same
+        # control again. The plan is one reply per turn, alternating a press and a sentence,
+        # which is the only way to put a press on separate turns with nothing between them.
+        # What it prints is the number that says whether the loop's repeat guard is enough
+        # across turns: press lines offered, press lines the loop handed to the sink, and
+        # presses the window counted.
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          python -u scripts/ci/client_repeat_press_check.py --exe dist/drishti-client.exe --mode cross-turn --attempts 3 --turns 6 2>&1 | Tee-Object -FilePath client-repeat-press-cross.log
+          $code = $LASTEXITCODE
+          Write-Host "cross-turn press probe exited $code"
+          if ($code -ne 0) { throw "the cross-turn press probe could not run, exit $code" }
+
       - name: a windowed client with a dead brain shows one box, one sentence, and exits 4
         # The windowed proof we never had: a port with nothing listening, the exe launched
         # against it with no --log (a windowed build has no stdout), exactly one dialog
