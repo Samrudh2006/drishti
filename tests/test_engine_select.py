@@ -1,4 +1,10 @@
-"""Which engine a session runs: the default is explicit, and the gap is named."""
+"""Which engine a session runs: one engine, and a retired name says so.
+
+The vendored loop was retired on 24 December. These hold the two halves of that: the
+one engine is what any name builds, and a name that belonged to the loop that is gone is
+recorded rather than obeyed. A config saved before the retirement must still start a
+session - and must not be able to reach a second implementation, because there is none.
+"""
 
 from __future__ import annotations
 
@@ -16,10 +22,14 @@ def test_the_default_is_our_engine(choice: str) -> None:
     assert resolve(choice) == "ours"
 
 
-def test_the_old_engine_is_still_named_by_its_own_names() -> None:
-    """A config saved before the rename, or a run that wants the old behaviour."""
-    assert resolve("vendored") == "vendored"
-    assert resolve("freefall") == "vendored"
+def test_the_retired_loop_is_named_and_runs_ours() -> None:
+    """A config saved before the retirement names the loop that is gone. It still
+    starts a session, on the only engine there is, and the name is recorded."""
+    from drishti.engine import select
+
+    assert resolve("vendored") == "ours"
+    assert "vendored" in select.last_fallback, select.last_fallback
+    assert "retired" in select.last_fallback, select.last_fallback
 
 
 def test_ours_is_selected_by_name() -> None:
@@ -27,16 +37,23 @@ def test_ours_is_selected_by_name() -> None:
     assert brain_class("ours") is OurBrain
 
 
-def test_an_unknown_engine_is_refused_rather_than_silently_defaulted() -> None:
-    with pytest.raises(ValueError):
-        resolve("quantum")
+def test_an_unknown_engine_runs_ours_and_says_so() -> None:
+    """There is nothing else to run, so a typo must not stop a session - and must not
+    be silent either: the name is in the sentence `report` prints."""
+    from drishti.engine import select
+
+    assert resolve("quantum") == "ours"
+    assert "quantum" in select.last_fallback, select.last_fallback
 
 
-def test_the_vendored_class_is_the_server_session_brain_when_it_is_named() -> None:
-    from drishti.server.dispatch import SessionBrain
+def test_the_server_no_longer_carries_a_second_brain() -> None:
+    """The retirement, pinned: the class that held the vendored loop is gone from the
+    server module, and every name builds ours."""
+    import drishti.server.dispatch as dispatch
 
-    assert brain_class("vendored") is SessionBrain
-    assert brain_class("") is OurBrain, "the default is ours now"
+    assert not hasattr(dispatch, "SessionBrain"), "the vendored brain was retired, not kept beside ours"
+    assert brain_class("vendored") is OurBrain
+    assert brain_class("") is OurBrain
 
 
 def test_nothing_is_listed_as_missing_that_a_run_has_since_proved() -> None:
@@ -70,12 +87,12 @@ def test_the_engine_can_be_chosen_from_the_environment() -> None:
     assert engine_from_env({"DRISHTI_ENGINE": "ours"}) == "ours"
 
 
-def test_the_factory_builds_the_named_brain() -> None:
-    from drishti.server.dispatch import SessionBrain
-
-    from tests.test_engine_session import brain as _unused  # noqa: F401
+def test_the_factory_builds_ours_whatever_it_is_named() -> None:
+    """`build_brain` is what a session calls. One engine, so one answer, and the name
+    the retired loop was selected by does not reach a second class."""
     from tests.test_engine_vendored_parity import Provider, Ring, Sink
 
+    from drishti.engine.adapter import OurBrain
     from drishti.engine.select import build_brain
     from drishti.clock import SessionClock
     from drishti.engine.safety import SafetyGate
@@ -97,7 +114,7 @@ def test_the_factory_builds_the_named_brain() -> None:
         config=BrainConfig(dry_run=False, max_turns=2, early_done_threshold=None),
         printer=lambda message: None,
     )
-    assert isinstance(built, SessionBrain)
+    assert isinstance(built, OurBrain)
 
 
 def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_take() -> None:
@@ -136,13 +153,11 @@ def test_the_factory_builds_ours_when_asked_and_drops_the_arguments_it_does_not_
 
 
 def test_a_session_builds_our_engine_by_default() -> None:
-    from drishti.server.dispatch import SessionBrain
-
     from drishti.engine.select import session_brain_class
+    from drishti.engine.session import SessionOurBrain
 
-    assert session_brain_class("") is not SessionBrain, "the default is ours now"
-    assert session_brain_class("vendored") is SessionBrain
-    assert session_brain_class("freefall") is SessionBrain
+    assert session_brain_class("") is SessionOurBrain
+    assert session_brain_class("vendored") is SessionOurBrain
 
 
 def test_a_session_builds_ours_when_the_environment_asks_for_it() -> None:
@@ -159,13 +174,12 @@ def test_a_choice_that_cannot_be_read_is_the_default_and_says_so() -> None:
     was asking for. An unreadable name is now the same answer as an empty one, and the
     reason is recorded where `report` prints it.
     """
-    from drishti.server.dispatch import SessionBrain
-
     from drishti.engine import select
     from drishti.engine.select import session_brain_class
+    from drishti.engine.session import SessionOurBrain
 
     select.last_fallback = ""
-    assert session_brain_class("nonsense") is not SessionBrain, "a typo chose the engine without the done check"
+    assert session_brain_class("nonsense") is SessionOurBrain, "there is no other engine to fall to"
     assert "nonsense" in select.last_fallback, select.last_fallback
     assert "engine fallback" in select.report("nonsense"), "the fallback was not reported"
 

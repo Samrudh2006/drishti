@@ -1,22 +1,33 @@
-"""Which engine runs a session: the vendored one, ours, or a named one.
+"""Which engine runs a session: ours, and only ours.
 
-The selection point is one function, so the default is explicit and a mistake is a
-one-line diff rather than a hunt. The default is ours: our engine drove a
-packaged client on a real Windows desktop with the done check live, and the vendored
-loop is still reachable by name for a run that wants the behaviour it had. Which one ran
-is never a guess - `resolve` answers it and `report` prints it.
+The vendored loop was retired on 24 December. There is one implementation of a run
+now, and this module is where a session asks for it: `session_brain_class` answers the
+class, `report` says which layer serves each piece, and `resolve` reads whatever name a
+command line or a config still carries. A name for the retired loop does not select
+anything - it runs ours and says so, because a config saved before the retirement must
+not stop a session from starting and must not be able to reach a second engine either.
 
 `choice` is the string a command line or a config carries: "", "ours" or "default" for
-our engine; "vendored" for the loop it replaced. The word a config saved before the
-rename may still carry names that same loop; it is accepted and never advertised.
+our engine. "vendored" names the loop that no longer exists; it is read, recorded, and
+runs ours.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-VENDORED = "vendored"
 OURS = "ours"
+
+# The name the retired loop was selected by. Nothing selects it any more; it is kept so a
+# config that still carries it gets a sentence rather than a crash. The upstream project's
+# own name went with the loop: it named the same thing and is not ours to keep in the tree.
+RETIRED = ("vendored",)
+
+# The retired loop, as a name. Nothing is ever built from it now. Three call sites still
+# ask "is the vendored loop the one running", and the answer is now always no; the name
+# stays so those sites say what they mean instead of a bare `False`, and so the answer
+# moves in one place if a second engine is ever built.
+VENDORED = "vendored"
 
 # Why the engine built is not the one that was named, in a sentence, or "". Set by the
 # builders below when a choice cannot be read or a module cannot be imported. The
@@ -25,7 +36,7 @@ OURS = "ours"
 # why it was not the one they asked for.
 last_fallback: str = ""
 
-CHOICES = (VENDORED, OURS)
+CHOICES = (OURS,)
 
 # What our engine still has to implement before it can take a server session.
 #
@@ -42,27 +53,28 @@ MISSING_HOOKS: tuple[str, ...] = ()
 
 
 def resolve(choice: str = "") -> str:
-    """The engine a session should use, from whatever the caller was given."""
+    """The engine a session should use. There is one, so this answers it and says why
+    when the name it was given belongs to the loop that was retired."""
+    global last_fallback
     text = (choice or "").strip().lower()
-    # Ours is the default now. It ran a packaged client on a real Windows desktop,
-    # twice, with the done check on - that is why the default moved, and it is not a
-    # code reading.
     if text in ("", "ours", "default"):
+        last_fallback = ""
         return OURS
-    # "freefall" and "vendored" still name the old loop, for a config saved before
-    # the rename or a run that wants the behaviour it had. Neither is advertised.
-    if text in ("freefall", "vendored"):
-        return VENDORED
-    raise ValueError(f"unknown engine {choice!r}; choose one of {', '.join(CHOICES)}")
+    if text in RETIRED:
+        last_fallback = (
+            f"{choice!r} names the vendored loop, which was retired on 24 December; "
+            "this session ran our engine, the only one there is"
+        )
+        return OURS
+    last_fallback = (
+        f"unknown engine {choice!r}; our engine is the only one there is, and it ran"
+    )
+    return OURS
 
 
 def brain_class(choice: str = "") -> Any:
-    """The class a session should build: ours unless the vendored loop is named."""
-    resolved = resolve(choice)
-    if resolved == VENDORED:
-        from drishti.server.dispatch import SessionBrain
-
-        return SessionBrain
+    """The class a session should build. One engine, so one answer."""
+    resolve(choice)
     from .adapter import OurBrain
 
     return OurBrain
@@ -106,9 +118,10 @@ _NOT_OURS = ("pointer", "telemetry", "cursor", "ax_chain", "user_idle")
 def report(choice: str = "") -> dict[str, str]:
     """Which layer serves each piece right now, for a person to read.
 
-    Every one of these is chosen by the same switch, so a session either runs
-    ours or the vendored one; this says which, by module, so the answer comes
-    from the code that would actually be built rather than from a document.
+    There is one engine, so every piece here is ours by construction; this says which
+    module serves each one, so the answer comes from the code that would actually be
+    built rather than from a document. `last_fallback` carries a name that could not be
+    read, so a person who set the switch can see that it did not select anything.
     """
     choice = choice or engine_from_env()
     pieces = {
@@ -120,14 +133,11 @@ def report(choice: str = "") -> dict[str, str]:
     out: dict[str, str] = {}
     for name, chosen in pieces.items():
         module = getattr(chosen, "__module__", "")
-        out[name] = OURS if module.startswith("drishti.") else VENDORED
-    # The engine is the loop that runs a task, not the brain subclass that hands
-    # it commands. The session server is ours now, so the brain's module no longer
-    # says which loop runs; the engine choice does.
-    try:
-        out["engine"] = OURS if resolve(choice) == OURS else VENDORED
-    except Exception:  # pragma: no cover - a broken install must still report
-        out["engine"] = VENDORED
+        out[name] = OURS if module.startswith("drishti.") else str(module or "unknown")
+    # The engine is the loop that runs a task, not the brain subclass that hands it
+    # commands. The session server is ours now, so the brain's module no longer says
+    # which loop runs; the choice does.
+    out["engine"] = OURS
     from .provider import VENDORS
 
     out["providers"] = OURS
@@ -153,17 +163,10 @@ def task_store_class(choice: str = "") -> Any:
 
 
 def _wanted(choice: str) -> bool:
-    """Whether the engine asked for is ours; a name that cannot be read is the default.
-
-    An unreadable name is a mistake in a setting, not a choice of the old loop. The
-    default is ours, so that is what a mistake gets, and the mistake is recorded.
-    """
-    global last_fallback
-    try:
-        return resolve(choice) == OURS
-    except ValueError as exc:
-        last_fallback = f"{exc}; the session ran the default engine instead"
-        return True
+    """Whether the engine asked for is ours. There is only one engine, so this is yes;
+    it still runs `resolve` so a name that could not be read is recorded."""
+    resolve(choice)
+    return True
 
 
 def _fell_back(sentence: str) -> None:
@@ -213,41 +216,33 @@ def sink_class(choice: str = "") -> Any:
 
 
 def session_brain_class(choice: str = "") -> Any:
-    """The class a live session should build, from the engine choice.
+    """The class a live session should build. This is the one function the session calls.
 
-    This is the one function the vendored session calls. It never raises, because a
-    session must still start. What it does not do is swap engines quietly: a name it
-    cannot read is answered with the default engine - the same answer an empty setting
-    gets - and a module it cannot import falls back to the vendored brain and records
-    why in `last_fallback`. Falling back to the vendored loop on a mistyped name meant
-    the person who asked for ours got the one without the done check, and nothing said
-    so.
+    There is no second implementation to fall back to, so a module that cannot be
+    imported raises a named error instead of swapping engines quietly. The import is
+    still inside the function and still guarded, because a packaged build that lost
+    this module must fail at the point of use with a sentence a person can act on,
+    not at import time with a traceback.
     """
-    if _wanted(choice):
-        try:
-            from .session import SessionOurBrain
-
-            return SessionOurBrain
-        except ImportError as exc:
-            _fell_back(f"our session brain could not be imported ({exc}), so the session ran the vendored one")
-    from drishti.server.dispatch import SessionBrain
-
-    return SessionBrain
+    resolve(choice)
+    try:
+        from .session import SessionOurBrain
+    except ImportError as exc:
+        raise RuntimeError(
+            "the session engine could not be imported (drishti.engine.session: "
+            f"{exc}); it is the only engine there is, so this session cannot start"
+        ) from exc
+    return SessionOurBrain
 
 
 def build_brain(choice: str = "", **kwargs: Any) -> Any:
     """Build the brain for this choice, from the same arguments a session passes.
 
-    The vendored constructor takes a few things ours does not (the pointer lane, the
-    per-app notes, telemetry, the cursor and idle probes). They are dropped for ours
-    and named here, so the difference is visible rather than surprising.
+    A session passes a few things our engine does not take (the pointer lane, telemetry,
+    the cursor and idle probes). They are dropped here and named in `_NOT_OURS`, so the
+    difference is visible rather than surprising.
     """
-    resolved = resolve(choice)
-    if resolved == VENDORED:
-        from drishti.server.dispatch import SessionBrain
-
-        builder: Any = SessionBrain
-        return builder(**kwargs)
+    resolve(choice)
     from .session import SessionOurBrain
 
     kept = {key: value for key, value in kwargs.items() if key not in _NOT_OURS}

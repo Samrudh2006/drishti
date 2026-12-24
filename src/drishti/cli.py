@@ -832,7 +832,8 @@ def watch_user_input(brain: Any, executor: Any, loop: Any) -> Any:
 async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     from .act.backend import make_input_backend
     from .act.executor import Executor
-    from drishti.brain import Brain, BrainConfig, Printer, timing_table
+    from drishti.brain import BrainConfig, Printer, timing_table
+    from .engine.session import SessionOurBrain
     from drishti.capture.backends import make_backend
     from drishti.capture.capturer import Capturer
     from drishti.capture.displays import cursor_position, pick_display
@@ -1030,7 +1031,10 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             self.put(table)
             return self.for_frame(width, height)
 
-    brain = Brain(
+    # The one brain: the same class the client's session builds, so the terminal and the
+    # window run the same done gate. It wears the constructor below because the engine
+    # was written to take it, and it drops the hooks the engine does not use.
+    brain = SessionOurBrain(
         provider=provider,
         decider=decider,
         ring=ring,
@@ -1088,7 +1092,6 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             on_user_input=on_user_input if live else None,
             on_kill=say_kill,
         ).start()
-        brain.user_idle = monitor.idle_for
         if monitor.error:
             out(f"warning: {monitor.error}; Esc x2 and user-input interruption are OFF")
             if live:
@@ -1102,7 +1105,7 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         else:
             out(
                 "input tap on: Esc twice within 1 s stops everything"
-                + ("; your input pauses the agent" if live else "")
+                + ("; your input stops the run, and the next one starts from what is on the screen then" if live else "")
             )
 
     task_text = args.text
@@ -1143,7 +1146,10 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         # The database outlives this process. A new request owns its notes,
         # even if a previous command left an unfinished task active.
         request = tasks.add(task_text, activate=True)
-        brain.note_task_id = request.id
+        # The vendored brain had to be told which task owned the notes. The engine's
+        # store notes to whichever task is active, and the line above just made this
+        # request the active one, so the same note lands on the same row without a
+        # field to keep in step.
         out(f"task: {task_text}")
         result = await brain.run(task_text)
     except KeyboardInterrupt:
@@ -2430,7 +2436,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         # here: a plain `serve` never is, whatever engine is the default.
         if resolve(engine_from_env()) != VENDORED:
             print(
-                "--adaptive-brains needs the vendored screen loop: run it with DRISHTI_ENGINE=vendored.",
+                "--adaptive-brains needs the vendored screen loop, which was retired on 24 December: it is not available.",
                 file=sys.stderr,
             )
             return 2

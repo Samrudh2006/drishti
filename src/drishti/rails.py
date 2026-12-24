@@ -120,7 +120,7 @@ RAILS: tuple[Rail, ...] = (
             "drishti.killswitch.KillSwitch",
             "drishti.act.executor.Executor._post_events",
             "drishti.act.executor.Executor.release_all",
-            "drishti.brain.loop.Brain",
+            "drishti.engine.session.SessionOurBrain",
         ),
         held_by=(
             "tests/test_killswitch.py::test_two_presses_inside_the_window_stop_and_say_why",

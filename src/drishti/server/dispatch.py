@@ -3,32 +3,24 @@
 import base64
 import sys
 import math
-from contextlib import suppress
 from io import BytesIO
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 from PIL import Image
-from drishti import draw
 from drishti import endings
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
-from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain
-from drishti.clock import ActionTiming
+from drishti.brain.loop import STOPPED_BEFORE_SEND
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import (
     COORD_VERBS,
     ELEMENT_REF_VERBS,
     GUIDE_VERBS,
     MUTATING,
-    Command,
-    parse_line,
 )
-from drishti.elements import _clean_text
 from drishti.engine import confirmwire
-from drishti.engine.framespace import scaled_command
 from drishti.engine.safety import MODIFIER_KEYS, SafetyGate
-from drishti.engine.routines import Recording
 
 
 def target(cmd: Any, frame: Any) -> dict[str, Any] | None:
@@ -239,7 +231,7 @@ class WireSink(Executor):
         # Set when a scripted planner drives this sink: its lines never leave dry-run.
         self.scripted = scripted
         self.clipboard_said = False
-        # The brain's stop check (SessionBrain sets it): asked again after the
+        # The engine's stop check (the session sets it): asked again after the
         # last await before a line is posted.
         self.stopping: Callable[[], bool] = lambda: False
 
@@ -387,257 +379,3 @@ def client_to_session(at: Any, frame: Any) -> float | None:
     if not isinstance(at, (int, float)) or not isinstance(client_ts, (int, float)):
         return None
     return float(at + (frame.t - client_ts))
-
-
-class SessionBrain(Brain):
-    @property
-    def _sink(self) -> Any:
-        """Our sink. The vendored Brain types its executor as a narrower
-        protocol, which does not know the session it belongs to."""
-        return self.executor
-
-    recording: Recording | None = None
-    _recoveries = 0
-    stops_on_refused_line = False  # _dispatch below stops or recovers on each line
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        if isinstance(self.executor, WireSink):
-            self._sink.stopping = self._stopping
-
-    def frontmost_app(self) -> Any:
-        """The client's last report (client.state); None in Private mode when
-        another app is in front, or before the first report."""
-        name = self._sink.s.state.get("frontmost_app")
-        return name if isinstance(name, str) else None
-
-    def notes_app(self) -> Any:
-        """The target app when the session has one (input goes only there),
-        else the app the client reports in front."""
-        return self._sink.s.target_app or self.frontmost_app()
-
-    def _note_focus_moved(self) -> None:
-        # Kept on the session, not this brain: each task (and each Insert)
-        # gets a new brain, and the client's report may predate any of them.
-        super()._note_focus_moved()
-        s = self._sink.s
-        s.focus_moved_t = self._focus_moved_t
-        s.focus_moved_serial = s.serial
-
-    def client_focus(self) -> Any:
-        """The focused element of the target app (the frontmost app without
-        one) from the client's last client.state `ax_focus`: {role, title,
-        context?}, where context is the title and text of the dialog around
-        it. Untrusted app text, read only by the safety gate.
-
-        None when the report may predate the last line that moved focus.
-        `after_cmd` names the last command the client had run when it started
-        reading focus; a focus-moving line with a later id makes the report
-        stale however recently it arrived (a slow read reports old focus).
-        A report without `after_cmd` counts only before any line moved focus.
-        Also, a report counts only once it arrived FOCUS_REPORT_LAG_S after
-        that line ran."""
-        s = self._sink.s
-        if getattr(s, "state_t", 0.0) < getattr(s, "focus_moved_t", 0.0) + FOCUS_REPORT_LAG_S:
-            return None
-        f = s.state.get("ax_focus")
-        if not isinstance(f, dict):
-            return None
-        after = _cmd_serial(f.get("after_cmd"))
-        if after < getattr(s, "focus_moved_serial", 0) or after > s.serial:
-            # Older than the last focus move, or naming a command this
-            # session never sent (c_999999999999): not a report to trust.
-            return None
-        role, title, context = (_clean_text(f.get(k)) for k in ("role", "title", "context"))
-        if not role:
-            return None
-        el: dict[str, Any] = {"role": role[:64]}
-        if title:
-            el["title"] = title
-        if context:
-            el["dialog"] = context
-        if f.get("is_password") is True:
-            el["is_password"] = True
-        if isinstance(f.get("subrole"), str):
-            el["subrole"] = f["subrole"][:64]
-        if f.get("native_focus") is True:
-            el["native_focus"] = True
-        if isinstance(token := f.get("native_focus_id"), str) and len(token) == 32:
-            el["native_focus_id"] = token
-        return el
-
-    async def _dispatch(self, cmd: Any, timing: Any, frame: Any, assessment: Any = None, plan: Any = None) -> Any:
-        if cmd.verb == "point" or self.refuses(cmd):
-            # Not sent to the client: the pointer lane returns lines, and each
-            # one comes back through this method (cmd id, gate, client ack).
-            # Guide mode refuses acting lines before they get a command id.
-            return await Brain._dispatch(self, cmd, timing, frame, assessment, plan)
-        s = self._sink.s
-        if (self.interrupted.is_set() or self.killswitch.stopped) and not self._releasing:
-            self._not_run(cmd)
-            if assessment:
-                assessment.cancel()
-            return
-        if self.refuses_draw(cmd, timing, assessment):
-            return  # over a limit or not drawable on this client: no command id, the run goes on
-        if self.skips_past_stroke_limit(cmd, timing, assessment):
-            return  # past this turn's mouse-drawing limit: no command id, the run goes on next turn
-        if not s.local:
-            self.executor.held.keys = list(s.state.get("held", []))
-        s.serial += 1
-        s.cmd_id = f"c_{s.serial:012d}"
-        # Where the line will act, so the overlay can fly there while the gate
-        # decides (feedback only: nothing is posted before the gate allows it,
-        # and a denied or stopped line never reaches the client).
-        preview = target(cmd, frame) if cmd.verb in MUTATING and cmd.verb != "copy" and s.mode != "guide" else None
-        cmd_id = s.cmd_id
-        if preview:
-            await s.emit("computer.safety.started", cmd_id=cmd_id, target=preview, frame_seq=frame.seq)
-        else:
-            await s.emit("computer.safety.started", cmd_id=cmd_id)
-        try:
-            await super()._dispatch(cmd, timing, frame, assessment, plan)
-        finally:
-            if preview and s.sent_cmd_id != cmd_id:
-                # It showed where it would act but never went out (blocked,
-                # declined, stale target, repeat guard, stopped): the client
-                # takes the overlay back instead of leaving it on that target.
-                with suppress(Exception):
-                    await s.emit("computer.safety.finished", cmd_id=cmd_id, withdrawn=True)
-        timing.extra["cmd_id"] = s.cmd_id
-        await self.report(timing)
-        if timing.extra.get("repeat_skipped") or timing.extra.get("skipped"):
-            # The repeat guard skipped it, or a stop landed while it was gated
-            # and it was never sent: the stop or interrupt already in force
-            # decides what happens next.
-            return
-        error = timing.extra.get("error")
-        if error and cmd.verb in draw.ALL_DRAW_VERBS:
-            # A drawing the client could not show (over a password field, too
-            # many on screen, drawing paused): the model gets the feedback
-            # line, nothing was acted on, the run goes on.
-            return
-        if error or timing.extra.get("verdict") == "deny":
-            self._done_summary = None
-            if error:
-                # The line never ran and the client said why. Recorded on the run, because
-                # this is the only place that knows: a line the client refused leaves no
-                # other trace, and the ending is the one place the person can read it.
-                # Recording changes nothing else - the verdict below still decides the
-                # stop, and the status the run ends in is the same one it ended in before.
-                self.refusals.append(f"{cmd.raw}: {error}")
-            # A previous click may have succeeded. Its screen cannot verify the refused step.
-            self._refused_turn = True
-            self.interrupt("command rejected")
-            if str(error).split(":")[0].strip() == "stale_target":
-                if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
-                    self.killswitch.trigger("no fresh frame")
-            elif (hint := recoverable(error, s.mode)) and self._recoveries < MAX_RECOVERIES:
-                # The client refused the line and posted nothing: tell the
-                # planner why and let it try another way on the next turn.
-                self._recoveries += 1
-                self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
-            else:
-                self.killswitch.trigger("command failed or denied")
-        elif cmd.verb == "note":
-            await s.publish_tasks()
-        elif cmd.verb in MUTATING:
-            self._recoveries = 0
-            if self.recording is not None and timing.extra.get("verdict") in ("allow", "confirm"):
-                hit = None
-                if cmd.verb in COORD_VERBS:
-                    x, y = ("x1", "y1") if cmd.verb == "drag" else ("x", "y")
-                    hit = self._hit(cmd.args[x], cmd.args[y])
-                self.recording.acknowledge(cmd, hit)
-
-    async def report(self, timing: Any) -> Any:
-        c = timing.clocks()
-        await self._sink.s.emit(
-            "clock.report",
-            cmd_id=timing.extra["cmd_id"],
-            obs=c["observation"],
-            net=c["transport"],
-            inf=c["inference"],
-            line=c["line"],
-            disp=c["dispatch"],
-            app=c["app_response"],
-            fb=c["feedback"],
-        )
-
-    async def report_updates(self) -> Any:
-        """Re-send clocks that gained app response or feedback since."""
-        for t in self.timings:
-            if t.app_response_t is not None and t.extra.get("reported") != (
-                t.app_response_t,
-                t.feedback_t,
-            ):
-                await self.report(t)
-                t.extra["reported"] = (t.app_response_t, t.feedback_t)
-
-    async def _turn(self, turn: Any) -> Any:
-        result = await super()._turn(turn)
-        await self.report_updates()
-        return result
-
-    async def run(self, task: Any) -> Any:
-        result = await super().run(task)
-        await self.report_updates()
-        return result
-
-    def _frame_display(self, frame: Any) -> Any:
-        """The display a frame came from, as the frame-space conversion needs it."""
-        from types import SimpleNamespace
-
-        wanted = (frame.meta or {}).get("display", 0)
-        # The geometry arrives in session.create and lives on the session, not on
-        # the brain: the brain reaches it through its sink, the same way every
-        # other piece of client state here is reached.
-        displays = getattr(getattr(getattr(self, "_sink", None), "s", None), "displays", None) or {}
-        info = displays.get(wanted) or displays.get(0)
-        if not isinstance(info, dict):
-            return None
-        width = info.get("width_pt")
-        height = info.get("height_pt")
-        if not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
-            return None
-        return SimpleNamespace(width_pt=float(width), height_pt=float(height))
-
-    async def raw(self, lines: Any) -> Any:
-        frame = self.ring.newest()
-        if not frame or not lines:
-            raise ValueError("need a frame and at least one command")
-        table = self.elements.for_frame(frame.width, frame.height) if self.elements else None
-        commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
-        # A model line is written in the frame it saw; this lane parses those lines
-        # outside the engine adapter, so it converts them the same way the adapter
-        # does, once, before anything is posted.
-        display = self._frame_display(frame)
-        if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
-            raise ValueError("invalid command batch")
-        self.task = "Direct commands"
-        try:
-            for i, cmd in enumerate(commands, 1):
-                cmd = scaled_command(cast(Command, cmd), frame, display)
-                t = self.clock.now()
-                await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
-                last = self.timings[-1].extra
-                if self.interrupted.is_set() or last["verdict"] == "deny" and not last.get("soft"):
-                    break
-        finally:
-            # MCP act, Live act and Insert end here, and the caller then goes
-            # back to Listening: never leave the mouse button down.
-            await self._let_go_bounded("direct commands ended")
-        return self.confirmed
-
-    async def _release_after_stalled_move(self) -> None:
-        """The move back stalled: send `release mouse` without waiting for
-        its acknowledgement. The client runs lines in order, so the button
-        goes up after the move, where it went down."""
-        s = self._sink.s
-        frame = self.ring.newest()
-        if s.local or frame is None:
-            return
-        s.serial += 1
-        s.cmd_id = f"c_{s.serial:012d}"
-        item = dict(cmd_id=s.cmd_id, line="release mouse", seq=frame.seq, frame_seq=frame.seq, mode=s.mode)
-        await s.emit("computer.commands", cmds=[item])
