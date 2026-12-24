@@ -190,7 +190,13 @@ def test_a_helper_that_dies_is_a_death_and_not_an_empty_screen(tmp_path: Path) -
     try:
         root = reader.window()
         pump = reader._pump_thread
-        assert pump is not None and pump.is_alive()
+        # Not `is_alive()`: the helper faults the moment it has answered the window
+        # list, so on a loaded runner the pump is already gone by the time this line
+        # runs, and macos at 3bfd82a4 failed here with `<Thread(element-helper, stopped
+        # daemon)> ... and False`. A liveness check at an arbitrary instant is a race
+        # dressed as an assertion. What this test is for is the death below, which is
+        # asserted from the process's own exit code and the reader's report.
+        assert pump is not None, "a window list came back with no pump behind it"
         process = reader._process
         assert process is not None
         assert process.wait(timeout=30) != 0, "the helper did not fault after answering the window list"
