@@ -35,8 +35,13 @@ permissions:
 # commit that was pushed over cannot change what anyone does next.
 # Measured over the same window: 32 of 80 runs on main were superseded before they
 # finished, 63 of 143 run-minutes.
+#
+# Branches share one slot, main is keyed on its own run. Same measurement and same
+# reasoning as client-exe.yml: a batch of 135 branch pushes queued 59 runs of this job
+# at once on 24 December, all of them Windows builds. Dispatch this workflow on a
+# branch that needs its own build.
 concurrency:
-  group: brain-exe-${{ github.ref }}
+  group: brain-exe-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
