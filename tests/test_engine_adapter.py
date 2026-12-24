@@ -200,12 +200,19 @@ def test_the_provider_is_given_message_objects_not_dicts() -> None:
     assert "Task: do the thing" in seen[1].content
 
 
-def test_a_task_that_claims_done_without_sending_anything_fails() -> None:
-    """A false success makes every other result untrustworthy."""
+def test_a_task_that_claims_done_without_sending_anything_has_nothing_to_do() -> None:
+    """Not a success, and not an error either.
+
+    A false success makes every other result untrustworthy, so this cannot be "done".
+    But nothing went wrong: the model looked and found nothing it could do, and calling
+    that an error teaches a person to distrust the ending word, which is the one word
+    they read. It gets its own ending, and its own sentence.
+    """
     brain, sink = make_ours([['done "all finished"']])
     result = run(brain)
     assert sink.seen == []
-    assert result.status == "error"
+    assert result.status == "nothing_to_do", result
+    assert result.summary == "all finished"
 
 
 def test_a_question_answered_with_say_then_done_is_still_done() -> None:

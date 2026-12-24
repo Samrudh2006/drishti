@@ -1175,8 +1175,11 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
         )
         out(f"  why: {result.error}")
     else:
+        # The status is a word of ours; the person reads the sentence. Only the ones
+        # whose own spelling is not what a person would say are translated here.
+        shown = {"nothing_to_do": "nothing to do"}.get(result.status, result.status)
         out(
-            f"result: {result.status} after {result.turns} turn(s), {result.commands} command(s)"
+            f"result: {shown} after {result.turns} turn(s), {result.commands} command(s)"
             + (f": {result.summary}" if result.summary else "")
             + (f" [{result.error}]" if result.error else "")
         )
@@ -1198,7 +1201,9 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
     print(f"log: {tele.path}")
     tele.close()
     tasks.close()
-    ok = {"done", "asked", "max_turns"} | ({"unverified"} if not live else set())  # dry-run cannot verify
+    # A task with nothing to do is not a failure: nothing went wrong, and a non-zero
+    # exit would tell a script it did.
+    ok = {"done", "asked", "max_turns", "nothing_to_do"} | ({"unverified"} if not live else set())
     return 0 if result.status in ok else 1
 
 

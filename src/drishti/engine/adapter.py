@@ -150,7 +150,10 @@ _T = TypeVar("_T")
 
 # Our stop reason -> the vendored result status, so the two results compare.
 STATUS = {
-    "done with nothing sent": "error",
+    # The model looked and said there was nothing to do. Not a success - no work
+    # happened - and not an error, because nothing went wrong. It gets its own word so
+    # a check-only task does not teach a person to distrust the ending.
+    "done with nothing sent": "nothing_to_do",
     "done": "done",
     # A dry run that planned and was never permitted to act. Not done, because
     # nothing happened; not stopped, because nothing failed.
@@ -2412,6 +2415,17 @@ class OurBrain:
             # nothing came back, and that is what the person has to read.
             return Result("timeout", error=run.detail or "the model did not answer")
         if not run.steps and not run.said:
+            if run.stopped == "done with nothing sent":
+                # The model said done and wrote no line: it looked, and there was
+                # nothing it could do. That is neither a success nor a failure, and
+                # calling it an error teaches a person to distrust the ending word,
+                # which is the one word they read.
+                return Result(
+                    "nothing_to_do",
+                    summary=run.done_summary,
+                    turns=run.turns,
+                    commands=0,
+                )
             # A task that did nothing at all is not a finished task: no line to the
             # client and nothing said to the user. That is the shape of the typing
             # defect - the task was marked done with no line behind it and nobody

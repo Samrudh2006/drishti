@@ -32,8 +32,11 @@ def test_the_old_provider_switch_no_longer_moves_anything(monkeypatch: pytest.Mo
 
 
 def test_an_explicit_choice_beats_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """There is one engine, so the choice cannot beat anything: every name reports ours,
+    and a name for the retired loop is recorded rather than obeyed."""
     monkeypatch.setenv("DRISHTI_ENGINE", "ours")
-    assert report("vendored")["engine"] == "vendored"
+    assert report("vendored")["engine"] == "ours"
+    assert "retired" in report("vendored")["engine fallback"]
 
 
 def test_the_command_prints_what_it_says(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

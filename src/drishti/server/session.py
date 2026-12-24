@@ -286,6 +286,10 @@ def failure_message(result: Any) -> str:
         # sentence says what the person saw - it tried, nothing went out - and then
         # the reason, because the reason is the only thing they can act on.
         text = "Nothing was sent" + (f": {reason}" if reason else "")
+    elif result.status == "nothing_to_do":
+        # The model looked and found nothing to do. Said plainly, with its own words for
+        # what it saw when it gave any, and never as a failure.
+        text = "Nothing to do" + (f": {reason}" if reason else "")
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:
