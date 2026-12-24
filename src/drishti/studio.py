@@ -504,6 +504,13 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
             return
 
         def _send_json(self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK) -> None:
+            # Read what the request carried before the reply closes the connection: an
+            # unread body makes Windows reset the connection and the reply is lost
+            # (src/drishti/httpbody.py says where this was measured).
+            from drishti.httpbody import drain_body
+
+            if not drain_body(self):
+                self.close_connection = True
             body = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -513,8 +520,9 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
             self.wfile.write(body)
 
         def _read_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            raw = self.rfile.read(length) if length > 0 else b"{}"
+            from drishti.httpbody import read_body
+
+            raw = read_body(self) or b"{}"
             data = json.loads(raw.decode("utf-8"))
             return data if isinstance(data, dict) else {}
 

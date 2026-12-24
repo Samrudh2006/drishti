@@ -241,6 +241,12 @@ def handler_for(
             return
 
         def _send(self, code: int, body: bytes, ctype: str, extra: dict[str, str] | None = None) -> None:
+            # A body this reply will not use has to leave the socket before the close, or
+            # Windows resets the connection and the reply is lost (src/drishti/httpbody.py).
+            from drishti.httpbody import drain_body
+
+            if not drain_body(self):
+                self.close_connection = True
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -296,6 +302,7 @@ def handler_for(
                 return b""
             if length <= 0 or length > MAX_BODY:
                 return b""
+            self._body_read = True
             return self.rfile.read(length)
 
         def _body(self, raw: bytes | None = None) -> dict[str, Any]:
