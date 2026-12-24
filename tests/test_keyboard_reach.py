@@ -26,6 +26,7 @@ import pytest
 from drishti.browser.cdp import Chrome, Page, available
 from drishti.client import practice, setup
 from tests import keyboard_probe as keyboard
+from tests import scorecard_rows
 from tests.browser_probe import probe, reason_to_skip
 
 pytestmark = pytest.mark.skipif(not available(), reason="no Chromium on this machine")
@@ -92,8 +93,10 @@ def test_every_control_on_the_first_run_page_is_reachable_with_the_keyboard(
         opened = keyboard.open_disclosures(tab)
         assert opened, "the first-run page has disclosures and none of them opened with the keyboard"
         result = keyboard.reach(tab)
-        assert len(result["controls"]) >= 7, (
-            f"the first-run page drew {len(result['controls'])} controls, fewer than it had"
+        stated = scorecard_rows.counts("F2", r"(\d+) of \d+ and (\d+) of \d+")[0]
+        assert len(result["controls"]) == stated, (
+            f"the first-run page drew {len(result['controls'])} controls and the F2 row says "
+            f"{stated}: move the row with the page, in docs/SCORECARD.md"
         )
         print(
             f"\nfirst run: {len(result['controls'])} controls, {len(result['visited'])} reached, pointers {result['pointers']}"
@@ -124,8 +127,10 @@ def test_every_control_on_the_practice_page_is_reachable_with_the_keyboard(
             f"\npractice: {len(result['controls'])} controls, {len(result['visited'])} reached, "
             f"dead: {[bad['label'] for bad in result['unoperated']]}, pointers {result['pointers']}"
         )
-        assert len(result["controls"]) >= 6, (
-            f"the practice page drew {len(result['controls'])} controls, fewer than it had"
+        stated = scorecard_rows.counts("F2", r"(\d+) of \d+ and (\d+) of \d+")[1]
+        assert len(result["controls"]) == stated, (
+            f"the practice page drew {len(result['controls'])} controls and the F2 row says "
+            f"{stated}: move the row with the page, in docs/SCORECARD.md"
         )
         assert result["unreachable"] == [], keyboard.describe(result, "the practice page")
         assert result["unoperated"] == [], keyboard.describe(result, "the practice page")

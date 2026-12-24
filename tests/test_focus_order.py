@@ -25,6 +25,7 @@ import pytest
 from drishti.browser.cdp import Chrome, Page, available
 from drishti.client import practice, setup
 from tests import keyboard_probe as keyboard
+from tests import scorecard_rows
 from tests.browser_probe import probe, reason_to_skip
 
 pytestmark = pytest.mark.skipif(not available(), reason="no Chromium on this machine")
@@ -113,6 +114,13 @@ def test_focus_follows_the_page_on_the_first_run_screen(browser: Chrome, served:
         keyboard.open_disclosures(tab)
         result = focus_order(tab)
         print(f"\nfirst run: {result['expected']}")
+        stated = scorecard_rows.counts(
+            "F3", r"(\d+) controls on the first-run page and (\d+) on the practice page"
+        )[0]
+        assert len(result["expected"]) == stated, (
+            f"the first-run page drew {len(result['expected'])} controls and the F3 row says "
+            f"{stated}: move the row with the page, in docs/SCORECARD.md"
+        )
         assert result["missing"] == [] and result["extra"] == [] and result["repeated"] == [], describe(
             result, "the first-run page"
         )
@@ -127,6 +135,13 @@ def test_focus_follows_the_page_on_the_practice_screen(browser: Chrome, served: 
     try:
         result = focus_order(tab)
         print(f"\npractice: {result['expected']}")
+        stated = scorecard_rows.counts(
+            "F3", r"(\d+) controls on the first-run page and (\d+) on the practice page"
+        )[1]
+        assert len(result["expected"]) == stated, (
+            f"the practice page drew {len(result['expected'])} controls and the F3 row says "
+            f"{stated}: move the row with the page, in docs/SCORECARD.md"
+        )
         assert result["missing"] == [] and result["extra"] == [] and result["repeated"] == [], describe(
             result, "the practice page"
         )
