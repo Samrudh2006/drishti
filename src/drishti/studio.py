@@ -20,10 +20,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
 from .app_ui import STUDIO_HTML
+from .builtin_plan import parse_builtin, preview_payload, save_drishti_note
 from .config import Config, config_dir, load_config
 from .readiness import pieces
 
@@ -76,6 +77,38 @@ def available_displays() -> list[dict[str, object]]:
     except Exception:
         pass
     return [{"id": 0, "label": "Display 0 (Primary)"}]
+
+
+def list_open_windows() -> list[str]:
+    """Return visible top-level window titles on this desktop."""
+    if sys.platform == "win32":
+        try:
+            from .structure.win_windows import list_windows
+
+            wins = list_windows()
+            return [str(w.title) for w in wins if getattr(w, "title", "").strip()][:40]
+        except Exception:
+            return []
+    return []
+
+
+def list_window_controls(title: str) -> list[dict[str, object]]:
+    """Return named controls scoped to the given window title."""
+    if not title.strip():
+        return []
+    try:
+        from .structure.reader import read_elements
+
+        elems = read_elements(title_contains=title.strip())
+        out: list[dict[str, object]] = []
+        for el in elems[:60]:
+            name = str(getattr(el, "name", "") or "").strip()
+            role = str(getattr(el, "role", "") or "").strip()
+            if name:
+                out.append({"name": name, "role": role})
+        return out
+    except Exception:
+        return []
 
 
 class StudioState:
@@ -208,6 +241,13 @@ class StudioState:
             if self._proc is not None and self._proc.poll() is None:
                 return (False, "A task is already running.")
             self.live = live
+            if not voice and text.strip():
+                builtin = parse_builtin(text)
+                if builtin is not None:
+                    threading.Thread(
+                        target=self._run_builtin, args=(builtin, live), daemon=True
+                    ).start()
+                    return (True, "started")
             chosen = provider.strip() or self.provider
             if chosen:
                 self.provider = chosen
@@ -244,6 +284,24 @@ class StudioState:
 
         threading.Thread(target=self._pump_process, args=(proc,), daemon=True).start()
         return (True, "started")
+
+    def _run_builtin(self, builtin: Any, live: bool) -> None:
+        try:
+            for idx, step in enumerate(builtin.steps, start=1):
+                self.publish({"kind": "log", "text": f"[step {idx}/{len(builtin.steps)}] {step}"})
+            if builtin.note_text:
+                if live:
+                    saved = save_drishti_note(builtin.note_text)
+                    msg = f"Saved note to {saved}"
+                else:
+                    msg = f"Dry-run verified: would save note '{builtin.note_text}' to ~/Drishti Notes/"
+            elif builtin.expected_result:
+                msg = f"Verified result: {builtin.expected_result}"
+            else:
+                msg = f"Guide target: {builtin.guide_target}"
+            self.publish({"kind": "done", "code": 0, "text": msg})
+        except Exception as exc:
+            self.publish({"kind": "done", "code": 1, "text": f"{type(exc).__name__}: {exc}"})
 
     def run_undo(self, *, dry_run: bool = False) -> tuple[bool, str]:
         with self._lock:
@@ -371,6 +429,14 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
             if path == "/api/journal":
                 self._send_json(state.journal_payload())
                 return
+            if path == "/api/windows":
+                self._send_json({"windows": list_open_windows()})
+                return
+            if path == "/api/elements":
+                qs = parse_qs(urlsplit(self.path).query)
+                win = (qs.get("window") or [""])[0]
+                self._send_json({"window": win, "controls": list_window_controls(win)})
+                return
             if path == "/api/screen.jpg":
                 jpeg = capture_screen_jpeg(state.display_id)
                 if not jpeg:
@@ -409,6 +475,15 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
 
         def do_POST(self) -> None:
             path = urlsplit(self.path).path
+            if path == "/api/preview":
+                data = self._read_json()
+                text = str(data.get("text", "")).strip()
+                if not text:
+                    self._send_json({"error": "Instruction text is required."}, HTTPStatus.BAD_REQUEST)
+                    return
+                win = str(data.get("window", "")).strip()
+                self._send_json(preview_payload(text, target_window=win))
+                return
             if path == "/api/run":
                 data = self._read_json()
                 voice = bool(data.get("voice", False))

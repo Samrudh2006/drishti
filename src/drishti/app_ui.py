@@ -462,10 +462,14 @@ STUDIO_HTML = """<!doctype html>
         <div class="input-row">
           <textarea id="prompt" placeholder="Tell Drishti what to do... (e.g. Calculate 48 * 7 and save the result in Notepad)"></textarea>
           <button class="btn btn-ghost" id="voice-btn" title="Listen via Microphone (Telugu / Hindi / English)">Mic</button>
+          <button class="btn btn-ghost" id="preview-btn" title="Preview steps before running">Preview</button>
           <button class="btn btn-primary" id="run-btn">Run</button>
           <button class="btn btn-danger" id="stop-btn" style="display:none">Stop (Esc)</button>
         </div>
         <div class="chips">
+          <select id="window-select" title="Target window (optional)" style="background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px">
+            <option value="">All windows</option>
+          </select>
           <button class="chip" data-text="Calculate 48 × 7 and save the result in Notepad." data-practice="1">Practice: 48 × 7 → Notepad</button>
           <button class="chip" data-text="Show me the multiply button in Calculator." data-practice="1">Practice: Guide me</button>
           <button class="chip" data-text="hi" data-provider="fake:demo">Try Demo (no key needed)</button>
@@ -815,6 +819,42 @@ async function runPracticeTask(text) {
     renderRunning();
   }
 }
+
+async function loadWindows() {
+  try {
+    const res = await fetch("/api/windows");
+    const data = await res.json();
+    const sel = $("#window-select");
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All windows</option>';
+    for (const w of data.windows || []) {
+      const opt = document.createElement("option");
+      opt.value = w;
+      opt.textContent = w;
+      if (w === cur) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  } catch {}
+}
+loadWindows();
+
+$("#preview-btn").onclick = async () => {
+  const txt = $("#prompt").value.trim();
+  if (!txt) return;
+  const win = $("#window-select").value || "";
+  const res = await fetch("/api/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: txt, window: win }),
+  });
+  const data = await res.json().catch(() => ({}));
+  setPlanSteps(data.steps || [], 0);
+  if (data.blocked_reason) {
+    addEvent("err", "AUTHORITY GUARD", data.blocked_reason);
+  } else {
+    addEvent("cmd", "PREVIEW", (data.builtin ? "Built-in zero-key plan ready." : "Model plan preview ready.") + " Click Run to execute.");
+  }
+};
 
 $("#practice-btn").onclick = () => setPracticeMode(!practiceMode);
 $("#run-btn").onclick = () => {

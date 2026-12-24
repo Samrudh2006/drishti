@@ -155,3 +155,57 @@ def test_cli_app_help() -> None:
     assert "--live" in proc.stdout
     assert "--browser" in proc.stdout
     assert "--no-open" in proc.stdout
+
+
+def test_builtin_preview_windows_and_zero_key_run(tmp_path: Any) -> None:
+    from drishti.builtin_plan import check_authority, parse_builtin, save_drishti_note
+
+    plan = parse_builtin("Calculate 48 × 7 and save the result in Notepad.")
+    assert plan is not None
+    assert plan.expected_result == "336"
+    assert plan.note_text == "48 × 7 = 336"
+    assert "deleting files" in check_authority("delete all files in C:/")
+
+    saved = save_drishti_note("48 × 7 = 336", notes_dir=tmp_path)
+    assert saved.is_file() and "336" in saved.read_text(encoding="utf-8")
+
+    state = StudioState(live=False, prefs_path=tmp_path / "studio.json")
+    sub = state.subscribe()
+    server = make_server(state, port=0)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        code, wraw = _get(f"http://127.0.0.1:{port}/api/windows")
+        assert code == 200 and isinstance(json.loads(wraw)["windows"], list)
+
+        code, eraw = _get(f"http://127.0.0.1:{port}/api/elements?window=Calculator")
+        assert code == 200 and isinstance(json.loads(eraw)["controls"], list)
+
+        code, prev = _post(
+            f"http://127.0.0.1:{port}/api/preview",
+            {"text": "Calculate 48 × 7 and save the result in Notepad.", "window": "Calculator"},
+        )
+        assert code == 200
+        assert prev["builtin"] is True
+        assert prev["expected_result"] == "336"
+        assert len(prev["steps"]) == 4  # type: ignore[arg-type]
+
+        code, run_res = _post(
+            f"http://127.0.0.1:{port}/api/run",
+            {"text": "Calculate 48 × 7 and save the result in Notepad.", "live": False},
+        )
+        assert code == 200 and run_res["ok"] is True
+
+        done_ev = None
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            ev = sub.get(timeout=2.0)
+            if ev.get("kind") == "done":
+                done_ev = ev
+                break
+        assert done_ev is not None and done_ev.get("code") == 0
+        assert "48 × 7 = 336" in str(done_ev.get("text", ""))
+    finally:
+        server.shutdown()
+        server.server_close()
