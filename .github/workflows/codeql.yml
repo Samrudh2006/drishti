@@ -43,7 +43,10 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main: a cancelled run is not a verdict, and a required check that never
+  # reports blocks the pull request behind it. This is the lesson ci.yml records from
+  # 20 December, applied to the other checks that cancel on main.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   analyze:
