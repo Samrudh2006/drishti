@@ -450,6 +450,30 @@ def test_a_client_handed_in_is_read_here_and_not_in_a_process(monkeypatch: pytes
     assert uia_win is not None
 
 
+def test_studio_does_not_host_the_brain_in_process() -> None:
+    """The condition that earns Studio its exemption, asserted rather than assumed.
+
+    `test_only_the_helper_reads_another_programs_window` lets `studio.py` read window
+    titles because a UI Automation fault there cannot take the brain down: Studio starts
+    the brain as a child process (`python -m drishti run`), it does not import it. That is
+    the half that has to keep holding, so it is checked: no engine loop, no engine
+    session, no server session, and the run is started through a subprocess.
+    """
+    source = (Path(__file__).resolve().parents[1] / "src" / "drishti" / "studio.py").read_text(encoding="utf-8")
+    hosted = [
+        name
+        for name in ("engine.loop", "engine.session", "server.session", "EngineLoop", "SessionOurBrain", "OurBrain")
+        if name in source
+    ]
+    assert hosted == [], (
+        "studio.py hosts the brain in-process (" + ", ".join(hosted) + "), so its window-read "
+        "exemption no longer holds: route its list_windows calls through the helper instead"
+    )
+    assert "subprocess.Popen" in source and '"drishti"' in source, (
+        "studio.py no longer starts the brain as a child process, which is the reason it may read windows itself"
+    )
+
+
 def test_only_the_helper_reads_another_programs_window() -> None:
     """The rule this change exists to make true, checked where a reviewer would look.
 
@@ -463,6 +487,15 @@ def test_only_the_helper_reads_another_programs_window() -> None:
         "structure/win_helper.py",  # the helper itself
         "structure/reader.py",  # the seam, which may name a reader to route to it
         "structure/uia_watch.py",  # the event watcher the walk's cache is built from
+        # Studio lists window titles to show the person a picker, and that is safe for
+        # one reason: it is a separate process that starts the brain with
+        # `python -m drishti run`, so a UI Automation fault in Studio cannot take the
+        # brain down with it. The rule this test exists for is that the process which
+        # has to survive such a fault never loads the window reader, and Studio is not
+        # that process - proved by the test below rather than by this comment. If Studio
+        # ever hosts the brain in-process, the exemption stops being true and these two
+        # imports have to move onto the helper path.
+        "studio.py",
     }
     names = ("list_windows", "UiaReader", "read_elements", "_windows", "_focused_control")
     offenders: list[str] = []
