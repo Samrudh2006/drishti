@@ -252,7 +252,11 @@ def _of(
     # 6. Ordinary work, named: the case the person asked for and can undo.
     if verb == "el_focus":
         return LOCAL, _TIER_REASON[LOCAL]
-    if verb in ("press", "hold"):
+    if verb in ("press", "hold", "release"):
+        # `release` belongs beside `hold`: letting go of a key is the other half of
+        # holding it, and it was missing from every list here, so it fell through to
+        # "unknown is not harmless" and a `release shift` was refused as a line that
+        # spends or deletes. It cannot: the act it could commit was the hold.
         keys = _combos(cmd, held)
         not_mac = (platform or "") != "macos"
         safe = rules.WINDOWS_SAFE_COMBOS if not_mac else rules.SAFE_COMBOS
@@ -269,7 +273,7 @@ def _of(
 
     # 7. Acting, but on something we cannot name: a pixel click, an unnamed control, a
     #    field with no name, an app being opened.
-    if verb in MUTATING or verb in rules.CHECK_VERBS:
+    if verb in MUTATING or verb in rules.CHECK_VERBS or verb == "release":
         return CHANGING, _TIER_REASON[CHANGING]
 
     # 8. Anything else is unknown, and unknown is not harmless.

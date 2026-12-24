@@ -3014,7 +3014,14 @@ def _command_for(decision: Decision, verb: str, frame: Any = None) -> Any:
     elif verb == "press":
         args = {"keys": list(decision.keys) or [decision.key]}
     elif verb in ("hold", "release"):
-        args = {"target": decision.key}
+        # The shape the safety gate reads: `key` and `modifier`, as `commands._hold_line`
+        # builds them. It used to say `target`, which neither the gate nor the executor
+        # knows, so every hold or release line raised KeyError inside the gate and the
+        # run ended "the loop raised KeyError" - a crash, not a refusal.
+        from drishti.engine.keys import MODIFIERS, normalize_key
+
+        key = normalize_key(str(decision.key))
+        args = {"key": key, "modifier": key in MODIFIERS}
     elif verb == "wait":
         args = {"ms": decision.ms}
     return Command(verb=verb, args=args, raw=decision.raw)

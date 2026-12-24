@@ -1180,11 +1180,16 @@ async def _run_async(args: argparse.Namespace, cfg: Config) -> int:
             + (f": {result.summary}" if result.summary else "")
             + (f" [{result.error}]" if result.error else "")
         )
-    print(
-        "\nPer-action clocks (ms): obs=observation net=transport inf=inference line=writing the line "
-        "disp=dispatch app=app response fb=feedback"
-    )
-    print(timing_table(result.timings))
+    if result.timings:
+        print(
+            "\nPer-action clocks (ms): obs=observation net=transport inf=inference line=writing the line "
+            "disp=dispatch app=app response fb=feedback"
+        )
+        print(timing_table(result.timings))
+    else:
+        # The engine records no per-action clocks. A header with no rows under it reads
+        # as a measurement that found nothing; this says which it is.
+        print("\nPer-action clocks: not recorded - this engine does not time each command.")
     cs = capturer.stats
     print(
         f"\ncapture: {cs['grabs']} grabs, {cs['kept']} kept by change gate, last grab {cs['grab_ms']} ms, "

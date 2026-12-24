@@ -192,8 +192,22 @@ def test_mute_caption_persists_and_does_not_replace_an_active_message() -> None:
     assert model.caption_now(100.0) == ("", 0.0)
 
 
-def test_each_documented_pill_state_and_finished_plan_renders_distinctly_at_the_same_time() -> None:
+def distinct_or_fail(renders: list[tuple[str, Any]], at: float) -> None:
+    """Every state drew its own picture: no two of them match on size and bytes.
+
+    A helper rather than a loop in the test below, so the check can be shown able to
+    fail: `test_the_distinctness_check_fails_when_two_states_are_the_same_picture`
+    hands it the same picture twice and expects it to raise.
+    """
     from itertools import combinations
+
+    for label, image in renders:
+        assert image.getchannel("A").getextrema()[1] > 0, f"{label} rendered blank at {at}"
+    for (first, a), (second, b) in combinations(renders, 2):
+        assert (a.size, a.tobytes()) != (b.size, b.tobytes()), f"{first} and {second} match at {at}"
+
+
+def test_each_documented_pill_state_and_finished_plan_renders_distinctly_at_the_same_time() -> None:
     from unittest.mock import patch
 
     from drishti.pill.eye import state_for
@@ -208,12 +222,20 @@ def test_each_documented_pill_state_and_finished_plan_renders_distinctly_at_the_
         "idle", "listening", "thinking", "acting", "approval", "done", "error"
     }
     for at in (100.0, 100.25, 101.0):
-        renders = [(label, draw.render(model, at=at)) for label, model in models]
-        for label, image in renders:
-            assert image.getchannel("A").getextrema()[1] > 0, f"{label} rendered blank at {at}"
-        for (first, a), (second, b) in combinations(renders, 2):
-            assert (a.size, a.tobytes()) != (b.size, b.tobytes()), f"{first} and {second} match at {at}"
+        distinct_or_fail([(label, draw.render(model, at=at)) for label, model in models], at)
 
+
+
+def test_the_distinctness_check_fails_when_two_states_are_the_same_picture() -> None:
+    """THE NEGATIVE CONTROL for the test above.
+
+    A distinctness assertion that has never been seen to fail is a fence that greps a
+    string instead of running the code. The same picture goes in twice under two names,
+    which cannot differ by chance the way two iris seeds can, and the check must say so.
+    """
+    image = draw.render(PillModel(), at=100.0)
+    with pytest.raises(AssertionError, match="match at 100.0"):
+        distinct_or_fail([("hold", image), ("listen", image)], 100.0)
 
 
 def test_a_still_waveform_and_a_live_one_draw_differently() -> None:
