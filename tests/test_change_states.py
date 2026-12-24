@@ -42,8 +42,15 @@ def test_no_newer_frame_says_no_newer_frame_not_an_unreadable_screen() -> None:
     assert check.human == "I did not see the screen change, so I cannot say it worked", check.human
 
 
-def test_a_frame_that_cannot_be_read_says_so_and_keeps_the_two_apart() -> None:
-    """A frame did arrive and could not be read: the other state, named differently."""
+def test_a_frame_the_ring_cannot_build_is_the_ring_failing_and_says_so() -> None:
+    """A frame with no usable size is the ring handing back something unusable.
+
+    That is one fact with one sentence: the check could not read the ring. It used to
+    have its own story - "a frame arrived and could not be read" - for a case no client
+    can produce, because the session decodes the picture and stamps its real size before
+    the frame reaches the ring. A fake ring can still build one, so what it says now is
+    what the ring failing says, and it still ends unverified rather than a pass.
+    """
     broken = Raw(seq=2, changed=[0, 0, 900, 700], t=11.0)
     broken.width = 0  # _our_frame refuses it: no usable picture
     ring = Ring([Raw(seq=1, changed=[], t=10.0), broken])
@@ -53,7 +60,7 @@ def test_a_frame_that_cannot_be_read_says_so_and_keeps_the_two_apart() -> None:
     check = brain._changed_since(start)()
     assert check.verdict is None
     assert check.state == "unreadable", check.state
-    assert "could not be read" in check.detail, check.detail
+    assert "could not read the ring" in check.detail, check.detail
     assert check.human == "I could not read the screen, so I cannot say it worked", check.human
 
 
