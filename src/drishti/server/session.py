@@ -3740,8 +3740,16 @@ class Session:
             # costs a real interruption 320 ms, measured on the real loopback.
             # Every other caller passes nothing and keeps the energy rule.
             from drishti.voice.echo import PersonVoice, Reference, SelfVoiceGate
+            from drishti.voice.speaker import load_gate
 
-            voice = PersonVoice(SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480))
+            # The speaker gate in front of the echo gate: a turn starts on the voice this
+            # machine was enrolled to, and a television - which the echo gate calls a
+            # person, as it says it must - does not. Inert until `drishti enrol` has run,
+            # and switched off with DRISHTI_SPEAKER_GATE=off.
+            voice = PersonVoice(
+                SelfVoiceGate(Reference(), comparison="mel", consecutive_other_ms=480),
+                speaker=load_gate(),
+            )
             agent = LiveAgent(self, backend, resolver, decider, speak=speak, voice=voice)
             await agent.start()
         except Exception as exc:

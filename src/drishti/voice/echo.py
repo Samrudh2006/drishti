@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -384,23 +385,62 @@ class PersonVoice:
     prevent, so the rule is: speech starts a turn only when this says so.
     """
 
-    def __init__(self, gate: SelfVoiceGate, on_person: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        gate: SelfVoiceGate,
+        on_person: Callable[[], None] | None = None,
+        speaker: Any | None = None,
+    ) -> None:
         self.gate = gate
         self.on_person = on_person
+        # The gate in front of this one: is the person talking the person this machine
+        # belongs to? `voice/speaker.py` answers that and says what it cannot do. None
+        # means nobody is enrolled, and then this behaves exactly as it did before - a
+        # television is a person to the echo gate, which is why the speaker gate exists.
+        self.speaker = speaker
         self.heard_person = 0
         self.heard_self = 0
+        self.heard_other_voice = 0
+        # Whether the run of speech in progress has already started a turn.
+        self._spoke = False
         self.verdicts: list[str] = []
 
     def heard(self, pcm: bytes, *, now: float = 0.0) -> str:
-        """One block: 'self', 'other' or 'silence'. `on_person` fires on 'other'."""
+        """One block: 'self', 'other', 'other_voice' or 'silence'.
+
+        `on_person` fires on 'other' - a person, and the enrolled one when a speaker gate
+        is in front of this. 'other_voice' is a person this machine does not answer: the
+        television, or somebody else in the room.
+        """
         verdict = self.gate.classify(pcm, now=now)
+        if verdict != "other":
+            self.verdicts.append(verdict)
+            if verdict == "self":
+                self.heard_self += 1
+            # A break in the speech is the end of that turn: the next voice is judged
+            # from scratch rather than inheriting this one's verdict.
+            self._spoke = False
+            return verdict
+        if self.speaker is not None:
+            block_ms = len(pcm) / 2 / SAMPLE_RATE * 1000.0
+            judged = self.speaker.judge(pcm, block_ms=block_ms)
+            if judged == "someone_else":
+                self.heard_other_voice += 1
+                self.verdicts.append("other_voice")
+                return "other_voice"
+            if judged != "enrolled":
+                # Too little speech to say whose voice this is. The turn does not start
+                # yet: starting it here is how a television starts one, and the wait is
+                # one short phrase rather than a wrong answer.
+                self.verdicts.append(verdict)
+                return verdict
         self.verdicts.append(verdict)
-        if verdict == "other":
-            self.heard_person += 1
-            if self.on_person is not None:
-                self.on_person()
-        elif verdict == "self":
-            self.heard_self += 1
+        self.heard_person += 1
+        if self.on_person is not None and not self._spoke:
+            # Once per run of speech: the gate is asked on every block, and a turn is
+            # started on the first block that names him, not on each of them.
+            self._spoke = True
+            self.on_person()
         return verdict
     def played(self, pcm: bytes, *, now: float = 0.0) -> None:
         """What we are about to play. The gate compares the microphone against this.

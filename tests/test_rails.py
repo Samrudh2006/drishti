@@ -54,6 +54,7 @@ def test_the_promises_are_stated() -> None:
         "never-a-password-field",
         "nothing-state-changing-leaves-unasked",
         "stop-always-works",
+        "only-his-voice-starts-a-turn",
     ]
     assert all(rail.rule for rail in rails.RAILS)
     assert rails.by_key("never-a-password-field").rule.startswith("a field the platform flags")

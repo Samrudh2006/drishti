@@ -128,6 +128,26 @@ RAILS: tuple[Rail, ...] = (
             "tests/test_rails.py::test_removing_the_stop_check_lets_a_running_line_finish",
         ),
     ),
+    Rail(
+        key="only-his-voice-starts-a-turn",
+        rule=(
+            "a turn starts on the voice this machine was enrolled to: the echo gate's "
+            "answer of 'a person' is asked again by the speaker gate, and another voice - "
+            "a television, somebody else in the room - is reported as other_voice and "
+            "starts nothing; with no voice enrolled, or with DRISHTI_SPEAKER_GATE=off, "
+            "every voice is answered as before"
+        ),
+        enforced_by=(
+            "drishti.voice.speaker.SpeakerGate.judge",
+            "drishti.voice.speaker.load_gate",
+            "drishti.voice.echo.PersonVoice.heard",
+        ),
+        held_by=(
+            "tests/test_voice_id.py::test_a_person_voice_turn_fires_only_for_the_enrolled_speaker",
+            "tests/test_voice_id.py::test_without_the_gate_the_same_blocks_do_start_a_turn",
+            "tests/test_voice_id.py::test_the_off_switch_lets_every_voice_through",
+        ),
+    ),
 )
 
 

@@ -10,7 +10,7 @@ the tests that notice it going, and `tests/test_rails.py` proves the binding by 
 enforcement away and watching the behaviour change. If a rule here and the code disagree,
 the code is what runs and the disagreement is a bug.
 
-## The three rails
+## The rails
 
 ### 1. Nothing that leaves, spends or destroys runs without a yes
 
@@ -69,6 +69,31 @@ called first in `src/drishti/engine/safety.py` (`SafetyGate._assess`). Held by
 `tests/test_credential_names.py::test_the_platforms_own_flag_is_still_the_first_answer`,
 `::test_a_password_field_named_in_another_language_is_a_credential_field`, and
 `tests/test_rails.py::test_removing_the_refusal_lets_a_password_field_be_typed_into`.
+
+### 4. Only his voice starts a turn
+
+The echo gate (`voice/echo.py`) answers "a person or our own voice", and it says what it
+cannot do: music or noise we did not play counts as a person, so a television does too.
+The speaker gate in front of it (`voice/speaker.py`) answers the other question - is this
+the voice this machine was enrolled to - and a turn starts on that voice only. Another
+voice is reported as `other_voice` and starts nothing.
+
+`drishti enrol` records a few seconds of his voice and keeps eight numbers on this machine;
+nothing is sent anywhere. `drishti enrol --forget` deletes it, and `DRISHTI_SPEAKER_GATE=off`
+turns the gate off without deleting anything, because a gate that will not let him talk to
+his own assistant is the worse failure. With no voice enrolled the gate is inert and
+everything behaves as it did before.
+
+What it is not: a security control. It compares the long-term spectrum of the speech, so it
+cannot tell him from a recording of him, or from somebody who sounds very like him, and no
+measurement on real voices exists yet - the tests use synthesised blocks and prove the
+mechanism, not the accuracy.
+
+Enforced in `src/drishti/voice/speaker.py` (`SpeakerGate.judge`, `load_gate`) and
+`src/drishti/voice/echo.py` (`PersonVoice.heard`). Held by
+`tests/test_voice_id.py::test_a_person_voice_turn_fires_only_for_the_enrolled_speaker`,
+`::test_without_the_gate_the_same_blocks_do_start_a_turn` and
+`::test_the_off_switch_lets_every_voice_through`.
 
 ### 3. Esc twice stops everything, including a task that is already running
 

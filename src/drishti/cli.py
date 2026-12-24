@@ -1673,6 +1673,74 @@ def cmd_recall(args: argparse.Namespace) -> int:
 
 
 # ------------------------------------------------------------------------ look
+def cmd_enrol(args: argparse.Namespace) -> int:
+    """Learn this machine's speaker, or say who is enrolled, or forget them.
+
+    The recording is the person's own voice and it stays on this machine: one file of
+    eight numbers beside the rest of the state, written only by this command. Nothing is
+    sent anywhere, and the microphone is opened only for the seconds this asks for.
+
+    Exit 1 when nothing could be enrolled (no microphone, no speech in the recording), so
+    a person can tell "it did not hear me" from "it heard me".
+    """
+    from drishti.voice import speaker
+
+    path = speaker.profile_path()
+    if args.status or args.forget:
+        if args.forget:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            print(f"forgot the enrolled voice: {path} is gone" if not path.exists() else "could not forget it")
+            return 0
+        gate = speaker.load_gate(path=path)
+        state = speaker.as_dict(gate)
+        if args.json:
+            print(json.dumps({"profile": str(path), **state}))
+            return 0
+        if state["switched_off"]:
+            print(f"the voice gate is switched off ({speaker.ENV_SWITCH}=off), so every voice is answered")
+        elif state["active"]:
+            print(f"your voice is enrolled: {state['enrolled_blocks']} blocks in {path}")
+        else:
+            print(f"no voice is enrolled yet: run `drishti enrol` to record one ({path})")
+        return 0
+
+    import asyncio
+
+    from drishti.audio.sources import mic_chunks
+
+    blocks: list[bytes] = []
+    print(f"recording {args.seconds:.0f} s of your voice. Say something you would say to Drishti.", flush=True)
+
+    async def record() -> None:
+        wanted = int(args.seconds * 1000 / 200)
+        async for pcm, _rate in mic_chunks():
+            blocks.append(pcm)
+            if len(blocks) >= wanted:
+                return
+
+    try:
+        asyncio.run(record())
+    except RuntimeError as exc:
+        print(f"could not record: {exc}", flush=True)
+        return 1
+    try:
+        enrolment = speaker.Enrolment.from_blocks(blocks, source="drishti enrol")
+    except ValueError as exc:
+        print(f"nothing was enrolled: {exc}", flush=True)
+        return 1
+    enrolment.save(path)
+    if args.json:
+        print(json.dumps({"profile": str(path), "blocks": enrolment.blocks}))
+        return 0
+    print(f"enrolled your voice from {enrolment.blocks} blocks of speech: {path}")
+    print("A turn now starts on your voice. `drishti enrol --forget` deletes it, and")
+    print(f"{speaker.ENV_SWITCH}=off turns the gate off without deleting anything.")
+    return 0
+
+
 def cmd_look(args: argparse.Namespace) -> int:
     """Answer a question about what is on this screen, with a model on this machine.
 
@@ -3914,6 +3982,23 @@ def build_parser() -> argparse.ArgumentParser:
     lk.add_argument("--json", action="store_true", help="one JSON object, for a caller that wants the fields")
     lk.add_argument("--config", help="TOML config path")
     lk.set_defaults(func=cmd_look)
+
+    en = sub.add_parser(
+        "enrol",
+        help="learn your voice, so a television is not answered as if it were you",
+        description=(
+            "Record a few seconds of your own voice and save it as this machine's enrolled "
+            "speaker. After that a turn starts on your voice and not on another one. "
+            "`drishti enrol --status` says whether a voice is enrolled and whether the gate "
+            "is switched off. It separates voices by their spectrum, so it cannot tell you "
+            "from a recording of you, and it is not a security control."
+        ),
+    )
+    en.add_argument("--seconds", type=float, default=6.0, help="how long to record, in seconds")
+    en.add_argument("--status", action="store_true", help="say what is enrolled, and change nothing")
+    en.add_argument("--forget", action="store_true", help="delete the enrolled voice")
+    en.add_argument("--json", action="store_true", help="one JSON object")
+    en.set_defaults(func=cmd_enrol)
 
     b = sub.add_parser("bench", help="measure capture and provider latency, or Live mode vs the planner (bench live)")
     common(b)
