@@ -823,7 +823,10 @@ class OurBrain:
                     time.sleep(0.05)
             except Exception as exc:
                 _trace(f"change check: could not read the ring ({type(exc).__name__}: {exc})")
-                return ChangeCheck(
+                # Through `answer` so the person gets the same sentence every other
+                # unreadable ending carries; this path used to leave `human` empty, and a
+                # pill with no line is the silent ending this whole file is about.
+                return answer(
                     None,
                     "unreadable",
                     f"the change check could not read the ring within {window} ({type(exc).__name__})",
