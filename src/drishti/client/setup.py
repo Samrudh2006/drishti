@@ -697,6 +697,25 @@ OpenBrowser = Callable[[str], bool]
 MAX_BODY = 8 << 10
 
 
+def _read_body(rfile: Any, length: int, ctype: str) -> dict[str, Any]:
+    """The request's JSON body, after reading the body whatever its type is.
+
+    The read comes first and always. A body left in the socket is read as the next
+    request line by this handler, and closing a socket with unread input makes Windows
+    send a reset that can discard the reply the client is waiting for. Measured on main
+    at `31da98f8`, windows-shard 3: `test_a_body_that_is_not_json_is_ignored_rather_than_guessed`
+    saw `ConnectionAbortedError: [WinError 10053]` where the endpoint had answered 400.
+    """
+    raw = rfile.read(length)
+    if ctype != "application/json":
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 # --------------------------------------------------------------- what is here
 
 
@@ -2108,16 +2127,17 @@ class SetupServer:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     return {}
-                if length <= 0 or length > MAX_BODY:
+                if length <= 0:
+                    return {}
+                if length > MAX_BODY:
+                    # The body is not read, so the socket would be closed with it still
+                    # queued, and Windows answers that close with a reset that can discard
+                    # the reply already written. Nothing here can drain a body this size,
+                    # so the connection is marked for closing rather than left to chance.
+                    self.close_connection = True
                     return {}
                 ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-                if ctype != "application/json":
-                    return {}
-                try:
-                    parsed = json.loads(self.rfile.read(length))
-                except ValueError:
-                    return {}
-                return parsed if isinstance(parsed, dict) else {}
+                return _read_body(self.rfile, length, ctype)
 
             def _gate(self) -> bool:
                 """Every request: this PC, and this run's token. Nothing else gets in."""
