@@ -37,6 +37,7 @@ import client_screen_check as csc  # noqa: E402
 
 WINDOW = press.WINDOW
 BUTTON = press.BUTTON
+QUIET_BUTTON = "Press me quietly"
 
 OK = 0
 COULD_NOT_RUN = 2
@@ -94,6 +95,16 @@ def main(argv: list[str] | None = None) -> int:
         help="one-turn: the six identical lines in a single turn; cross-turn: one press per turn",
     )
     parser.add_argument("--turns", type=int, default=6, help="press turns the cross-turn plan offers")
+    parser.add_argument(
+        "--control",
+        choices=("visible", "quiet"),
+        default="visible",
+        help=(
+            "visible: the probe's button, which changes the screen when pressed, so a repeat is a "
+            "person pressing a stepper; quiet: the probe's other button, which counts and changes "
+            "nothing, which is the shape the six-submissions complaint was"
+        ),
+    )
     args = parser.parse_args(argv)
 
     folder = Path(tempfile.mkdtemp(prefix="repeat-press-"))
@@ -106,17 +117,18 @@ def main(argv: list[str] | None = None) -> int:
         if csc._probe_rect(state) is None:
             could_not_run("the probe never opened a window, so nothing could be pressed")
         rows = press.numbered_table(args.exe)
-        number = next((n for n, _role, title in rows if title.strip().lower() == BUTTON.lower()), 0)
+        wanted = BUTTON if args.control == "visible" else QUIET_BUTTON
+        number = next((n for n, _role, title in rows if title.strip().lower() == wanted.lower()), 0)
         print(f"the client's numbered table: {rows}", flush=True)
         if not number:
-            could_not_run(f"the reader's table carries no control called {BUTTON!r}")
+            could_not_run(f"the reader's table carries no control called {wanted!r}")
 
         total = 0
         counted: list[int] = []
         for attempt in range(1, args.attempts + 1):
             print(f"attempt {attempt}: {press.bring_to_front(probe_handle(state))}", flush=True)
             time.sleep(0.5)
-            before = press.count_in(state)
+            before = press.count_in(state) if args.control == "visible" else csc._quiet_count(state)
             plan = folder / f"plan-repeat-{attempt}.txt"
             plan.write_text(
                 plan_text(number, args.presses) if args.mode == "one-turn" else cross_turn_plan(number, args.turns),
@@ -142,10 +154,11 @@ def main(argv: list[str] | None = None) -> int:
                 utterance="press the button that counts its presses",
             )
             deadline = time.monotonic() + 5.0
-            after = press.count_in(state)
+            count = press.count_in if args.control == "visible" else csc._quiet_count
+            after = count(state)
             while time.monotonic() < deadline and after == before:
                 time.sleep(0.1)
-                after = press.count_in(state)
+                after = count(state)
             counted.append(after - before)
             total += after - before
             brain_text = (folder / f"brain-repeat-{attempt}.log").read_text(encoding="utf-8", errors="replace")
@@ -155,7 +168,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             offered = args.presses if args.mode == "one-turn" else args.turns
             print(
-                f"attempt {attempt}: the window counted {after - before} press(es) for a plan offering "
+                f"attempt {attempt}: the window counted {after - before} press(es) on the {args.control} control "
+                f"for a plan offering "
                 f"{offered} press line(s) in {args.mode} mode; the loop handed {handed} press line(s) to the sink; "
                 f"client exited {code}",
                 flush=True,

@@ -261,7 +261,9 @@ static class Program
 {
     static string state;
     static int count;
+    static int quietCount;
     static Button button;
+    static Button quiet;
     static Form form;
     static Label banner;
 
@@ -319,6 +321,25 @@ static class Program
             catch (IOException) { }
         };
         form.Controls.Add(button);
+
+        // A control that counts and changes nothing on the screen. The button above is
+        // deliberately visible, so pressing it is progress and a repeat is a person
+        // pressing a stepper. This one writes its count and leaves every pixel where it
+        // was, which is the only shape that can tell a repeat rule from a change - and
+        // it is the shape the complaint was: a press that changed nothing, pressed again.
+        quiet = new Button();
+        quiet.Text = "Press me quietly";
+        quiet.Width = 240;
+        quiet.Height = 40;
+        quiet.Left = 40;
+        quiet.Top = 104;
+        quiet.Click += delegate
+        {
+            quietCount++;
+            try { File.WriteAllText(state + ".quiet", quietCount.ToString()); }
+            catch (IOException) { }
+        };
+        form.Controls.Add(quiet);
 
         // A large label as well as the colour: a person looking at the screenshot in a
         // failed run can see the press, and the change is not one a font metric can hide.
@@ -621,6 +642,17 @@ def _probe_rect(state: Path, timeout: float = 20.0) -> tuple[int, int, int, int]
                 except ValueError:
                     continue
     return None
+
+
+def _quiet_count(state: Path) -> int:
+    """How many times the probe's quiet button was pressed, from the window's own file."""
+    path = state.with_suffix(".quiet")
+    if not path.exists():
+        return 0
+    try:
+        return int(str(path.read_text(encoding="utf-8")).strip() or "0")
+    except ValueError:
+        return 0
 
 
 def _probe_count(state: Path) -> int:
