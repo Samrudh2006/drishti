@@ -448,7 +448,23 @@ jobs:
         # comparison impossible, which is exactly what happened to this one on 20
         # December when its reds had to be found by hand from the tracebacks.
         timeout-minutes: 30
-        run: pytest -q -rsf
+        # `--junitxml` as well as `-rsf`: this job's stderr has gone away mid-run before
+        # ("lost sys.stderr", 24 December, three reds with no name in the log), and a
+        # file written at the end of the session survives that. The step below prints
+        # it, so a red here always costs a read rather than a rebuilt head.
+        run: pytest -q -rsf --junitxml=windows-312.xml
+      - name: name the failures this run could not print
+        if: always()
+        # Never a gate: this job is not one, and this step only reports.
+        continue-on-error: true
+        run: python scripts/ci/name_junit_failures.py --xml windows-312.xml
+      - name: keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-312-report
+          path: windows-312.xml
+          if-no-files-found: warn
 
   macos:
     # The first job that runs this suite on darwin, and its job is to name what
