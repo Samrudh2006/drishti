@@ -8,6 +8,7 @@ body that never arrives does not hold the reply back.
 from __future__ import annotations
 
 import socket
+import threading
 import time
 from typing import Any
 
@@ -76,9 +77,13 @@ def test_read_body_returns_the_body_once(pair):
 def test_read_body_leaves_an_oversize_body_for_the_drain(pair):
     server, client = pair
     body = b"x" * (MAX_BODY + 10)
-    client.sendall(body)
+    # Sent from its own thread: a socketpair's buffer is smaller than this body on macOS,
+    # so `sendall` on the main thread waits for the reader this test has not reached yet.
+    sender = threading.Thread(target=client.sendall, args=(body,))
+    sender.start()
     handler = _Handler(server, {"Content-Length": str(len(body))})
     assert read_body(handler) == b""
     assert drain_body(handler) is True
+    sender.join(timeout=5)
     client.close()
     assert handler.rfile.read(1) == b""
