@@ -20,7 +20,11 @@ from typing import Any
 # In Guide mode these are allowed: showing, not doing. Everything else is refused.
 GUIDE_VERBS = frozenset({"point", "say", "done", "note", "task", "wait", "inspect", "answer", "label", "step", "box", "circle", "ellipse", "arrow", "clear", "erase"})
 
-MAX_STROKES_PER_TURN = 12
+# The number the prompt tells the model, and the number enforced here, are the same one:
+# `engine/commands.py` holds it, the prompt section is built from it, and this module
+# enforces it. They were 6 and 12, so a model told six strokes could send twelve and the
+# guard never fired on the seventh.
+MAX_STROKES_PER_TURN = 6
 MAX_POINTS_PER_STROKE = 60
 
 # The shapes that are a stroke of their own; a `move` while the mouse is held is a

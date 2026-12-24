@@ -1276,8 +1276,9 @@ def test_a_turn_that_draws_past_the_stroke_limit_is_cut_short(
     session_cfg.risk_check = "off"
     code = run_session(["run", "--text", "draw a line", "--no-tap"], session_cfg)
     out = capsys.readouterr().out
-    assert "SKIPPED drag 5 5 20 20: more than" in out, out[-1500:]
-    assert f"{MAX_STROKES_PER_TURN} strokes" in out
+    # The engine refuses the line at the gate rather than skipping it in the loop, and
+    # says why in its own words: the stroke that is over the limit does not go out.
+    assert f"more than {MAX_STROKES_PER_TURN} strokes in one turn" in out, out[-1500:]
     assert code in (0, 1)
 
 
