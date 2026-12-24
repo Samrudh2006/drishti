@@ -697,6 +697,26 @@ OpenBrowser = Callable[[str], bool]
 MAX_BODY = 8 << 10
 
 
+def _drain_body(rfile: Any, headers: Any) -> None:
+    """Read a body that this reply will not use, so the close is not a reset.
+
+    A request refused at the gate - a wrong token, another host - never reaches `_body`,
+    so its bytes stay in the socket, and closing a socket with unread input makes Windows
+    send a reset that discards the reply the client was waiting for. Measured on main at
+    `062e3c6b`, windows-shard 3: `test_a_wrong_token_gets_nothing` saw
+    `ConnectionAbortedError: [WinError 10053]` where the endpoint had answered 404.
+    """
+    try:
+        length = int(headers.get("Content-Length") or 0)
+    except (TypeError, ValueError):
+        return
+    if 0 < length <= MAX_BODY:
+        try:
+            rfile.read(length)
+        except OSError:
+            return
+
+
 def _read_body(rfile: Any, length: int, ctype: str) -> dict[str, Any]:
     """The request's JSON body, after reading the body whatever its type is.
 
@@ -2011,6 +2031,13 @@ class SetupServer:
                 return
 
             # ------------------------------------------------------- plumbing
+            def _drain(self) -> None:
+                """Read a body this reply will not use, so the close is not a reset."""
+                if getattr(self, "_body_read", False):
+                    return
+                self._body_read = True
+                _drain_body(self.rfile, self.headers)
+
             def _send(self, code: int, body: bytes, ctype: str) -> None:
                 # One request per connection, deliberately. With keep-alive the handler
                 # thread sits in `handle_one_request` waiting for the browser's next
@@ -2019,6 +2046,7 @@ class SetupServer:
                 # thread audit was reporting after every test that opens the page. On
                 # loopback a fresh connection costs nothing, and the pool is there to
                 # answer the page's parallel fetches either way.
+                self._drain()
                 self.close_connection = True
                 self.send_response(code)
                 self.send_header("Content-Type", ctype)
@@ -2137,6 +2165,7 @@ class SetupServer:
                     self.close_connection = True
                     return {}
                 ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                self._body_read = True
                 return _read_body(self.rfile, length, ctype)
 
             def _gate(self) -> bool:
