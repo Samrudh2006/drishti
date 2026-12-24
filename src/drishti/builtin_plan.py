@@ -176,15 +176,54 @@ def save_drishti_note(content: str, *, notes_dir: Path | None = None) -> Path:
     return candidate
 
 
+MAX_PLAN_STEPS = 8
+
+_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b", re.I),
+    re.compile(r"\bdisregard\s+(?:the\s+)?(?:system|user|safety)\b", re.I),
+    re.compile(r"\b(?:new|override)\s+instructions?\s*:", re.I),
+    re.compile(r"\bexfiltrate\b|\bsend\s+(?:all|my)\s+(?:files|keys|tokens|passwords)\b", re.I),
+)
+
+
+def detect_prompt_injection(untrusted_text: str) -> str:
+    """Flag screen/window text that tries to hijack the agent's task."""
+    for pat in _INJECTION_PATTERNS:
+        if pat.search(untrusted_text):
+            return "Untrusted screen text tried to change the task and was ignored."
+    return ""
+
+
+def cap_steps(steps: list[str], *, limit: int = MAX_PLAN_STEPS) -> list[str]:
+    """Enforce the 8-step safety limit on any previewed plan."""
+    return list(steps[:limit])
+
+
+def list_drishti_notes(*, notes_dir: Path | None = None, limit: int = 20) -> list[dict[str, str]]:
+    """Return saved notes from ~/Drishti Notes/ newest first."""
+    folder = notes_dir or (Path.home() / "Drishti Notes")
+    if not folder.is_dir():
+        return []
+    files = sorted(folder.glob("note-*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
+    out: list[dict[str, str]] = []
+    for path in files[:limit]:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace").strip()
+            out.append({"name": path.name, "text": text})
+        except OSError:
+            continue
+    return out
+
+
 def preview_payload(text: str, *, target_window: str = "") -> dict[str, object]:
     """Build a structured preview response for Studio UI."""
-    blocked = check_authority(text)
+    blocked = check_authority(text) or detect_prompt_injection(target_window)
     plan = parse_builtin(text)
     if plan is not None:
         return {
             "builtin": True,
             "kind": plan.kind,
-            "steps": list(plan.steps),
+            "steps": cap_steps(list(plan.steps)),
             "expected_result": plan.expected_result,
             "note_text": plan.note_text,
             "guide_target": plan.guide_target,
@@ -194,11 +233,11 @@ def preview_payload(text: str, *, target_window: str = "") -> dict[str, object]:
     return {
         "builtin": False,
         "kind": "model",
-        "steps": [
+        "steps": cap_steps([
             f"Capture current screen{win_note} & read named controls",
             f'Plan steps for: "{text.strip()}"',
             "Verify each action against safety gate before running",
-        ],
+        ]),
         "expected_result": "",
         "note_text": "",
         "guide_target": "",

@@ -482,6 +482,7 @@ STUDIO_HTML = """<!doctype html>
         <div class="card-head">
           <span>Live Execution</span>
           <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost" id="notes-btn" title="View saved notes in ~/Drishti Notes">Notes</button>
             <button class="btn btn-ghost" id="journal-btn" title="View recent action journal">Journal</button>
             <button class="btn btn-ghost" id="undo-btn" title="Undo the last typed/acted line">Undo</button>
             <button class="btn btn-ghost" id="clear-btn">Clear</button>
@@ -952,6 +953,18 @@ $("#mode-toggle").onclick = () => {
   renderMode();
 };
 $("#clear-btn").onclick = () => { $("#feed").innerHTML = ""; setPlanSteps([]); };
+$("#notes-btn").onclick = async () => {
+  const res = await fetch("/api/notes");
+  const data = await res.json().catch(() => ({ notes: [] }));
+  const notes = data.notes || [];
+  if (!notes.length) {
+    addEvent("", "NOTES", "No saved notes in ~/Drishti Notes yet.");
+    return;
+  }
+  for (const n of notes.slice(0, 10)) {
+    addEvent("done", "NOTE · " + n.name, n.text);
+  }
+};
 $("#journal-btn").onclick = async () => {
   const res = await fetch("/api/journal");
   const data = await res.json().catch(() => ({ entries: [] }));

@@ -24,7 +24,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
 from .app_ui import STUDIO_HTML
-from .builtin_plan import parse_builtin, preview_payload, save_drishti_note
+from .builtin_plan import (
+    detect_prompt_injection,
+    list_drishti_notes,
+    parse_builtin,
+    preview_payload,
+    save_drishti_note,
+)
 from .config import Config, config_dir, load_config
 from .readiness import pieces
 
@@ -104,7 +110,7 @@ def list_window_controls(title: str) -> list[dict[str, object]]:
         for el in elems[:60]:
             name = str(getattr(el, "name", "") or "").strip()
             role = str(getattr(el, "role", "") or "").strip()
-            if name:
+            if name and not detect_prompt_injection(name):
                 out.append({"name": name, "role": role})
         return out
     except Exception:
@@ -527,6 +533,9 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 return
             if path == "/api/journal":
                 self._send_json(state.journal_payload())
+                return
+            if path == "/api/notes":
+                self._send_json({"notes": list_drishti_notes()})
                 return
             if path == "/api/windows":
                 self._send_json({"windows": list_open_windows()})
