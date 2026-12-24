@@ -206,6 +206,20 @@ are what a person waits when they **launch** the client, and the walk of a Chrom
 not a latency they pay per task on this evidence. A cold start of about two seconds is
 its own product problem, and it is a different fix from anything in the reader.
 
+### What starting the client costs, on its own
+
+The start is a product cost of its own, and it is the only number in this section that a
+person pays on a normal run: 1842 ms and 2702 ms for the packaged client to answer a ping
+with nothing read, in run 51573983574 on head `dcc1295f`. That is what a person waits
+after double-clicking the shortcut, once per session, before the client can do anything.
+
+A warm start is not cheaper on this runner. The two ping samples are the cold one, taken
+before any other read in the job, and the warm one, taken after four page reads; the warm
+one was 860 ms slower. That is a shared runner's variance rather than a property of the
+warm path, and it is the reason no difference between cold and warm is claimed here: two
+samples cannot separate them, and the honest reading is that the start is between about
+1.8 and 2.7 s on this image either way.
+
 What it cannot say: one page, on one shared runner, with no model in it; and the "start"
 here includes everything the exe does before its first answer, not only the bootloader.
 The first figure of this kind, from run 51570308348 on head `9d13bcb4`, was 2341 and
