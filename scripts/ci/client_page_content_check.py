@@ -38,6 +38,9 @@ COULD_NOT_RUN = 2
 MARKER = "drishti-page-marker"
 BUTTON = "Drishti Page Button"
 TITLE = "Drishti Page Probe"
+# A title no window on the machine has: a read of it starts the helper and looks the
+# window up, and walks no tree, which is the floor the walk figures are measured against.
+FLOOR_TITLE = "no window is called this - the page probe's floor"
 
 PAGE = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>{TITLE}</title></head>
@@ -77,7 +80,8 @@ def browser() -> str:
     could_not_run("no Chrome or Edge on this machine")
 
 
-def read_table(exe: str, title: str, timeout: float = 120.0, max_depth: int | None = None) -> dict:
+def ask(exe: str, request: dict[str, object], timeout: float = 120.0) -> dict:
+    """One request to one freshly started element helper, and the reply it wrote."""
     process = subprocess.Popen(  # noqa: S603 - fixed argv
         [exe, "--drishti-elements"],
         stdin=subprocess.PIPE,
@@ -87,12 +91,6 @@ def read_table(exe: str, title: str, timeout: float = 120.0, max_depth: int | No
         encoding="utf-8",
         errors="replace",
     )
-    request: dict[str, object] = {"op": "read", "title": title}
-    if max_depth is not None:
-        # The helper reads the depth out of the request (win_helper.py: `depth =
-        # int(request.get("max_depth") or MAX_DEPTH)`), so the same page can be walked
-        # twice at two caps in one run without touching the product.
-        request["max_depth"] = max_depth
     try:
         out, err = process.communicate(json.dumps(request) + "\n", timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -105,6 +103,16 @@ def read_table(exe: str, title: str, timeout: float = 120.0, max_depth: int | No
         return json.loads(line)
     except ValueError as broken:
         could_not_run(f"the element helper answered something that is not JSON: {broken}")
+
+
+def read_table(exe: str, title: str, timeout: float = 120.0, max_depth: int | None = None) -> dict:
+    request: dict[str, object] = {"op": "read", "title": title}
+    if max_depth is not None:
+        # The helper reads the depth out of the request (win_helper.py: `depth =
+        # int(request.get("max_depth") or MAX_DEPTH)`), so the same page can be walked
+        # twice at two caps in one run without touching the product.
+        request["max_depth"] = max_depth
+    return ask(exe, request, timeout=timeout)
 
 
 def classify(reply: dict) -> tuple[str, str]:
@@ -174,6 +182,43 @@ def walk_cost(exe: str, title: str = TITLE, depths: tuple[int, ...] = (8, 16)) -
             )
 
 
+def floor_cost(exe: str, when: str) -> None:
+    """What a read costs before it reads anything, so the walk can be told from the start.
+
+    Every figure `walk_cost` prints is one `read_table` call, and a `read_table` call
+    starts a packaged `drishti-client.exe` for the read. That exe is a onefile build:
+    the bootloader unpacks the archive before any of our code runs, so a walk figure is
+    a page read plus a process start, and the two are only separable if the start is
+    measured on its own. The product pays that start once per session rather than once
+    per read (docs/STRUCTURE-AND-SKILLS.md: one process per line, "not a process per
+    read, which would pay interpreter and COM startup on every" read), so the number a
+    person waits on a page is the walk and the start is what a person waits when they
+    launch the client. Two marks, neither of which walks a tree:
+
+    - a ping, which starts the helper and asks it its version: the start alone;
+    - a read of a title nothing is called, which also enumerates the top-level windows
+      and matches them: the start plus the window lookup, no tree walked.
+
+    Both are printed `when` this runs, before and after the walks, because a cold file
+    cache on the first read of the job would otherwise be read as the walk's cost.
+    """
+    started = time.perf_counter()
+    reply = ask(exe, {"op": "ping"})
+    ping_ms = (time.perf_counter() - started) * 1000.0
+    if not reply.get("ok"):
+        could_not_run(f"the element helper could not answer a ping: {reply.get('message')}")
+    print(f"floor cost: ping {when} {ping_ms:.0f} ms, the helper said {reply.get('v')}", flush=True)
+    started = time.perf_counter()
+    reply = ask(exe, {"op": "read", "title": FLOOR_TITLE})
+    missing_ms = (time.perf_counter() - started) * 1000.0
+    elements = reply.get("elements") or []
+    print(
+        f"floor cost: a title nothing is called {when} {missing_ms:.0f} ms, "
+        f"{len(elements)} elements, ok={reply.get('ok')} kind={reply.get('kind')}",
+        flush=True,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", default="dist/drishti-client.exe")
@@ -205,7 +250,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         verdict, because = classify(reply)
         print(f"VERDICT: {verdict} - {because}", flush=True)
+        floor_cost(args.exe, "before")
         walk_cost(args.exe)
+        floor_cost(args.exe, "after")
         return code_for(verdict)
     finally:
         window.terminate()
