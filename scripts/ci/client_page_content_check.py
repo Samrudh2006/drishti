@@ -77,7 +77,7 @@ def browser() -> str:
     could_not_run("no Chrome or Edge on this machine")
 
 
-def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
+def read_table(exe: str, title: str, timeout: float = 120.0, max_depth: int | None = None) -> dict:
     process = subprocess.Popen(  # noqa: S603 - fixed argv
         [exe, "--drishti-elements"],
         stdin=subprocess.PIPE,
@@ -87,8 +87,14 @@ def read_table(exe: str, title: str, timeout: float = 120.0) -> dict:
         encoding="utf-8",
         errors="replace",
     )
+    request: dict[str, object] = {"op": "read", "title": title}
+    if max_depth is not None:
+        # The helper reads the depth out of the request (win_helper.py: `depth =
+        # int(request.get("max_depth") or MAX_DEPTH)`), so the same page can be walked
+        # twice at two caps in one run without touching the product.
+        request["max_depth"] = max_depth
     try:
-        out, err = process.communicate(json.dumps({"op": "read", "title": title}) + "\n", timeout=timeout)
+        out, err = process.communicate(json.dumps(request) + "\n", timeout=timeout)
     except subprocess.TimeoutExpired:
         process.kill()
         could_not_run("the element helper did not answer within its deadline")
@@ -141,6 +147,33 @@ def classify(reply: dict) -> tuple[str, str]:
     return "candidate 1: the page tree is not built yet", f"{len(elements)} elements, none carries the marker"
 
 
+def walk_cost(exe: str, title: str = TITLE, depths: tuple[int, ...] = (8, 16)) -> None:
+    """The same page walked at each depth, timed, with what each one found.
+
+    The depth cap was raised to 16 because the page's own text sits at 8 and deeper.
+    Raising it costs whatever a deeper walk costs, and that number had never been
+    measured: this prints it, twice per depth, with the element count and how many of
+    them sit at each level so the 42-of-8 and the 48-of-16 can be compared rather than
+    guessed at.
+    """
+    for depth in depths:
+        for attempt in (1, 2):
+            started = time.perf_counter()
+            reply = read_table(exe, title, max_depth=depth)
+            took_ms = (time.perf_counter() - started) * 1000.0
+            elements = reply.get("elements") or []
+            levels: dict[int, int] = {}
+            for element in elements:
+                level = int(element.get("depth") or 0)
+                levels[level] = levels.get(level, 0) + 1
+            histogram = " ".join(f"{level}:{count}" for level, count in sorted(levels.items()))
+            print(
+                f"walk cost: max_depth={depth} attempt={attempt} {took_ms:.0f} ms, "
+                f"{len(elements)} elements, deepest={max(levels) if levels else 0}, per depth [{histogram}]",
+                flush=True,
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", default="dist/drishti-client.exe")
@@ -172,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         verdict, because = classify(reply)
         print(f"VERDICT: {verdict} - {because}", flush=True)
+        walk_cost(args.exe)
         return code_for(verdict)
     finally:
         window.terminate()
