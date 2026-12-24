@@ -43,8 +43,18 @@ permissions:
 # commit that was pushed over cannot change what anyone does next.
 # Measured over the same window: 32 of 108 runs on main were superseded before they
 # finished, 147 of 302 run-minutes.
+#
+# Why branches share one slot rather than one group per ref: a per-ref group cancels
+# the run its own branch replaced and nothing else, so a batch push of 135 branches
+# queued 59 runs of this job at once on 24 December - every one of them a Windows
+# build, and each one holding the runner the run main needed. One slot for all
+# branches means the newest branch push is the one that builds and the rest are
+# cancelled on the same reasoning as above: their heads are not what anyone is looking
+# at. A branch that needs its own build dispatches this workflow on that branch, which
+# is a group of its own. Main is keyed on the run id, so a main build is never
+# cancelled and never waits behind a branch.
 concurrency:
-  group: client-exe-${{ github.ref }}
+  group: client-exe-${{ github.ref == 'refs/heads/main' && github.run_id || 'branch' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
