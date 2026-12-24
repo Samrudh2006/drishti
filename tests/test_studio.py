@@ -209,3 +209,30 @@ def test_builtin_preview_windows_and_zero_key_run(tmp_path: Any) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_win_builtin_mapping_window_config_and_transcribe(tmp_path: Any, monkeypatch: Any) -> None:
+    from drishti import studio
+    from drishti.win_builtin import button_names_for_expression
+
+    assert button_names_for_expression("48 × 7") == ["Clear", "Four", "Eight", "Multiply by", "Seven", "Equals"]
+
+    monkeypatch.setattr(studio, "transcribe_once", lambda cfg: (True, "Calculate 48 times 7"))
+    state = StudioState(live=False, prefs_path=tmp_path / "studio.json")
+    server = make_server(state, port=0)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        code, cfg_res = _post(f"http://127.0.0.1:{port}/api/config", {"window": "Calculator"})
+        assert code == 200 and cfg_res["ok"] is True
+        assert state.target_window == "Calculator"
+
+        reloaded = StudioState(live=False, prefs_path=tmp_path / "studio.json")
+        assert reloaded.target_window == "Calculator"
+
+        code, tres = _post(f"http://127.0.0.1:{port}/api/transcribe", {})
+        assert code == 200 and tres["ok"] is True and tres["text"] == "Calculate 48 times 7"
+    finally:
+        server.shutdown()
+        server.server_close()

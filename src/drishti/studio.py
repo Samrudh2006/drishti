@@ -119,6 +119,7 @@ class StudioState:
         self.live = live
         self.provider = self.cfg.provider
         self.display_id = 0
+        self.target_window = ""
         self.extra_env: dict[str, str] = {}
         self._prefs_path = prefs_path or (config_dir() / "studio.json")
         self._lock = threading.Lock()
@@ -138,6 +139,9 @@ class StudioState:
                 self.provider = prov
             if isinstance(data.get("display_id"), int):
                 self.display_id = int(data["display_id"])
+            win = str(data.get("window", "")).strip()
+            if win:
+                self.target_window = win
             env_map = data.get("keys")
             if isinstance(env_map, dict):
                 for k, v in env_map.items():
@@ -149,7 +153,12 @@ class StudioState:
     def _save_prefs(self) -> None:
         try:
             self._prefs_path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {"provider": self.provider, "display_id": self.display_id, "keys": self.extra_env}
+            payload = {
+                "provider": self.provider,
+                "display_id": self.display_id,
+                "window": self.target_window,
+                "keys": self.extra_env,
+            }
             self._prefs_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             if os.name != "nt":
                 os.chmod(self._prefs_path, 0o600)
@@ -195,6 +204,7 @@ class StudioState:
             "provider": self.provider,
             "has_key": self.has_key(),
             "display_id": self.display_id,
+            "window": self.target_window,
             "displays": available_displays(),
             "ollama_models": ollama_models(),
             "pieces": [{"name": p.name, "ok": p.ok, "detail": p.detail} for p in pieces()],
@@ -222,12 +232,16 @@ class StudioState:
         except Exception:
             return {"entries": []}
 
-    def set_config(self, *, provider: str = "", api_key: str = "", display_id: int | None = None) -> None:
+    def set_config(
+        self, *, provider: str = "", api_key: str = "", display_id: int | None = None, window: str | None = None
+    ) -> None:
         with self._lock:
             if provider:
                 self.provider = provider
             if display_id is not None:
                 self.display_id = int(display_id)
+            if window is not None:
+                self.target_window = window.strip()
             if api_key:
                 vendor = (provider or self.provider).split(":", 1)[0].strip().lower()
                 env_name = _PROVIDER_KEY_ENV.get(vendor, "OPENROUTER_API_KEY")
@@ -289,6 +303,20 @@ class StudioState:
         try:
             for idx, step in enumerate(builtin.steps, start=1):
                 self.publish({"kind": "log", "text": f"[step {idx}/{len(builtin.steps)}] {step}"})
+            if live and sys.platform == "win32":
+                from .win_builtin import highlight_control_uia, run_calculator_uia
+
+                if builtin.kind == "guide":
+                    ok, detail = highlight_control_uia(self.target_window or "Calculator", builtin.guide_target)
+                    self.publish({"kind": "done", "code": 0 if ok else 1, "text": detail})
+                    return
+                if builtin.expression and builtin.expected_result:
+                    ok, detail = run_calculator_uia(builtin.expression, builtin.expected_result)
+                    if not ok:
+                        self.publish({"kind": "done", "code": 1, "text": detail})
+                        return
+                    self.publish({"kind": "log", "text": detail})
+
             if builtin.note_text:
                 if live:
                     saved = save_drishti_note(builtin.note_text)
@@ -372,15 +400,44 @@ class StudioState:
             return False
 
 
-def capture_screen_jpeg(display_id: int = 0) -> bytes | None:
-    """Grab a single JPEG frame of the selected display, or None if unavailable."""
+def _window_rect(window_title: str) -> dict[str, int] | None:
+    if sys.platform != "win32" or not window_title.strip():
+        return None
+    try:
+        from .structure.win_windows import list_windows
+
+        want = window_title.strip().lower()
+        for win in list_windows():
+            title = str(getattr(win, "title", "") or "")
+            if want in title.lower():
+                left = int(getattr(win, "left", 0))
+                top = int(getattr(win, "top", 0))
+                width = int(getattr(win, "width", 0))
+                height = int(getattr(win, "height", 0))
+                if width > 40 and height > 40:
+                    return {"left": left, "top": top, "width": width, "height": height}
+    except Exception:
+        return None
+    return None
+
+
+def capture_screen_jpeg(display_id: int = 0, window_title: str = "") -> bytes | None:
+    """Grab a single JPEG frame of the selected window or display, or None if unavailable."""
     try:
         import mss
         from PIL import Image
 
         with mss.mss() as sct:
-            idx = display_id + 1 if 0 <= display_id + 1 < len(sct.monitors) else (1 if len(sct.monitors) > 1 else 0)
-            mon = sct.monitors[idx]
+            win_box = _window_rect(window_title)
+            if win_box is not None:
+                mon: Any = win_box
+            else:
+                idx = (
+                    display_id + 1
+                    if 0 <= display_id + 1 < len(sct.monitors)
+                    else (1 if len(sct.monitors) > 1 else 0)
+                )
+                mon = sct.monitors[idx]
             raw = sct.grab(mon)
             img = Image.frombytes("RGB", raw.size, raw.rgb)
             img.thumbnail((1280, 720))
@@ -389,6 +446,48 @@ def capture_screen_jpeg(display_id: int = 0) -> bytes | None:
             return buf.getvalue()
     except Exception:
         return None
+
+
+def transcribe_once(cfg: Config) -> tuple[bool, str]:
+    """Record one spoken utterance and return its transcript for user review."""
+    try:
+        import asyncio
+
+        from .audio.sources import mic_chunks
+        from .audio.stt import choose_spec, make_stt, missing_key
+        from .audio.voice import VoicePipeline
+    except Exception as exc:
+        return (False, f"Voice pipeline unavailable: {exc}")
+
+    try:
+        stt_spec, _ = choose_spec(cfg)
+        stt = make_stt(stt_spec, cfg)
+    except Exception as exc:
+        return (False, f"Speech-to-text unavailable: {exc}")
+    if missing_key(stt):
+        return (False, f"Speech backend '{stt.name}' needs an API key or local Whisper model.")
+
+    async def _listen() -> str:
+        loop = asyncio.get_running_loop()
+        done: asyncio.Future[str] = loop.create_future()
+
+        def on_final(text: str) -> None:
+            if not done.done() and text.strip():
+                done.set_result(text.strip())
+
+        pipe = VoicePipeline(stt, decider=None, on_final=on_final)
+        task = asyncio.create_task(pipe.run(mic_chunks()))
+        try:
+            return await asyncio.wait_for(done, timeout=15.0)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    try:
+        text = asyncio.run(_listen())
+        return (True, text)
+    except Exception as exc:
+        return (False, f"Could not transcribe speech: {exc}")
 
 
 def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
@@ -438,7 +537,7 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 self._send_json({"window": win, "controls": list_window_controls(win)})
                 return
             if path == "/api/screen.jpg":
-                jpeg = capture_screen_jpeg(state.display_id)
+                jpeg = capture_screen_jpeg(state.display_id, state.target_window)
                 if not jpeg:
                     self.send_response(HTTPStatus.NO_CONTENT)
                     self.end_headers()
@@ -516,14 +615,24 @@ def make_server(state: StudioState, *, host: str = "127.0.0.1", port: int = 0) -
                 ok = state.confirm(approved=bool(data.get("approved", False)))
                 self._send_json({"ok": ok})
                 return
+            if path == "/api/transcribe":
+                ok, text = transcribe_once(state.cfg)
+                if not ok:
+                    self._send_json({"ok": False, "error": text}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json({"ok": True, "text": text})
+                return
             if path == "/api/config":
                 data = self._read_json()
                 raw_disp = data.get("display_id")
                 disp_id = int(raw_disp) if isinstance(raw_disp, int) else None
+                raw_win = data.get("window")
+                win_val = str(raw_win) if isinstance(raw_win, str) else None
                 state.set_config(
                     provider=str(data.get("provider", "")).strip(),
                     api_key=str(data.get("api_key", "")).strip(),
                     display_id=disp_id,
+                    window=win_val,
                 )
                 self._send_json({"ok": True})
                 return

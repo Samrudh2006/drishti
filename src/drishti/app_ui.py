@@ -532,6 +532,14 @@ STUDIO_HTML = """<!doctype html>
         </div>
       </div>
 
+      <div class="card" id="controls-card" style="display:none">
+        <div class="card-head">
+          <span>Window Controls</span>
+          <span id="controls-count" style="font:500 11px var(--mono)">0</span>
+        </div>
+        <div class="chips" id="controls-list" style="padding:10px 14px;max-height:110px;overflow-y:auto"></div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <span>System Readiness</span>
@@ -838,6 +846,39 @@ async function loadWindows() {
 }
 loadWindows();
 
+async function loadControls(win) {
+  const card = $("#controls-card");
+  const list = $("#controls-list");
+  list.innerHTML = "";
+  if (!win) { card.style.display = "none"; return; }
+  try {
+    const res = await fetch("/api/elements?window=" + encodeURIComponent(win));
+    const data = await res.json();
+    const ctrls = data.controls || [];
+    $("#controls-count").textContent = String(ctrls.length);
+    card.style.display = "flex";
+    for (const c of ctrls.slice(0, 30)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = c.name + (c.role ? ` (${c.role})` : "");
+      b.onclick = () => { $("#prompt").value = `Show me ${c.name} in ${win}`; };
+      list.appendChild(b);
+    }
+  } catch { card.style.display = "none"; }
+}
+
+$("#window-select").onchange = async (e) => {
+  const win = e.target.value || "";
+  await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ window: win }),
+  });
+  refreshScreen();
+  loadControls(win);
+};
+
 $("#preview-btn").onclick = async () => {
   const txt = $("#prompt").value.trim();
   if (!txt) return;
@@ -862,7 +903,25 @@ $("#run-btn").onclick = () => {
   if (practiceMode) runPracticeTask(txt);
   else startRun();
 };
-$("#voice-btn").onclick = () => { setPracticeMode(false); startRun(null, true); };
+$("#voice-btn").onclick = async () => {
+  const btn = $("#voice-btn");
+  btn.disabled = true;
+  btn.textContent = "Listening...";
+  addEvent("cmd", "VOICE", "Listening for one utterance (review transcript before running)...");
+  try {
+    const res = await fetch("/api/transcribe", { method: "POST" });
+    const data = await res.json().catch(() => ({ ok: false, error: "Transcription failed." }));
+    if (data.ok && data.text) {
+      $("#prompt").value = data.text;
+      addEvent("done", "TRANSCRIPT", `Heard: "${data.text}" — edit if needed, then click Preview or Run.`);
+    } else {
+      addEvent("err", "VOICE", data.error || "Could not transcribe.");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Mic";
+  }
+};
 $("#undo-btn").onclick = async () => {
   const res = await fetch("/api/undo", {
     method: "POST",

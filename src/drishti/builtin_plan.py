@@ -78,6 +78,7 @@ class BuiltinPlan:
 
     kind: str  # "calculate" | "calculate_note" | "note" | "guide"
     steps: tuple[str, ...]
+    expression: str = ""
     expected_result: str = ""
     note_text: str = ""
     guide_target: str = ""
@@ -153,6 +154,7 @@ def parse_builtin(text: str) -> BuiltinPlan | None:
         return BuiltinPlan(
             kind="calculate_note" if save_note else "calculate",
             steps=tuple(steps),
+            expression=f"{a} {glyph} {b}",
             expected_result=str(val),
             note_text=expr if save_note else "",
         )
