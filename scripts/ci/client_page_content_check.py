@@ -268,6 +268,10 @@ def clicked_by_name(exe: str, name: str, seconds: float = 20.0) -> tuple[bool, b
         timeout=seconds + 60,
     )
     rows = [row for row in (table.stdout or "").splitlines() if row.startswith("click-table: #")]
+    # The first row names the window this read was of. Without it a miss reads as "the
+    # button is not on the page" when the truth is "this read was of another window".
+    if rows:
+        print(f"the window the press read: {rows[0]}", flush=True)
     named = [row for row in rows if name in row]
     for row in named:
         print(f"button in the table: {row}", flush=True)
@@ -318,6 +322,17 @@ def task_opened(exe: str, page: Path, attempts: int = 12, pause: float = 3.0) ->
     if marker and in_table and clicked:
         print("TASK-OPENED: a task opened this page and the product read and pressed its button", flush=True)
         return OK
+    if marker:
+        # The table has the page and the press went somewhere else. Saying "the open did
+        # not give the reader the page" here would be false: what failed is which window
+        # the press read, and the row printed above names it.
+        print(
+            "TASK-OPENED: the page's text and its button are in the table of the window a task "
+            f"opened, and the press did not reach them (button_in_table={in_table} "
+            f"clicked_by_name={clicked}): the press read a different window than the read did",
+            flush=True,
+        )
+        return FINDING
     print("TASK-OPENED: the product's own open did not give the reader this page's content", flush=True)
     return FINDING
 
