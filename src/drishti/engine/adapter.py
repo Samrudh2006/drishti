@@ -749,15 +749,28 @@ class OurBrain:
                         newer = not (seq is not None and action_seq is not None and seq <= action_seq)
                     if newer:
                         saw_newer = True
+                        # There was a branch here for a frame that arrived and could not be
+                        # built, answering "unreadable". Nothing can reach it: the session
+                        # decodes the picture and stamps its real size before the frame
+                        # reaches the ring (server/session.py, `im.load(); w, h = im.size`),
+                        # so every frame in the ring has a positive size and `_our_frame`
+                        # always builds one. A payload that is not a picture never gets this
+                        # far - it is refused at ingest, the client reads `bad_event`, and
+                        # the ring stays where it was, which is the "no newer frame" answer
+                        # above. Run 51560081247 showed exactly that on a real desktop.
                         newest = _our_frame(raw)
                         if newest is None:
-                            return answer(
-                                None,
-                                "unreadable",
-                                f"a frame captured after this task started arrived within {window} and could not be read",
-                                seq,
-                                newer,
-                            )
+                            # Nothing a client sends reaches this: the session decodes the
+                            # picture and stamps its real size before the frame reaches the
+                            # ring, so every frame here has a size and builds. If the ring
+                            # ever hands back something unusable that is the ring failing,
+                            # which is one fact with one sentence, produced by the handler
+                            # around this loop - not a second story about a frame that
+                            # "arrived and could not be read". Run 51560081247 is what a
+                            # real desktop does with undecodable bytes: they are refused at
+                            # ingest, the ring does not advance, and the answer above is
+                            # "no newer frame".
+                            raise ValueError("the ring handed back a frame with no usable size")
                         # Both pictures are already in hand, so the pixel tier can
                         # answer for a client that reports no changed region - which
                         # the shipped Windows client does (changed_rect.py:7). Without
