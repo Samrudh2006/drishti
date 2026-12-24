@@ -228,6 +228,28 @@ jobs:
             ours-session.txt
             frames/
           if-no-files-found: warn
+      # The guard, exercised rather than argued: the model says done and the frame the
+      # change check needs cannot be read. The report has to show the engine's own
+      # sentence for it and the task not marked done, or this step fails. Same engine
+      # variable as the run above, same stand-in, one new scenario.
+      - name: our engine, a done over a frame it could not read
+        env:
+          DRISHTI_ENGINE: ours
+        run: python scripts/ci/windows_engine_session.py --scenario unreadable-at-done --report ours-unreadable.txt
+      - name: what the unreadable-frame report says
+        if: always()
+        shell: pwsh
+        run: Get-Content ours-unreadable.txt -ErrorAction SilentlyContinue
+      - name: keep the unreadable-frame report and the brain log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 7
+          name: ours-unreadable
+          path: |
+            ours-unreadable.txt
+            ours-unreadable.brain.log
+          if-no-files-found: warn
       # The hero's screen, produced by the run rather than drawn: a real browser
       # playing a real clip at the resolution the page needs (1920x1080, because the
       # hero panel measures 1.7873 and 1200 was 11.7% off). report.json says what the

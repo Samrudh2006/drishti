@@ -56,6 +56,21 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "window": True,
         "text": "hello",
     },
+    "unreadable-at-done": {
+        # The guard, exercised rather than argued: the model says done, and the frame
+        # the change check needs cannot be read. It must end unverified and the task
+        # must not be marked done. The stand-in answers with one real capture and then
+        # with bytes that are not a picture, so the check has a newer frame it cannot
+        # open - the "unreadable" state, which is a different fact from "no newer frame"
+        # (that one is the frame-age situation and has its own sentence).
+        "utterances": ("open Notepad", "type hello"),
+        "plan": 'open "Notepad"\ntype "hello"\ndone "typed hello into Notepad"\n',
+        "target": "Notepad",
+        "window": True,
+        "text": "hello",
+        "unreadable_at_done": True,
+        "unreadable_after": 1,
+    },
     "typing-into": {
         # The phrase that used to be misrouted: "type hello into Notepad" names a
         # window, so it goes to the screen and not to the file builder, and the
@@ -122,6 +137,25 @@ def capture_desktop(size: tuple[int, int] | None = (960, 600)) -> bytes:
     buffer = BytesIO()
     image.save(buffer, format="JPEG", quality=70)
     return buffer.getvalue()
+
+
+def unreadable_after(real_frames: int) -> Any:
+    """A frame source that answers with real captures and then with bytes no reader opens.
+
+    The change check then holds a frame captured after the task started and cannot read
+    it, which is `unreadable` - not `no-newer-frame`, where nothing captured after the
+    task arrived at all. The two are different facts and the engine says so in different
+    words; this one exists to exercise the first.
+    """
+    calls = {"n": 0}
+
+    def source() -> bytes:
+        calls["n"] += 1
+        if calls["n"] > real_frames:
+            return b"\xff\xd8\xff" + b"this is not a picture" * 8
+        return capture_desktop()
+
+    return source
 
 
 def spawn(
@@ -632,7 +666,11 @@ async def run_task(url: str, frames_dir: Path | None = None, scenario: str = "ty
         # this stand-in sent four before the first utterance and nothing after, so
         # every change check had no newer frame to read and a run whose work really
         # happened ended "done with an unreadable screen".
-        recapture=capture_desktop,
+        recapture=(
+            unreadable_after(int(spec["unreadable_after"]))
+            if spec.get("unreadable_after") is not None
+            else capture_desktop
+        ),
         # Run 50355215878: the session went quiet after four frames and the socket's
         # keepalive closed it twenty seconds later, reporting the brain as silent -
         # but the brain's own log showed no gap in its loop, so the client was the
@@ -806,6 +844,32 @@ def brain_log_lines(log_path: Path) -> list[str]:
     return [f"--- brain output, {log_path} ({len(body)} lines, all of them) ---", *body]
 
 
+def unreadable_at_done_report(seen: dict[str, object], log_path: Path, lines: list[str]) -> bool:
+    """The trace has to show the engine refusing a done for a frame it could not read.
+
+    Three facts, read from the run and not from the code: the sentence the engine
+    emitted, the task not being marked done, and the states it went through. A guard
+    nobody has seen fire is the thing this scenario exists to stop being true.
+    """
+    body = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
+    sentence = ""
+    for line in body.splitlines():
+        if "done with an unreadable screen" in line:
+            sentence = line.strip()
+    if not sentence:
+        lines.append("FAIL: the engine never said 'done with an unreadable screen' for the frame it could not read")
+        return False
+    lines.append(f"PASS: the engine refused the done for a frame it could not read: {sentence}")
+    states = [str(state) for _, state in (seen.get("states") or [])]  # type: ignore[misc]
+    lines.append(f"the task states it went through: {states}")
+    done = [str(task) for task in (seen.get("events") or [])]
+    if "type hello" in done:
+        lines.append("FAIL: the task whose frame could not be read was marked done anyway")
+        return False
+    lines.append("PASS: the task whose frame could not be read was not marked done")
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="one task through our engine on a real desktop")
     parser.add_argument("--port", type=int, default=8765)
@@ -897,6 +961,8 @@ def main(argv: list[str] | None = None) -> int:
                     lines.append(f"FAIL: the run failed without naming the missing app: {reason!r}")
                 else:
                     lines.append(f"failed for the reason this scenario asks for: {reason[:160]}")
+            if SCENARIOS[args.scenario].get("unreadable_at_done"):
+                ok = unreadable_at_done_report(seen, log_path, lines) and ok
             unfinished_tasks = unfinished(seen["states"])
             if expects_window and unfinished_tasks:
                 # A stopped task can leave its effect on the screen: the window
