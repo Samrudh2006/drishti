@@ -112,7 +112,7 @@ def _windows_sid_text(advapi32: Any, kernel32: Any, sid: Any) -> str:
     try:
         return as_text.value or ""
     finally:
-        kernel32.LocalFree(as_text)
+        kernel32.LocalFree(ctypes.cast(as_text, ctypes.c_void_p))
 
 
 def _windows_dacl(path: Path) -> tuple[list[str], bool]:
@@ -126,6 +126,16 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
 
     class AceHeader(ctypes.Structure):
         _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", wintypes.WORD)]
+
+    class AclSizeInformation(ctypes.Structure):
+        # GetAclInformation(AclSizeInformation) fills THREE dwords. A four-byte buffer
+        # made the call fail outright, which read as "the DACL could not be read" on
+        # every folder.
+        _fields_ = [
+            ("AceCount", wintypes.DWORD),
+            ("AclBytesInUse", wintypes.DWORD),
+            ("AclBytesFree", wintypes.DWORD),
+        ]
 
     advapi32, kernel32 = _windows_api()
     dacl = ctypes.c_void_p()
@@ -151,11 +161,16 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
         if not dacl.value:
             # No DACL at all is everyone, full control.
             return [], protected
-        count = wintypes.DWORD(0)
-        if not advapi32.GetAclInformation(dacl, ctypes.byref(count), ctypes.sizeof(count), 2):  # AclSizeInformation
+        size_information = AclSizeInformation()
+        if not advapi32.GetAclInformation(
+            dacl,
+            ctypes.byref(size_information),
+            ctypes.sizeof(size_information),
+            2,  # AclSizeInformation
+        ):
             raise OSError(f"GetAclInformation failed for {path}")
         sids: list[str] = []
-        for index in range(count.value):
+        for index in range(size_information.AceCount):
             ace = ctypes.c_void_p()
             if not advapi32.GetAce(dacl, index, ctypes.byref(ace)):
                 raise OSError(f"GetAce failed for {path} at {index}")
