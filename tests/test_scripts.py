@@ -94,6 +94,21 @@ def test_a_skill_with_no_scriptable_steps_is_refused() -> None:
 
 # -- against a real page ----------------------------------------------------
 
+# If you are here because these two failed on CI, this is not your bug.
+#
+# They start a real headless Chrome, and on a loaded runner Chrome can take longer
+# than the five seconds `browser/cdp.py` allows for `chrome.exe --version`. The
+# failure reads:
+#
+#   drishti.browser.cdp.BrowserUnavailable: the browser never opened its debugging
+#   port: ... --version could not run (TimeoutExpired: ... timed out after 5.0 seconds)
+#
+# That is the machine starting Chrome slowly under load, not this file and not your
+# change. Seen on windows-shard (3) of run 51779482869, while the push run
+# 51779460713 on the same commit was green. Re-run it; do not investigate the test.
+# Nothing here asserts anything about how fast Chrome starts, so raising that bound
+# would only move the flake to a slower day.
+
 
 @pytest.mark.skipif(not available(), reason="no Chromium on this machine")
 def test_a_drafted_skill_produces_a_script_that_really_runs(tmp_path: Path) -> None:
