@@ -127,9 +127,6 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
     class AceHeader(ctypes.Structure):
         _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", wintypes.WORD)]
 
-    class AllowedAce(ctypes.Structure):
-        _fields_ = [("Header", AceHeader), ("Mask", wintypes.DWORD), ("SidStart", wintypes.DWORD)]
-
     advapi32, kernel32 = _windows_api()
     dacl = ctypes.c_void_p()
     sd = ctypes.c_void_p()
@@ -162,10 +159,18 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
             ace = ctypes.c_void_p()
             if not advapi32.GetAce(dacl, index, ctypes.byref(ace)):
                 raise OSError(f"GetAce failed for {path} at {index}")
-            allowed = ctypes.cast(ace, ctypes.POINTER(AllowedAce)).contents
-            if allowed.Header.AceType not in (0, 1):  # ACCESS_ALLOWED, ACCESS_DENIED
+            header = ctypes.cast(ace, ctypes.POINTER(AceHeader)).contents
+            if header.AceType not in (0, 1):  # ACCESS_ALLOWED, ACCESS_DENIED
                 continue
-            sid_ptr = ctypes.cast(ctypes.byref(allowed, AllowedAce.SidStart.offset), ctypes.c_void_p)
+            # The SID starts 8 bytes into an ACCESS_ALLOWED_ACE: a 4-byte header and a
+            # 4-byte mask. Read it from the ACE's own memory. The first version cast the
+            # ACE to a struct and took `.contents`, which COPIES the declared fields and
+            # nothing after them - so the SID was read out of a copy that did not hold
+            # it, and every SID came back as nonsense.
+            address = ace.value
+            if address is None:  # c_void_p is None for NULL, which GetAce cannot return
+                raise OSError(f"GetAce handed back no pointer for {path} at {index}")
+            sid_ptr = ctypes.c_void_p(address + 8)
             sids.append(_windows_sid_text(advapi32, kernel32, sid_ptr))
         return sids, protected
     finally:
@@ -242,9 +247,14 @@ def ensure_private(directory: Path) -> None:
         except OSError as exc:
             raise PermissionError(f"{directory} must be private, and it could not be made so: {exc}") from exc
         if not _windows_is_private(directory):
+            try:
+                held, protected = _windows_dacl(directory)
+                detail = f"its DACL holds {sorted(held)}, inheritance {'off' if protected else 'on'}"
+            except OSError as exc:
+                detail = f"its DACL could not be read: {exc}"
             raise PermissionError(
-                f"{directory} must be private, and it is not: only this account may read it. "
-                "Move the data, or set the folder's permissions by hand."
+                f"{directory} must be private, and it is not: only this account may read it "
+                f"({detail}). Move the data, or set the folder's permissions by hand."
             )
         return
     info = directory.stat()
