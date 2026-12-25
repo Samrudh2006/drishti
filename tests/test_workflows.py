@@ -19,6 +19,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
+# Scorecard's Pinned-Dependencies reads every workflow in the repository, including the
+# ones outside this project's own .github/workflows - voiceagent keeps its Android
+# workflow in a nested one. A check that only looks at WORKFLOWS is green about a
+# directory it never opened.
+ALL_WORKFLOWS = sorted(set(WORKFLOWS) | set(ROOT.glob("*/.github/workflows/*.yml")))
+
 # The versions these files pin. A bump moves this table in the same commit, so the
 # list cannot drift into "three majors behind and nobody noticed", which is where
 # checkout@v4 and setup-python@v5 were when the runners started warning about them.
@@ -455,8 +461,13 @@ def test_every_action_is_pinned_to_a_commit_and_says_its_version() -> None:
     of them was a `uses:` naming a tag or a branch. The version stays readable as the
     trailing comment, so a person still sees what was asked for and a reviewer can tell
     a bump from a re-point.
+
+    The subject is every workflow in the repository, not only this one's. Scorecard reads
+    all of them, and the first sweep missed a second workflow directory
+    (voiceagent/.github/workflows) whose eight actions were still on tags - this check
+    was green because it never opened that file.
     """
-    for path in WORKFLOWS:
+    for path in ALL_WORKFLOWS:
         for line in path.read_text(encoding="utf-8").splitlines():
             if "uses:" not in line or "docker://" in line:
                 continue
