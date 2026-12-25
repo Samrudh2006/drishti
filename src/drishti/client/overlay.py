@@ -20,6 +20,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 from typing import Any
+from drishti import win_signatures
 
 IS_WIN = sys.platform == "win32"
 
@@ -81,7 +82,8 @@ def apply(hwnd: int, *, exclude: bool = True) -> Applied:  # pragma: no cover - 
     if not hwnd:
         raise ValueError("apply() needs a window handle")
     user32 = _windll().user32
-    current = int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE))
+    win_signatures.declare(user32, "user32")
+    current = int(user32.GetWindowLongW(hwnd, GWL_EXSTYLE) or 0)
     style = overlay_style(current)
     user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
     # `exclude=False` clears the affinity; it does not skip the call. Skipping left a
@@ -116,7 +118,9 @@ def top_level(hwnd: int) -> int:  # pragma: no cover - Windows API
     """Tk gives a child handle; the styles belong on the top-level window."""
     if not IS_WIN:
         raise OSError("window handles are a Windows API")
-    parent = int(_windll().user32.GetParent(hwnd))
+    user32 = _windll().user32
+    win_signatures.declare(user32, "user32")
+    parent = int(user32.GetParent(hwnd) or 0)
     return parent or hwnd
 
 

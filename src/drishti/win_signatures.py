@@ -88,6 +88,35 @@ def _declare() -> None:
             "CreateCompatibleBitmap": ([handle, int_, int_], handle),
             "SelectObject": ([handle, handle], handle),
             "CreateDIBSection": ([handle, handle, uint, ctypes.POINTER(handle), handle, dword], handle),
+            # -- user32, clipboard and window text
+            "OpenClipboard": ([handle], bool_),
+            "CloseClipboard": ([], bool_),
+            "EmptyClipboard": ([], bool_),
+            "GetClipboardData": ([uint], handle),
+            "SetClipboardData": ([uint, handle], handle),
+            "IsWindowVisible": ([handle], bool_),
+            "BringWindowToTop": ([handle], bool_),
+            "GetWindowTextLengthW": ([handle], int_),
+            "GetWindowTextW": ([handle, wstr, int_], int_),
+            "GetClassNameW": ([handle, wstr, int_], int_),
+            "SetWindowDisplayAffinity": ([handle, dword], bool_),
+            "GetAsyncKeyState": ([int_], ctypes.c_short),
+            "GetCursorPos": ([ctypes.POINTER(wintypes.POINT)], bool_),
+            # A LONG_PTR is pointer-sized too: `int` truncates it on a 64-bit build.
+            "GetWindowLongW": ([handle, int_], ctypes.c_ssize_t),
+            "SetWindowLongW": ([handle, int_, ctypes.c_ssize_t], ctypes.c_ssize_t),
+            # -- kernel32, heap
+            "GlobalAlloc": ([uint, ctypes.c_size_t], handle),
+            "GlobalLock": ([handle], handle),
+            "GlobalUnlock": ([handle], bool_),
+            "GetCurrentThreadId": ([], dword),
+            # -- gdi32, pens and stock objects
+            "CreatePen": ([int_, int_, dword], handle),
+            "GetStockObject": ([int_], handle),
+            "DeleteObject": ([handle], bool_),
+            "DeleteDC": ([handle], bool_),
+            # -- shcore
+            "SetProcessDpiAwareness": ([int_], int_),
             # -- advapi32, tokens
             "OpenProcessToken": ([handle, dword, ctypes.POINTER(handle)], bool_),
             # `void` restype: this one is called for its effect and returns nothing.
@@ -102,10 +131,17 @@ _declare()
 # The functions whose return value is a handle, and so must not be truncated.
 HANDLE_RETURNING = frozenset(name for name, (_args, restype) in SIGNATURES.items() if restype is ctypes.c_void_p)
 
+# The same defect in other clothes: a LONG_PTR return is pointer-sized as well.
+# Named one by one, not derived from the restype: on this platform wintypes.BOOL is
+# c_long, so a `restype is c_ssize_t` test would sweep up every boolean in the table.
+LONG_PTR_RETURNING = frozenset({"GetWindowLongW", "SetWindowLongW"})
+
+# Everything that must never be declared as `int`.
+POINTER_WIDE = HANDLE_RETURNING | LONG_PTR_RETURNING
+
 # Which DLL each function lives in, so `declare` can apply the right half of the table.
-IN: dict[str, str] = {}
-for _name in SIGNATURES:
-    if _name in {
+_KERNEL32 = frozenset(
+    {
         "OpenProcess",
         "GetCurrentProcess",
         "GetModuleHandleW",
@@ -117,12 +153,28 @@ for _name in SIGNATURES:
         "ReadProcessMemory",
         "QueryFullProcessImageNameW",
         "TerminateProcess",
-    }:
+        "GlobalAlloc",
+        "GlobalLock",
+        "GlobalUnlock",
+        "GetCurrentThreadId",
+    }
+)
+_GDI32 = frozenset(
+    {"CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject", "CreateDIBSection", "CreatePen", "GetStockObject", "DeleteObject", "DeleteDC"}
+)
+_ADVAPI32 = frozenset({"OpenProcessToken"})
+_SHCORE = frozenset({"SetProcessDpiAwareness"})
+
+IN: dict[str, str] = {}
+for _name in SIGNATURES:
+    if _name in _KERNEL32:
         IN[_name] = "kernel32"
-    elif _name in {"CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject", "CreateDIBSection"}:
+    elif _name in _GDI32:
         IN[_name] = "gdi32"
-    elif _name == "OpenProcessToken":
+    elif _name in _ADVAPI32:
         IN[_name] = "advapi32"
+    elif _name in _SHCORE:
+        IN[_name] = "shcore"
     else:
         IN[_name] = "user32"
 
@@ -133,7 +185,11 @@ def declare(dll: Any, name: str) -> None:
         if IN[function] != name:
             continue
         called = getattr(dll, function, None)
-        if called is None:
+        # A test double answers with a plain method, which cannot carry a signature;
+        # a real WinDLL answers with a function pointer, which can. Skipping the
+        # first is what keeps a fake a fake - it never claims a declaration it does
+        # not have - and the Windows tests are the ones that check the real thing.
+        if called is None or not hasattr(called, "argtypes"):
             continue
         called.argtypes = list(_args)
         called.restype = restype

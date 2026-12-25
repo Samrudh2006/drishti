@@ -115,8 +115,6 @@ def _dll(name: str) -> Any:
             ctypes.POINTER(BITMAPINFO),
             ctypes.c_uint,
         ]
-        dll.DeleteObject.argtypes = [ctypes.c_void_p]
-        dll.DeleteDC.argtypes = [ctypes.c_void_p]
     _DLLS[name] = dll
     return dll
 

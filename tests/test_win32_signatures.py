@@ -30,7 +30,7 @@ def test_every_function_in_the_table_is_declared_whole() -> None:
 def test_every_declared_function_belongs_to_a_known_dll() -> None:
     for name in ws.SIGNATURES:
         assert name in ws.IN, f"{name}: no DLL named, so declare() cannot apply it"
-        assert ws.IN[name] in {"user32", "kernel32", "gdi32", "advapi32"}, ws.IN[name]
+        assert ws.IN[name] in {"user32", "kernel32", "gdi32", "advapi32", "shcore"}, ws.IN[name]
 
 
 def test_a_handle_comes_back_at_pointer_width() -> None:
@@ -39,6 +39,15 @@ def test_a_handle_comes_back_at_pointer_width() -> None:
         assert ws.SIGNATURES[name][1] is ctypes.c_void_p, (
             f"{name} returns a handle but its restype is {ws.SIGNATURES[name][1]!r}; "
             "a handle is pointer-sized"
+        )
+
+
+def test_a_long_ptr_comes_back_at_pointer_width_too() -> None:
+    # GetWindowLongW returns a LONG_PTR. It is not a handle, and it is the same defect.
+    assert ws.LONG_PTR_RETURNING, "no LONG_PTR-returning function in the table"
+    for name in ws.LONG_PTR_RETURNING:
+        assert ws.SIGNATURES[name][1] is ctypes.c_ssize_t, (
+            f"{name} returns a LONG_PTR but its restype is {ws.SIGNATURES[name][1]!r}"
         )
 
 

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from typing import Any
+from drishti import win_signatures
 
 _DIGIT_NAMES: dict[str, str] = {
     "0": "Zero",
@@ -122,6 +123,8 @@ def highlight_control_uia(window_title: str, control_name: str, *, duration_s: f
     try:
         user32 = ctypes.windll.user32
         gdi32 = ctypes.windll.gdi32
+        win_signatures.declare(user32, "user32")
+        win_signatures.declare(gdi32, "gdi32")
         hdc = user32.GetDC(0)
         pen = gdi32.CreatePen(0, 4, 0x003BA1E9)
         old_pen = gdi32.SelectObject(hdc, pen)
