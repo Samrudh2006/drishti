@@ -83,3 +83,56 @@ def test_the_control_folder_goes_through_the_same_rule(tmp_path: Path, monkeypat
     from drishti.private_dir import _windows_is_private
 
     assert _windows_is_private(home / ".drishti") is True, "the control folder was created without being made private"
+
+
+# --- what the DACL is allowed to hold -----------------------------------------
+#
+# These run anywhere: the Windows calls that read a DACL are replaced by their answer,
+# and the rule is what is being tested. The folder on the shipped-interpreter runner
+# held OWNER RIGHTS (S-1-3-4) and the check refused it, 194 times, on a folder nobody
+# else could write to. OWNER RIGHTS is not a person: it grants what it names to the
+# object's OWNER. It is this user's rights only when the owner is this user.
+
+_ME = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+_OTHER = "S-1-5-21-9999999999-8888888888-7777777777-1001"
+
+
+def _verdict(monkeypatch: pytest.MonkeyPatch, sids: list[str], owner: str, protected: bool = True) -> bool:
+    from drishti import private_dir
+
+    monkeypatch.setattr(private_dir, "_windows_dacl", lambda _path: (sids, protected, owner))
+    monkeypatch.setattr(private_dir, "_windows_user_sid", lambda: _ME)
+    return private_dir._windows_is_private(Path("C:/data"))
+
+
+def test_a_dacl_of_just_this_user_and_the_machine_is_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544"], _ME) is True
+
+
+def test_owner_rights_is_the_owner_and_passes_when_the_owner_is_this_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _ME, "S-1-5-32-544"], _ME) is True
+
+
+def test_owner_rights_under_a_stranger_owner_is_a_stranger(monkeypatch: pytest.MonkeyPatch) -> None:
+    # S-1-3-4 grants what it names to whoever owns the folder. That is not this user.
+    assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _OTHER, "S-1-5-32-544"], _OTHER) is False
+
+
+def test_owner_rights_under_an_administrators_owner_is_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    # What the runner's temp folders look like: the owner is Administrators, which this
+    # folder is already allowed to grant, so OWNER RIGHTS adds nobody.
+    assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _ME, "S-1-5-32-544"], "S-1-5-32-544") is True
+
+
+def test_a_stranger_in_the_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544", _OTHER], _ME) is False
+
+
+def test_an_inherited_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544"], _ME, protected=False) is False
+
+
+def test_everyone_in_the_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _verdict(monkeypatch, [_ME, "S-1-1-0", "S-1-5-18", "S-1-5-32-544"], _ME) is False
