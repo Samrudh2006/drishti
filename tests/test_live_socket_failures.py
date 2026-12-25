@@ -19,6 +19,7 @@ import pytest
 from drishti.engine.provider import errors, gemini_live
 from drishti.engine.provider.base import ProviderError
 from drishti.engine.types import Message
+from tests.hosts import mentions
 
 MESSAGES = [Message("user", "click Save")]
 
@@ -72,7 +73,7 @@ def test_a_live_handshake_that_cannot_connect_names_the_model(monkeypatch: pytes
     assert err.failure.kind == errors.UNREACHABLE
     assert (err.failure.retryable, err.failure.made) == (False, False)
     # The address is in the sentence: "connection refused" with no host is not actionable.
-    assert "generativelanguage.googleapis.com" in err.failure.detail
+    assert mentions(err.failure.detail, "generativelanguage.googleapis.com")
     assert "Connection refused" in err.failure.detail
 
 

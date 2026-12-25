@@ -31,6 +31,7 @@ import httpx
 import pytest
 
 from drishti.engine.types import Frame, Message, ToolSpec
+from tests.hosts import host_of
 
 ROOT = os.environ.get("DRISHTI_PROVIDERS_ROOT", "drishti.engine.provider")
 
@@ -1277,7 +1278,7 @@ def test_a_live_session_sends_its_setup_and_waits_for_the_ack(monkeypatch: pytes
     ws = FakeWS([{"setupComplete": {}}])
     session, connect = live_session(monkeypatch, ws, system_instruction="hi")
     asyncio.run(session.connect())
-    assert connect.calls[0][0].startswith("wss://generativelanguage.googleapis.com/")
+    assert host_of(connect.calls[0][0]) == "generativelanguage.googleapis.com"
     assert connect.calls[0][1]["additional_headers"] == {"x-goog-api-key": "k"}
     assert ws.sent[0]["setup"]["model"] == "models/gemini-4-live"
     asyncio.run(session.close())

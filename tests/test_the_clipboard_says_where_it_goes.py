@@ -22,6 +22,7 @@ from drishti.config import Config
 from drishti.engine.commands import Command, parse_line
 from drishti.engine.safety import SafetyGate
 from drishti.engine.types import Frame
+from tests.hosts import mentions
 
 JPEG = b"\xff\xd8\xff\xd9"
 
@@ -39,14 +40,14 @@ def test_a_hosted_planner_is_named_in_the_question() -> None:
     """Named by the address it sends to, not by the vendor's product name."""
     assert disclosure.planner_destination(hosted()) == "api.openai.com"
     said = ask_for(hosted())
-    assert "api.openai.com" in said
+    assert mentions(said, "api.openai.com")
     assert "not this machine" in said
 
 
 def test_a_planner_url_is_named_by_its_host() -> None:
     config = Config(provider="https://api.deepseek.com/v1")
     assert disclosure.planner_destination(config) == "api.deepseek.com"
-    assert "api.deepseek.com" in ask_for(config)
+    assert mentions(ask_for(config), "api.deepseek.com")
 
 
 def test_the_question_says_what_leaves_and_how() -> None:
@@ -65,7 +66,7 @@ def test_a_local_model_does_not_hide_the_hosted_planner_behind_it() -> None:
     """
     config = hosted(local_llm="ollama:qwen3-vl:2b")
     assert disclosure.planner_destination(config) == "api.openai.com"
-    assert "api.openai.com" in ask_for(config)
+    assert mentions(ask_for(config), "api.openai.com")
 
 
 def test_nothing_hosted_is_left_to_receive_it_is_this_machine() -> None:
@@ -118,7 +119,7 @@ def asked(where: str) -> str:
 
 
 def test_the_gate_asks_with_the_sentence_it_was_given() -> None:
-    assert "api.deepseek.com" in asked("api.deepseek.com")
+    assert mentions(asked("api.deepseek.com"), "api.deepseek.com")
 
 
 def test_the_gate_that_was_told_nothing_claims_nothing() -> None:
