@@ -183,6 +183,15 @@ def test_a_line_that_was_sent_and_never_answered_says_it_may_have_run() -> None:
     assert "did not run" not in said.lower()
 
 
+def test_a_line_whose_answer_had_no_look_after_it_says_so() -> None:
+    """The line a confirmation approved is judged on a look taken after the answer."""
+    found = row("no_look_since_the_answer")
+    said = found.message()
+    assert "not looked at again" in said
+    assert "nothing was sent" in said
+    assert "before your answer" in said
+
+
 def test_the_table_covers_exactly_the_states_the_todo_lists() -> None:
     """A row added without a test above fails here, and so does one dropped."""
     assert KEYS == (
@@ -198,6 +207,7 @@ def test_the_table_covers_exactly_the_states_the_todo_lists() -> None:
         "no_answer",
         "no_change",
         "line_sent_no_answer",
+        "no_look_since_the_answer",
     )
     assert set(TABLE) == set(KEYS)
 

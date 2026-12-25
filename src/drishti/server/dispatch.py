@@ -64,6 +64,20 @@ def crop_png(frame: Any, a: Any) -> dict[str, Any] | None:
     return dict(png=base64.b64encode(buf.getvalue()).decode("ascii"), width=crop.width, height=crop.height)
 
 
+# How long the client is given to take a fresh picture after a person answers a
+# confirmation. The line a confirmation approved is judged on a look taken after the
+# answer, never on the frame the question was built on: a person can take a minute to
+# answer, and the screen they were looking at while they decided is not the screen the
+# line will act on. Short, because the capture is already running - this waits for the
+# next frame, it does not ask for a slow one.
+LOOK_AFTER_ANSWER_S = 2.0
+
+# The answer arrived and no picture was taken after it. Refused rather than acted on
+# from the old frame: the whole point of the question is that the person looked, and a
+# look the brain cannot see is not one it can act on.
+NO_LOOK_SINCE_THE_ANSWER = "no_look_since_the_answer"
+
+
 def stale(cmd: Any, frame: Any, latest: Any, now: float) -> bool:
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
@@ -266,6 +280,16 @@ class WireSink(Executor):
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             return res
         s.validate_mode(s.mode)
+        answered_at = getattr(s, "answered_at", None)
+        if answered_at is not None:
+            # A confirmation was answered. The line is judged on a picture taken after
+            # that answer, and on no other: waiting for one is the whole rule, and a
+            # client that does not send one gets a refusal rather than the old frame.
+            s.answered_at = None
+            look = await s.ring.wait_for(lambda held: held.t >= answered_at, LOOK_AFTER_ANSWER_S)
+            if look is None:
+                return ExecResult(cmd, error=NO_LOOK_SINCE_THE_ANSWER)
+            frame = look
         if stale(cmd, frame, s.ring.newest(), s.clock.now()):
             return ExecResult(
                 cmd, error="stale_target: the screen changed between the read and the line, so it was not sent"

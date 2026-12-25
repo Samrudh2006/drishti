@@ -102,7 +102,9 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         extra["line"] = cmd.raw
         if before is not None:
             extra["binding"] = before.binding(point)
-    print(f"confirmation: waiting for a reply to {cmd_id} (up to {question.window():.0f} s)", file=sys.stderr, flush=True)
+    print(
+        f"confirmation: waiting for a reply to {cmd_id} (up to {question.window():.0f} s)", file=sys.stderr, flush=True
+    )
     # The turn's clock gets the question and the answer, so the wait a person owned and
     # the wait the product still had after it are two numbers instead of one exclusion.
     turn = getattr(session, "spoken", None)
@@ -149,6 +151,9 @@ async def ask(session: Any, cmd: Any, verdict: Any, held: set[str]) -> bool:
         approved, why = False, "the command stopped waiting for an answer"
     if turn is not None:
         turn.answer = "yes" if approved else "no"
+    # When the answer arrived, so the line that goes out is judged on a picture taken
+    # after it rather than on the frame the question was built on (server/dispatch.py).
+    session.answered_at = session.clock.now() if approved else None
     await session.label("Working")
     if not approved:
         print(f"confirmation not taken: {why}", file=sys.stderr, flush=True)
