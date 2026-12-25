@@ -49,7 +49,7 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -57,7 +57,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -151,14 +151,14 @@ jobs:
     env:
       CARGO_TARGET_DIR: /tmp/cargo-target
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
           targets: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: clients
       - name: clippy, warnings are errors
@@ -202,10 +202,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -245,7 +245,7 @@ jobs:
         run: python scripts/ci/windows_shard.py manifest --evidence evidence/manifest --chunks 4 --timeout-seconds 1500
       - name: the manifest, even when the step above failed
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: manifest
           path: evidence/manifest
@@ -253,7 +253,7 @@ jobs:
           retention-days: 7
       - name: any dump Windows wrote
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-311-manifest-dumps
           path: ${{ runner.temp }}/dumps
@@ -281,10 +281,10 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -334,7 +334,7 @@ jobs:
         run: python scripts/ci/shard_with_abort_allowance.py --shard ${{ matrix.shard }} --evidence evidence/shard-${{ matrix.shard }} --chunks 4 --timeout-seconds 1500
       - name: this shard's evidence, even when it aborted
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: shard-${{ matrix.shard }}
           path: evidence/shard-${{ matrix.shard }}
@@ -342,7 +342,7 @@ jobs:
           retention-days: 7
       - name: any dump Windows wrote
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-311-shard-${{ matrix.shard }}-dumps
           path: ${{ runner.temp }}/dumps
@@ -356,14 +356,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: manifest
           path: evidence/manifest
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: shard-*
           path: evidence
@@ -389,10 +389,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -422,7 +422,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -430,7 +430,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -461,7 +461,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -469,7 +469,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -524,7 +524,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The provenance tests unpack a pinned commit from this repository's own
           # history with `git archive`, and a depth-1 clone does not have it. The linux
@@ -532,7 +532,7 @@ jobs:
           # same two tests fail there for a reason that has nothing to do with the
           # platform they are running on.
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -550,8 +550,8 @@ jobs:
   wheel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml

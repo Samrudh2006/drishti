@@ -134,14 +134,39 @@ def test_every_python_setup_restores_the_pip_cache() -> None:
             )
 
 
+def asked_version(body: str, action: str) -> str:
+    """The version a workflow asks for `action` at.
+
+    Every action is pinned to a commit SHA so that Scorecard's Pinned-Dependencies has
+    nothing to report, and the version a person reads is the trailing comment:
+    `uses: actions/checkout@<sha> # v7`. The subject of these checks is the version,
+    not the SHA, so it is read from there - otherwise pinning the actions would quietly
+    turn this file's version checks into checks that always pass.
+    """
+    for line in body.splitlines():
+        if "uses:" not in line:
+            continue
+        spec = line.split("uses:", 1)[1].strip()
+        ref = spec.split()[0] if spec else ""
+        if not ref.startswith(action + "@"):
+            continue
+        if "#" in spec:
+            return spec.split("#", 1)[1].strip()
+        return ref.split("@", 1)[1]
+    return ""
+
+
 def test_no_workflow_pins_an_action_the_runners_have_left_behind() -> None:
     for path in WORKFLOWS:
         for line in path.read_text(encoding="utf-8").splitlines():
             if "uses:" not in line or "docker://" in line:
                 continue
-            used = line.split("uses:", 1)[1].strip().split()[0]
-            if used.startswith("./"):
+            spec = line.split("uses:", 1)[1].strip()
+            if spec.startswith("./"):
                 continue
+            action = spec.split()[0].split("@", 1)[0]
+            version = asked_version(line, action)
+            used = f"{action}@{version}"
             assert used in PINNED, f"{path.name} uses {used}, which is not a version this table pins"
 
 
@@ -266,9 +291,12 @@ def test_the_first_task_number_does_not_pay_for_the_same_download_twice() -> Non
     reported before, and it was wrong by however long the installer took.
     """
     body = text("windows-installer.yml")
+    for action, why in (("actions/cache/restore", "the restore of the model weights"),
+                        ("actions/cache/save", "the save that stops the next run downloading them again")):
+        assert asked_version(body, action) == "v5", f"windows-installer.yml dropped {why}: {action}@v5"
     for check, why in (
-        ("actions/cache/restore@v5", "the restore of the model weights"),
-        ("actions/cache/save@v5", "the save that stops the next run downloading them again"),
+        ("actions/cache/restore", "the restore of the model weights"),
+        ("actions/cache/save", "the save that stops the next run downloading them again"),
         ("DRISHTI_INSTALL_SECONDS", "the installer's own duration, handed to the measuring step"),
         ("DRISHTI_MODEL_PRESENT", "the record saying whether the weights were cached or pulled"),
         ("from drishti.client.setup import LOCAL_PULL", "the cache key read from the page's own model"),
@@ -418,3 +446,24 @@ def test_a_step_that_reads_an_exit_status_ends_the_step_itself() -> None:
                 "the step falls through and the check's own status decides the run"
             )
     assert checked, "no workflow treats exit 2 as its own answer any more"
+
+
+def test_every_action_is_pinned_to_a_commit_and_says_its_version() -> None:
+    """A tag can be moved under the repository; a commit cannot.
+
+    Scorecard's Pinned-Dependencies was about 147 of the 167 open alerts, and every one
+    of them was a `uses:` naming a tag or a branch. The version stays readable as the
+    trailing comment, so a person still sees what was asked for and a reviewer can tell
+    a bump from a re-point.
+    """
+    for path in WORKFLOWS:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if "uses:" not in line or "docker://" in line:
+                continue
+            spec = line.split("uses:", 1)[1].strip()
+            if spec.startswith("./"):
+                continue
+            ref = spec.split()[0]
+            assert re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", ref), f"{path.name} uses {ref}, which is not a commit SHA"
+            said = spec.split("#", 1)[1].strip() if "#" in spec else ""
+            assert said, f"{path.name} pins {ref} without saying which version it is"
