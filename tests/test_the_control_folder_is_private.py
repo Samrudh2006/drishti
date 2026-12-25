@@ -115,9 +115,15 @@ def test_owner_rights_is_the_owner_and_passes_when_the_owner_is_this_user(
     assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _ME, "S-1-5-32-544"], _ME) is True
 
 
-def test_owner_rights_under_another_owner_is_a_stranger(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_owner_rights_under_a_stranger_owner_is_a_stranger(monkeypatch: pytest.MonkeyPatch) -> None:
     # S-1-3-4 grants what it names to whoever owns the folder. That is not this user.
     assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _OTHER, "S-1-5-32-544"], _OTHER) is False
+
+
+def test_owner_rights_under_an_administrators_owner_is_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    # What the runner's temp folders look like: the owner is Administrators, which this
+    # folder is already allowed to grant, so OWNER RIGHTS adds nobody.
+    assert _verdict(monkeypatch, ["S-1-3-4", "S-1-5-18", _ME, "S-1-5-32-544"], "S-1-5-32-544") is True
 
 
 def test_a_stranger_in_the_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:

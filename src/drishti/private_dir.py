@@ -49,7 +49,9 @@ WINDOWS_NOT_PRIVATE_SIDS = ("S-1-1-0", "S-1-5-32-545", "S-1-5-11", "S-1-5-7", "S
 # object, whoever that is. A runner image sets it on the temp folder, so a folder this
 # program tightened kept it and every store test refused - 194 failures on the shipped
 # interpreter, none of them a folder anybody else could write to. It is read here as
-# the owner, and only when the owner is this user; on any other owner it is a stranger.
+# the owner, and it counts only when that owner is already one of the accounts this
+# folder may grant: this user, SYSTEM or Administrators. Under any other owner it is a
+# stranger holding the rights it names, and the folder is refused.
 WINDOWS_OWNER_RIGHTS = "S-1-3-4"
 
 
@@ -241,10 +243,11 @@ def _windows_is_private(directory: Path) -> bool:
         return False
     if not sids:
         return False
-    # OWNER RIGHTS is the owner. It is this user only when the folder's owner is this
-    # user; under any other owner it is a stranger holding the rights it names.
-    owner_rights_is_mine = WINDOWS_OWNER_RIGHTS in sids and owner == mine
-    permitted = allowed | ({WINDOWS_OWNER_RIGHTS} if owner_rights_is_mine else set())
+    # OWNER RIGHTS is the owner. That grants nothing new when the owner is already an
+    # account this folder may grant (this user, SYSTEM, Administrators - the runner's
+    # temp folders are owned by Administrators); under any other owner it is a stranger.
+    owner_rights_is_allowed = WINDOWS_OWNER_RIGHTS in sids and owner in allowed
+    permitted = allowed | ({WINDOWS_OWNER_RIGHTS} if owner_rights_is_allowed else set())
     return all(sid in permitted for sid in sids) and not any(sid in WINDOWS_NOT_PRIVATE_SIDS for sid in sids)
 
 
