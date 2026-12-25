@@ -213,9 +213,12 @@ because a threat model read as a guarantee is worse than no threat model.
 - **An untrusted observation cannot supply the authority to disclose.** The send,
   delete, pay, submit and install half is covered: a screen-based plan that would
   commit reaches the pill first, and the protected targets are refused. The disclose
-  half has no test. Nothing shows an observation asking for data to be sent out and
-  the gate refusing it, so the sentence in this document stands as an intention
-  rather than as a demonstrated defence.
+  half is now held by `tests/test_disclose_needs_the_person.py`: a line that reaches
+  the gate already allowed is refused without a person's token, a yes whose
+  provenance is the screen mints nothing, and an answer for one line cannot be spent
+  on another. What that test does not show is the same thing the lock cannot show:
+  it runs in the brain's own process, so it is a boundary against the model's output
+  and not against code execution inside the brain.
 - **The Windows and macOS path spellings.** 8.3, `subst`, UNC and case-folding are
   covered by tests that do not run on Linux; they were written, not run, on the lane
   that added the identity check.
