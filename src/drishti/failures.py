@@ -242,6 +242,17 @@ TABLE: dict[str, Failure] = {
             "src/drishti/brain/loop.py:NO_ACKNOWLEDGEMENT",
         ),
     ),
+    "no_look_since_the_answer": Failure(
+        key="no_look_since_the_answer",
+        title="The screen was not looked at again",
+        sentence=(
+            "The screen was not looked at again after your answer, so I did not send the "
+            "line you approved rather than act on a picture taken before it."
+        ),
+        fix="Say it again with the window in view, and the next picture will be the screen the line acts on.",
+        safe_exit="Leave it: nothing was sent, and the line you approved did not run.",
+        raised_at=("src/drishti/server/dispatch.py:NO_LOOK_SINCE_THE_ANSWER",),
+    ),
 }
 
 # The keys, in the table's own order, for anything that has to walk every state.
