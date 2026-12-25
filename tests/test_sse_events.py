@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from drishti.engine.provider import _http
+from tests.hosts import mentions
 
 
 class Wire:
@@ -79,6 +80,6 @@ def test_a_successful_answer_that_is_not_json_names_the_host(monkeypatch: pytest
     with pytest.raises(_http.ProviderError) as caught:
         asyncio.run(_http.post_json("https://api.example.com/v1/x", headers={}, payload={}))
     message = str(caught.value)
-    assert "api.example.com" in message
+    assert mentions(message, "api.example.com")
     assert "not JSON" in message
     assert caught.value.failure is not None

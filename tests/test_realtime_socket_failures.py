@@ -20,6 +20,7 @@ from websockets.exceptions import ConnectionClosed
 from drishti.engine.provider import errors, openai_realtime
 from drishti.engine.provider.base import ProviderError
 from drishti.engine.types import Message
+from tests.hosts import mentions
 
 MESSAGES = [Message("user", "click Save")]
 
@@ -78,7 +79,7 @@ def test_a_realtime_handshake_that_cannot_connect_names_the_model(monkeypatch: p
     assert err.failure.name() == "openai-realtime:gpt-realtime-2.1"
     assert err.failure.kind == errors.UNREACHABLE
     assert (err.failure.retryable, err.failure.made) == (False, False)
-    assert "api.openai.com" in err.failure.detail
+    assert mentions(err.failure.detail, "api.openai.com")
 
 
 def test_a_realtime_receive_that_stalls_is_a_timeout_that_names_the_model(

@@ -14,6 +14,7 @@ import os
 from typing import Any
 
 import pytest
+from tests.hosts import mentions
 
 REDACT = os.environ.get("DRISHTI_REDACT_MODULE", "drishti.redact")
 
@@ -85,7 +86,7 @@ def test_an_api_key_header_is_scrubbed(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_credentials_in_a_url_lose_the_password_and_keep_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
     out = fresh(monkeypatch).redact("cannot connect to http://user:hunter2pass@proxy.example.com:8080/v1")
     assert "hunter2pass" not in out
-    assert "proxy.example.com:8080" in out
+    assert mentions(out, "proxy.example.com:8080")
 
 
 # ------------------------------------------------------- values from the machine
@@ -186,7 +187,7 @@ def test_a_provider_error_is_shown_as_it_is(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_a_url_in_an_error_is_cut_to_its_origin(monkeypatch: pytest.MonkeyPatch) -> None:
     out = fresh(monkeypatch).error_text(RuntimeError("failed at https://api.example.com/v1/chat?key=abcdef123456"))
-    assert "api.example.com" in out
+    assert mentions(out, "api.example.com")
     assert "/v1/chat" not in out
     assert "abcdef123456" not in out
 

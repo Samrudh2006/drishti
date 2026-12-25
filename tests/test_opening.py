@@ -20,6 +20,7 @@ import pytest
 from drishti import instant, launcher, opening
 from drishti.launcher import AppEntry
 from drishti.server.session import Session
+from tests.hosts import host_of
 
 APPS = [
     AppEntry("Google Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
@@ -96,7 +97,7 @@ def test_an_installed_app_beats_the_web_player_of_the_same_name() -> None:
 def test_the_web_player_is_the_fallback_when_no_app_of_that_name_is_installed() -> None:
     """The table carries both, and the installed app wins the tie."""
     sites = [target for target in opening.SITES if target.name == "Spotify"]
-    assert sites and sites[0].target.startswith("https://open.spotify.com")
+    assert sites and host_of(sites[0].target) == "open.spotify.com"
 
 
 def test_mail_is_gmail_even_when_a_mail_app_is_installed() -> None:
