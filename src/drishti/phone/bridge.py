@@ -168,6 +168,10 @@ def handler_for(
         server_version = "drishti-phone/1"
         protocol_version = "HTTP/1.1"
 
+        # The request body is read once and kept, so a route can drain it before it
+        # answers and another can still parse it.
+        _raw_cache: bytes | None = None
+
         # ---------------------------------------------------------- plumbing
         def parse_request(self) -> bool:
             if not super().parse_request():
@@ -284,6 +288,12 @@ def handler_for(
                 return any(hmac.compare_digest(token, known) for known in pairing.tokens.values())
 
         def _raw_body(self) -> bytes:
+            if self._raw_cache is not None:
+                return self._raw_cache
+            self._raw_cache = self._read_raw_body()
+            return self._raw_cache
+
+        def _read_raw_body(self) -> bytes:
             if remote is not None and (
                 self.headers.get("Expect") is not None
                 or self.headers.get("Transfer-Encoding") is not None
@@ -382,6 +392,13 @@ def handler_for(
 
         def do_POST(self) -> None:  # noqa: N802
             path = urlsplit(self.path).path
+            # Read the body before answering, whatever the route does with it. A POST
+            # whose body is never read leaves those bytes in the socket, and this server
+            # speaks HTTP/1.1, so the next request on the connection is parsed on top of
+            # them - and closing the socket on top of them resets the connection under
+            # the client. On Windows that reset is what a phone saw as
+            # "ConnectionAbortedError: [WinError 10053] ... on /api/revoke".
+            self._raw_body()
             if path == "/api/ask":
                 self._ask()
                 return

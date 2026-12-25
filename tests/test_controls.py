@@ -310,3 +310,32 @@ def test_a_session_that_belongs_to_a_hub_asks_the_hub_to_revoke(tmp_path):
 
     asyncio.run(run())
     assert called == ["hub"], "the session must not revoke only itself when it has a hub"
+
+
+def test_a_post_with_a_body_leaves_the_connection_usable(phone):
+    """A POST body the server never reads sits in the socket.
+
+    This server speaks HTTP/1.1, so the next request on the same connection is parsed
+    on top of those bytes, and a client that closes there gets the connection reset
+    under it. On Windows that reset surfaced as
+    `ConnectionAbortedError: [WinError 10053]` on POST /api/revoke, which read like a
+    flaky test and was an unread request body.
+    """
+    import http.client
+
+    port, _pairing, _seen = phone
+    cookie = pair(port)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        conn.request(
+            "POST", "/api/stop", body=b"{}", headers={"Content-Type": "application/json", "Cookie": cookie}
+        )
+        first = conn.getresponse()
+        first.read()
+        assert first.status == 200
+        conn.request("GET", "/api/state", headers={"Cookie": cookie})
+        second = conn.getresponse()
+        body = second.read()
+        assert second.status == 200, body
+    finally:
+        conn.close()
