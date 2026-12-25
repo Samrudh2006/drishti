@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -68,6 +69,12 @@ MAX_PARALLEL = 3
 # model for a whole document; two minutes is generous for that and still bounded, so
 # a provider that never answers cannot hold a row open for the rest of the session.
 TASK_TIMEOUT_S = 120.0
+
+# What a shutdown waits for the asks it cancelled before it closes the store they
+# write to. Upstream's close waits two seconds for the pumps it cancelled and then
+# abandons an overrunning one; the same bound applies here, because an ask that
+# ignores its cancel must not be able to hold the session open for ever.
+CLOSE_WAIT_S = 2.0
 
 # Verbs whose whole meaning is a place on the screen. `deliver._SCREEN_VERBS` covers the
 # typing family; this one also covers the pointer and the app, because the router has a
@@ -215,6 +222,30 @@ class ParallelLane:
         for job in list(self._jobs):
             if not job.done():
                 job.cancel()
+        self._jobs = [job for job in self._jobs if not job.done()]
+
+    async def cancel_and_wait(self, timeout: float = CLOSE_WAIT_S) -> None:
+        """Cancel the asks in flight and wait, bounded, until they have let go.
+
+        A cancel that returns without waiting is not a shutdown. Each ask writes to the
+        store - it stops its own row and notes why - so a job cancelled here and not
+        awaited can reach that write after the store is closed, and the row it was
+        telling the truth about is gone. Waiting without a bound has the opposite
+        fault: one ask that ignores its cancel holds the whole session open, which is
+        the state where the client sees a socket that never closes and nothing says
+        why. So the wait is bounded and an overrunning ask is abandoned.
+        """
+        jobs = [job for job in self._jobs if not job.done()]
+        for job in jobs:
+            job.cancel()
+        if jobs:
+            _, overrunning = await asyncio.wait(jobs, timeout=timeout)
+            for _ in overrunning:
+                print(
+                    f"[drishti] an ask did not stop within {timeout:.1f}s of the session closing, so it is left behind",
+                    file=sys.stderr,
+                    flush=True,
+                )
         self._jobs = [job for job in self._jobs if not job.done()]
 
     # -- one ask -------------------------------------------------------------

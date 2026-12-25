@@ -3932,7 +3932,18 @@ class Session:
             # Cancel all before waiting so the planner cannot send another
             # command while the speech recognizer closes, and a Live batch
             # has let go of the turn before the next request is accepted.
-            await asyncio.gather(*cancelled, return_exceptions=True)
+            # The wait is bounded: a tool that ignores its cancel used to hold this
+            # gather, and with it the session, open for ever. One that overruns is
+            # abandoned and said so, the same way the lane's asks are.
+            if cancelled:
+                from drishti.parallel import CLOSE_WAIT_S
+
+                _, overrunning = await asyncio.wait(cancelled, timeout=CLOSE_WAIT_S)
+                for job in cancelled:
+                    if job.done() and not job.cancelled():
+                        job.exception()  # retrieved, so it is not warned about later
+                for _ in overrunning:
+                    log(f"a tool did not stop within {CLOSE_WAIT_S:.1f}s of the session stopping; it is left behind")
             if self.current:
                 self.stopped.add(self.current)
                 # Stopped, not done: the person cancelled it, and a done in the store
@@ -3981,10 +3992,6 @@ class Session:
         async with AsyncExitStack() as cleanup:
             if self.telemetry:
                 cleanup.callback(self.telemetry.close)
-            # The lane's asks are ours to stop: a file being written when the session
-            # closes must not go on holding the store open behind a shutdown.
-            if self._parallel is not None:
-                cleanup.callback(self._parallel.cancel)
             # The clock stops with the session that owns it; the file it reads does not.
             if self._ticker is not None:
                 cleanup.callback(self._ticker.stop)
@@ -4002,6 +4009,13 @@ class Session:
                 self.warming.cancel()  # a half-started app-server is closed by shared_client
                 with suppress(asyncio.CancelledError):
                     await self.warming
+            # The lane's asks are ours to stop, and they write to the store this stack
+            # closes below: cancelled through a plain callback, a job cancelled here was
+            # never waited for, so one mid-write reached `store.stop` after the store was
+            # closed, and one that ignored its cancel held the shutdown open for ever.
+            # Waited for, bounded, before anything else is closed.
+            if self._parallel is not None:
+                await self._parallel.cancel_and_wait()
             await self.stop(False)
 
     def should_capture(self, op: str) -> bool:
