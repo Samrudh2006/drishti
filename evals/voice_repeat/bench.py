@@ -214,6 +214,24 @@ def observe_model_delta(entry, chunk, remainder):
     return parts[-1]
 
 
+def safe_header_value(value: str | None, fallback: str) -> str:
+    """A header value that cannot split the reply it is written into.
+
+    The Content-Type the benchmark's proxy answers with comes from the upstream
+    process, and a value carrying a line break would end the header block early and let
+    the rest be read as headers of our own reply - CodeQL py/http-response-splitting
+    (#177). A header value has no line breaks in it, so everything from the first one is
+    dropped, and a value that is empty afterwards falls back to the plain type.
+    """
+    text = value or ""
+    for break_at, char in enumerate(text):
+        if char in "\r\n":
+            text = text[:break_at]
+            break
+    text = "".join(ch for ch in text if ch.isprintable()).strip()
+    return text or fallback
+
+
 @contextmanager
 def planner_meter(calls):
     """Read-only measurement of explicit local planner calls, never save prompt text/images."""
@@ -245,7 +263,9 @@ def planner_meter(calls):
                 if entry is not None:
                     entry["http_status"] = response.status
                 self.send_response(response.status)
-                self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+                self.send_header(
+                    "Content-Type", safe_header_value(response.getheader("Content-Type"), "application/json")
+                )
                 self.end_headers()
                 remainder = b""
                 while chunk := response.read1(65536):
