@@ -19,6 +19,7 @@ from typing import Any, Callable, Sequence
 from .engine import bridge
 from .pill import point as mark_module
 from .pill import win as pill_win
+from drishti import win_signatures
 
 __all__ = ["ClickMarker", "MarkWindow", "mark_window"]
 
@@ -122,6 +123,8 @@ class MarkWindow:
         try:
             user32 = self._dlls("user32")
             kernel32 = self._dlls("kernel32")
+            win_signatures.declare(user32, "user32")
+            win_signatures.declare(kernel32, "kernel32")
             hinstance = int(kernel32.GetModuleHandleW(None) or 0)
             prototype = getattr(ctypes, "WINFUNCTYPE", None) or ctypes.CFUNCTYPE
             wndproc = prototype(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)

@@ -31,6 +31,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Protocol
 from urllib.parse import quote_plus
+from drishti import win_signatures
 
 # ---------------------------------------------------------------------------
 # What is playing
@@ -385,6 +386,7 @@ class WindowsTransport:
         import ctypes
 
         user32 = ctypes.windll.user32
+        win_signatures.declare(user32, "user32")
         for _ in range(max(0, count)):
             user32.keybd_event(code, 0, 0, 0)
             user32.keybd_event(code, 0, 2, 0)
@@ -1633,6 +1635,8 @@ class WindowsForeground:
 
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        win_signatures.declare(user32, "user32")
+        win_signatures.declare(kernel32, "kernel32")
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return ""

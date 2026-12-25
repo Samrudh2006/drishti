@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+from drishti import win_signatures
 
 __all__ = ["PRIVATE", "ensure_private"]
 
@@ -69,14 +70,12 @@ def _windows_api() -> tuple[Any, Any]:
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 
-    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    # The handles and their widths come from the one table.
+    win_signatures.declare(kernel32, "kernel32")
+    win_signatures.declare(advapi32, "advapi32")
     kernel32.LocalFree.argtypes = [wintypes.HANDLE]
     kernel32.LocalFree.restype = wintypes.HANDLE
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
 
-    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    advapi32.OpenProcessToken.restype = wintypes.BOOL
     advapi32.GetTokenInformation.argtypes = [
         wintypes.HANDLE,
         ctypes.c_int,

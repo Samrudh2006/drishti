@@ -32,6 +32,7 @@ from typing import Protocol, Sequence
 
 from drishti import opening
 from drishti.launcher import AppEntry
+from drishti import win_signatures
 
 # The three ways to say it, in the four ways he talks.
 _VERBS = (
@@ -319,6 +320,8 @@ class WindowsWindows:
 
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        win_signatures.declare(user32, "user32")
+        win_signatures.declare(kernel32, "kernel32")
         wanted = (opening.norm(app), opening.norm(exe.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]))
         found: list[Window] = []
 
@@ -365,7 +368,9 @@ class WindowsWindows:
         import ctypes
 
         WM_CLOSE = 0x0010
-        ctypes.windll.user32.PostMessageW(window.handle, WM_CLOSE, 0, 0)
+        user32 = ctypes.windll.user32
+        win_signatures.declare(user32, "user32")
+        user32.PostMessageW(window.handle, WM_CLOSE, 0, 0)
 
     def force(self, window: Window) -> None:  # pragma: no cover - Win32
         if sys.platform != "win32":
@@ -375,6 +380,8 @@ class WindowsWindows:
 
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        win_signatures.declare(user32, "user32")
+        win_signatures.declare(kernel32, "kernel32")
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(window.handle, ctypes.byref(pid))
         handle = kernel32.OpenProcess(0x0001, False, pid)  # PROCESS_TERMINATE

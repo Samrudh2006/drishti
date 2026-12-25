@@ -15,6 +15,7 @@ from ctypes import wintypes
 
 from drishti import readback
 from drishti._win32 import OUR_TAG
+from drishti import win_signatures
 
 IS_WIN = sys.platform == "win32"
 
@@ -91,6 +92,7 @@ def _send(inputs: list[INPUT]) -> int:
     if not IS_WIN:
         raise OSError("SendInput is a Windows API")
     user32 = _windll().user32
+    win_signatures.declare(user32, "user32")
     count = len(inputs)
     array = (INPUT * count)(*inputs)
     sent = int(user32.SendInput(count, array, ctypes.sizeof(INPUT)))
@@ -242,7 +244,9 @@ def foreground_app(dlls: Any = None) -> str:
         loader = dlls or _windll()
         user32 = loader.user32
         kernel32 = loader.kernel32
-        hwnd = int(user32.GetForegroundWindow())
+        win_signatures.declare(user32, "user32")
+        win_signatures.declare(kernel32, "kernel32")
+        hwnd = int(user32.GetForegroundWindow() or 0)  # a null handle is None, not 0
         if not hwnd:
             return ""
         pid = wintypes.DWORD()

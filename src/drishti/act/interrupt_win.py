@@ -24,6 +24,7 @@ from ctypes import wintypes
 from typing import Any
 
 from drishti._win32 import OUR_TAG
+from drishti import win_signatures
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
@@ -111,8 +112,12 @@ def mouse_event(wparam: int, info: MSLLHOOKSTRUCT) -> tuple[str, bool] | None:
 def _api() -> tuple[Any, Any]:
     user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    # SetWindowsHookExW keeps its declaration here: its second argument is the hook
+    # procedure below, and that type is this file's.
     user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
     user32.SetWindowsHookExW.restype = wintypes.HANDLE
+    win_signatures.declare(user32, "user32")
+    win_signatures.declare(kernel32, "kernel32")
     user32.UnhookWindowsHookEx.argtypes = [wintypes.HANDLE]
     user32.UnhookWindowsHookEx.restype = wintypes.BOOL
     user32.CallNextHookEx.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
@@ -129,10 +134,6 @@ def _api() -> tuple[Any, Any]:
     user32.PeekMessageW.restype = wintypes.BOOL
     user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user32.PostThreadMessageW.restype = wintypes.BOOL
-    kernel32.GetCurrentThreadId.argtypes = []
-    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
-    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-    kernel32.GetModuleHandleW.restype = wintypes.HANDLE
     return user32, kernel32
 
 

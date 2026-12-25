@@ -44,6 +44,7 @@ from PIL import Image, ImageChops
 
 from .hit import EYE
 from .theme import PillTheme
+from drishti import win_signatures
 
 WM_MOUSEACTIVATE = 0x0021
 WM_LBUTTONDOWN = 0x0201
@@ -447,23 +448,8 @@ class PillWindow:
         user32 = self._dlls("user32")
         kernel32 = self._dlls("kernel32")
         if self._dlls is _dll:
-            kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-            kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-            user32.CreateWindowExW.argtypes = [
-                wintypes.DWORD,
-                wintypes.LPCWSTR,
-                wintypes.LPCWSTR,
-                wintypes.DWORD,
-                ctypes.c_int,
-                ctypes.c_int,
-                ctypes.c_int,
-                ctypes.c_int,
-                wintypes.HWND,
-                wintypes.HMENU,
-                wintypes.HINSTANCE,
-                wintypes.LPVOID,
-            ]
-            user32.CreateWindowExW.restype = wintypes.HWND
+            win_signatures.declare(kernel32, "kernel32")
+            win_signatures.declare(user32, "user32")
             user32.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
         hinstance = int(kernel32.GetModuleHandleW(None) or 0)
         # WINFUNCTYPE exists on Windows only; CFUNCTYPE is the same calling
@@ -597,10 +583,10 @@ class PillWindow:
         try:
             user32 = self._dlls("user32")
             if self._dlls is _dll:
-                # Without these the handle is passed as a 32-bit int and truncated on a
-                # 64-bit build, so the window that comes forward is not this one.
-                user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-                user32.SetForegroundWindow.restype = wintypes.BOOL
+                # Without a declared width the handle is passed as a 32-bit int and
+                # truncated on a 64-bit build, so the window that comes forward is not
+                # this one. The width comes from the one table.
+                win_signatures.declare(user32, "user32")
                 user32.SetFocus.argtypes = [wintypes.HWND]
                 user32.SetFocus.restype = wintypes.HWND
             user32.SetForegroundWindow(hwnd)

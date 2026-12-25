@@ -28,6 +28,7 @@ from typing import Any, Callable
 from PIL import Image
 
 from .ladder import CaptureUnavailable, CaptureLadder, Display
+from drishti import win_signatures
 
 _PW_RENDERFULLCONTENT = 0x00000002
 _SRCCOPY = 0x00CC0020
@@ -86,22 +87,14 @@ def _dll(name: str) -> Any:
     if loader is None:  # a non-Windows ctypes build: unreachable, but typed
         raise CaptureUnavailable(f"{name} needs a Windows ctypes build")
     dll = loader(name, use_last_error=True)
+    # The handles and their widths come from the one table; what is left here is the
+    # rest of what capture needs, declared next to the structs it passes.
+    win_signatures.declare(dll, name)
     if name == "user32":
-        dll.GetDC.restype = ctypes.c_void_p
-        dll.GetDC.argtypes = [ctypes.c_void_p]
         dll.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-        dll.GetForegroundWindow.restype = ctypes.c_void_p
         dll.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
         dll.PrintWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
-        dll.GetWindowDC.restype = ctypes.c_void_p
-        dll.GetWindowDC.argtypes = [ctypes.c_void_p]
     elif name == "gdi32":
-        dll.CreateCompatibleDC.restype = ctypes.c_void_p
-        dll.CreateCompatibleDC.argtypes = [ctypes.c_void_p]
-        dll.CreateCompatibleBitmap.restype = ctypes.c_void_p
-        dll.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
-        dll.SelectObject.restype = ctypes.c_void_p
-        dll.SelectObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         dll.BitBlt.argtypes = [
             ctypes.c_void_p,
             ctypes.c_int,
@@ -122,8 +115,6 @@ def _dll(name: str) -> Any:
             ctypes.POINTER(BITMAPINFO),
             ctypes.c_uint,
         ]
-        dll.DeleteObject.argtypes = [ctypes.c_void_p]
-        dll.DeleteDC.argtypes = [ctypes.c_void_p]
     _DLLS[name] = dll
     return dll
 

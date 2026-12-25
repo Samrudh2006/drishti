@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from drishti._win32 import OUR_TAG
+from drishti import win_signatures
 
 VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt
@@ -280,8 +281,10 @@ def _dll(name: str) -> Any:
     loader = getattr(ctypes, "WinDLL", None)
     if loader is None:
         raise RuntimeError(f"{name} needs a Windows ctypes build")
-    _DLLS[name] = loader(name, use_last_error=True)
-    return _DLLS[name]
+    dll = loader(name, use_last_error=True)
+    win_signatures.declare(dll, name)
+    _DLLS[name] = dll
+    return dll
 
 
 class KeyboardHook:

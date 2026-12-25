@@ -32,6 +32,7 @@ from drishti.act import background
 from drishti.act.pacing import type_paced
 from drishti._win32 import OUR_TAG
 from drishti.structure import win_text
+from drishti import win_signatures
 
 __all__ = ["BackgroundRefused", "DesktopActor", "INPUT", "Unsupported", "WaitTimedOut"]
 
@@ -396,6 +397,11 @@ if sys.platform == "win32":  # pragma: no cover - only Windows has these DLLs
         _DWMAPI: Any = ctypes.WinDLL("dwmapi")  # type: ignore[attr-defined]
     except OSError:
         _DWMAPI = None
+    # Widths come from the one table, once, on this thread, with the load.
+    win_signatures.declare(_USER32, "user32")
+    win_signatures.declare(_KERNEL32, "kernel32")
+    if _SHCORE is not None:
+        win_signatures.declare(_SHCORE, "shcore")
 else:
     _USER32 = None
     _KERNEL32 = None
