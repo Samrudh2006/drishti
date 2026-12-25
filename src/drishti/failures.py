@@ -226,6 +226,22 @@ TABLE: dict[str, Failure] = {
             "src/drishti/brain/loop.py:no visible change after the last action",
         ),
     ),
+    "line_sent_no_answer": Failure(
+        key="line_sent_no_answer",
+        title="The line was sent and never acknowledged",
+        sentence=(
+            'The app was sent "{line}" and did not answer in time, so it may have run: the '
+            "click may have landed and the text may be in the field."
+        ),
+        # The only honest next step is the person's own eyes. Repeating the line is the
+        # one thing that turns an unknown click on Pay into a second purchase.
+        fix="Look at the screen before asking again: running it twice is how one order becomes two.",
+        safe_exit="Leave it: nothing more is sent, and the run stops here instead of repeating the line.",
+        raised_at=(
+            "src/drishti/server/dispatch.py:NO_ACKNOWLEDGEMENT",
+            "src/drishti/brain/loop.py:NO_ACKNOWLEDGEMENT",
+        ),
+    ),
 }
 
 # The keys, in the table's own order, for anything that has to walk every state.

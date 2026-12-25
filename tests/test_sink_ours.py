@@ -23,6 +23,10 @@ from drishti.engine.types import Frame
 
 STALE_AFTER_S = 1.5
 
+# `reply=None` cannot mean silence: FakeSession's default is a successful ack. This
+# sentinel is the client that posts nothing back at all.
+SILENT = object()
+
 
 def image(width: int = 200, height: int = 120, colour: tuple[int, int, int] = (10, 10, 10)) -> bytes:
     buffer = BytesIO()
@@ -59,14 +63,14 @@ class FakeSession:
         self.requests: list[tuple[str, str, int, dict[str, Any]]] = []
         self.labels: list[str] = []
         self.published = 0
-        self._reply = reply if reply is not None else {"ok": True, "at": 5.0}
+        self._reply = SILENT if reply is SILENT else (reply if reply is not None else {"ok": True, "at": 5.0})
 
     async def emit(self, kind: str, **data: Any) -> None:
         self.emitted.append((kind, data))
 
-    async def request(self, cmd_id: str, kind: str, timeout: int, **payload: Any) -> dict[str, Any] | None:
+    async def request(self, cmd_id: str, kind: str, timeout: int, **payload: Any) -> Any:
         self.requests.append((cmd_id, kind, timeout, payload))
-        return self._reply
+        return None if self._reply is SILENT else self._reply
 
     async def label(self, text: str) -> None:
         self.labels.append(text)
@@ -92,16 +96,30 @@ def run(sink: Any, command: Command, picture: Frame) -> tuple[Any, FakeSession]:
 
 
 def compare(
-    make_cmd: Any, picture: Frame, *, session_kwargs: dict[str, Any] | None = None, scripted: bool = False
+    make_cmd: Any,
+    picture: Frame,
+    *,
+    session_kwargs: dict[str, Any] | None = None,
+    scripted: bool = False,
+    same_error: bool = True,
 ) -> tuple[Any, FakeSession]:
-    """Run both sinks on the same input and fail on any difference."""
+    """Run both sinks on the same input and fail on any difference.
+
+    `same_error=False` is for the one place the two are meant to differ: a line the
+    client never answered. Ours says `sent_without_acknowledgement`, which the shipped
+    loop reads as "it may have run" and stops on; the vendored sink still folds that
+    into "no acknowledgement", which the vendored loop reads as a failure. The two are
+    held apart here, deliberately, and `test_a_silent_client_is_unknown_not_a_refusal`
+    pins each side's words - the difference is the fix, not an oversight.
+    """
     kwargs = dict(session_kwargs or {})
     theirs = WireSink(FakeSession(**kwargs), scripted=scripted)
     ours = ClientSink(FakeSession(**kwargs), scripted=scripted)
     their_result, their_session = run(theirs, make_cmd(), picture)
     our_result, our_session = run(ours, make_cmd(), picture)
 
-    assert our_result.error == their_result.error
+    if same_error:
+        assert our_result.error == their_result.error
     assert our_result.posted_client_t == their_result.posted_client_t
     assert (our_result.posted_t is None) == (their_result.posted_t is None)
     assert our_session.emitted == their_session.emitted
@@ -243,13 +261,41 @@ def test_a_scripted_planner_never_leaves_dry_run() -> None:
     assert session.requests == []
 
 
-@pytest.mark.parametrize("reply", [{"ok": False, "error": "no_target_app: nothing focused"}, {}, {"ok": False}])
-def test_a_refusal_carries_the_client_reason(reply: dict[str, Any]) -> None:
+def test_a_refusal_carries_the_client_reason() -> None:
     result, session = compare(
-        lambda: cmd("click", "click 100 60", x=100, y=60), frame(), session_kwargs={"reply": reply}
+        lambda: cmd("click", "click 100 60", x=100, y=60),
+        frame(),
+        session_kwargs={"reply": {"ok": False, "error": "no_target_app: nothing focused"}},
     )
-    assert result.error is not None
+    assert result.error == "no_target_app: nothing focused"
     assert session.acted == []
+
+
+def error_from(sink_cls: Any, reply: Any) -> Any:
+    """The error one sink reports for a click the client answers with `reply`.
+
+    Built here rather than through `compare`, because `compare` names our sink
+    `theirs` and the vendored one `ours` (the names predate the split), and the whole
+    point of these two cases is which sink said what.
+    """
+    return asyncio.run(
+        sink_cls(FakeSession(reply=reply)).execute(cmd("click", "click 100 60", x=100, y=60), frame())
+    ).error
+
+
+@pytest.mark.parametrize("reply", [{}, {"ok": False}])
+def test_an_answer_that_says_no_is_a_refusal(reply: dict[str, Any]) -> None:
+    """The client answered, and the answer was not ok: a refusal, not silence."""
+    assert error_from(WireSink, reply) == "refused by the app"
+    assert error_from(ClientSink, reply) == "no acknowledgement", "the vendored sink still folds the two together"
+
+
+def test_a_silent_client_is_unknown_not_a_refusal() -> None:
+    """Posted and never answered: it may have run, and only that is said."""
+    from drishti.brain.loop import NO_ACKNOWLEDGEMENT
+
+    assert error_from(WireSink, SILENT) == NO_ACKNOWLEDGEMENT
+    assert error_from(ClientSink, SILENT) == "no acknowledgement", "the vendored sink still folds the two together"
 
 
 def test_an_ack_without_a_client_time_reports_none() -> None:
@@ -259,7 +305,9 @@ def test_an_ack_without_a_client_time_reports_none() -> None:
     assert result.posted_client_t is None
 
 
-def test_the_session_builds_our_sink_by_default_and_the_vendored_one_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_session_builds_our_sink_by_default_and_the_vendored_one_when_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from drishti.engine.select import sink_class
     from drishti.server.dispatch import WireSink as VendoredSink
 

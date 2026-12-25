@@ -73,6 +73,11 @@ RETURN_KEYCODES = frozenset({0x0D}) if sys.platform == "win32" else frozenset({3
 # The sink saw a stop after its last await before posting the line: the
 # line was never sent (server/dispatch.py WireSink.execute).
 STOPPED_BEFORE_SEND = "stopped_before_send"
+# The line went to the client and no answer came back in time. It may have run,
+# so it is never reported as failed and never reported as not run: "failed"
+# invites the planner to send the same line again, and a second send of a click
+# on Pay is a second purchase. The run stops instead (upstream 6a7010af).
+NO_ACKNOWLEDGEMENT = "sent_without_acknowledgement"
 
 # Roles that keep keyboard focus once clicked or pressed (Return there
 # submits the field's form or does nothing; it presses no button).
@@ -1100,7 +1105,12 @@ class Brain:
             else:
                 # A line that failed proved nothing, whatever the last one proved.
                 self._last_witness = ""
-        status = "ok" if res.error is None else f"error: {res.error}"
+        if res.error is None:
+            status = "ok"
+        elif res.error == NO_ACKNOWLEDGEMENT:
+            status = "sent, no acknowledgement: it may have run"
+        else:
+            status = f"error: {res.error}"
         if self.cfg.dry_run and res.events:
             status = "ok, simulated"
         if verdict.action == "confirm":
@@ -1112,7 +1122,22 @@ class Brain:
         if cmd.verb == "open" and res.error is None:
             # A URL names a resource, not the browser or mail app that handles it.
             self._opened = None if SCHEME.match(cmd.args["text"].strip()) else cmd.args["text"]
-        if res.error:
+        if res.error == NO_ACKNOWLEDGEMENT:
+            # Unknown, not failed: the app was sent the line and did not answer, so the
+            # click may have landed. Nothing says "failed" here, because a failure reads
+            # as "it did not happen, do it again" and that is how one order becomes two.
+            # The planned focus is left alone too: `_not_run` is for a line that did not
+            # go out. The run stops rather than stacking another line on an unknown one.
+            timing.extra["error"] = res.error
+            timing.extra["may_have_run"] = True
+            if cmd.verb in draw.ALL_DRAW_VERBS:
+                self.draw_budget.release(cmd)
+            from drishti.failures import row as failure_row
+
+            said = failure_row("line_sent_no_answer")
+            self.feedback.append(f"{cmd.as_written}: {said.ending(line=cmd.as_written)}")
+            self.killswitch.trigger(f"{cmd.verb} was sent and never acknowledged, so it may have run")
+        elif res.error:
             timing.extra["error"] = res.error
             self._not_run(cmd)
             if cmd.verb in draw.ALL_DRAW_VERBS:
@@ -1472,23 +1497,34 @@ class Brain:
         assessments = []
         from drishti.engine.role_brains import RolePlanner
 
-        stream = (None if isinstance(self.provider, RolePlanner) else
-                  self._output_budget.stream(self.provider, messages, images=images, max_tokens=self.cfg.max_tokens))
+        stream = (
+            None
+            if isinstance(self.provider, RolePlanner)
+            else self._output_budget.stream(self.provider, messages, images=images, max_tokens=self.cfg.max_tokens)
+        )
         disp_task = asyncio.create_task(dispatcher())
         replan_task = None
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
         if isinstance(self.provider, RolePlanner):
+
             def role_log(event: str, **fields: Any) -> None:
                 self._log(event, **fields)
                 self.print(event + " " + " ".join(f"{key}={val}" for key, val in fields.items()))
 
-            stream = self.provider.turn(messages, frames=images[: len(frames)], goal=self.task,
-                                        table=table, space=self.space, first=turn == 1,
-                                        log=role_log, max_tokens=self.cfg.max_tokens,
-                                        output_budget=self._output_budget,
-                                        cancelled=lambda: self.killswitch.stopped or self.interrupted.is_set())
+            stream = self.provider.turn(
+                messages,
+                frames=images[: len(frames)],
+                goal=self.task,
+                table=table,
+                space=self.space,
+                first=turn == 1,
+                log=role_log,
+                max_tokens=self.cfg.max_tokens,
+                output_budget=self._output_budget,
+                cancelled=lambda: self.killswitch.stopped or self.interrupted.is_set(),
+            )
         line_start: float | None = None
         stopped = False
         text_parts: list[str] = []
