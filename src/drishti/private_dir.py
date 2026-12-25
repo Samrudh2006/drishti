@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 __all__ = ["PRIVATE", "ensure_private"]
 
@@ -45,6 +46,75 @@ WINDOWS_MACHINE_SIDS = ("S-1-5-18", "S-1-5-32-544")  # SYSTEM, Administrators
 WINDOWS_NOT_PRIVATE_SIDS = ("S-1-1-0", "S-1-5-32-545", "S-1-5-11", "S-1-5-7", "S-1-5-4")
 
 
+def _windows_api() -> tuple[Any, Any]:
+    """advapi32 and kernel32 with every signature this module uses spelled out.
+
+    ctypes assumes `int` for a return value and `int` for an argument when nothing is
+    declared, and a Windows HANDLE is pointer-sized: the first version of this code
+    passed `GetCurrentProcess()`'s pseudo-handle as a 32-bit int, so `OpenProcessToken`
+    failed on every 64-bit runner. Declaring the types is the whole fix.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.LocalFree.argtypes = [wintypes.HANDLE]
+    kernel32.LocalFree.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.GetSecurityDescriptorControl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.WORD),
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetSecurityDescriptorControl.restype = wintypes.BOOL
+    advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetAce.restype = wintypes.BOOL
+    return advapi32, kernel32
+
+
+def _windows_sid_text(advapi32: Any, kernel32: Any, sid: Any) -> str:
+    """A SID as `S-1-5-...`."""
+    import ctypes
+
+    as_text = ctypes.c_wchar_p()
+    if not advapi32.ConvertSidToStringSidW(sid, ctypes.byref(as_text)):
+        raise OSError("ConvertSidToStringSidW failed")
+    try:
+        return as_text.value or ""
+    finally:
+        kernel32.LocalFree(as_text)
+
+
 def _windows_dacl(path: Path) -> tuple[list[str], bool]:
     """The SIDs in `path`'s DACL and whether the DACL is protected from inheritance.
 
@@ -54,21 +124,19 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
     import ctypes
     from ctypes import wintypes
 
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
-
     class AceHeader(ctypes.Structure):
         _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", wintypes.WORD)]
 
     class AllowedAce(ctypes.Structure):
         _fields_ = [("Header", AceHeader), ("Mask", wintypes.DWORD), ("SidStart", wintypes.DWORD)]
 
+    advapi32, kernel32 = _windows_api()
     dacl = ctypes.c_void_p()
     sd = ctypes.c_void_p()
-    info = wintypes.DWORD(0x00000004)  # DACL_SECURITY_INFORMATION
     code = advapi32.GetNamedSecurityInfoW(
-        ctypes.c_wchar_p(str(path)),
+        str(path),
         1,  # SE_FILE_OBJECT
-        info,
+        0x00000004,  # DACL_SECURITY_INFORMATION
         None,
         None,
         ctypes.byref(dacl),
@@ -83,30 +151,25 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
         if not advapi32.GetSecurityDescriptorControl(sd, ctypes.byref(control), ctypes.byref(revision)):
             raise OSError(f"GetSecurityDescriptorControl failed for {path}")
         protected = bool(control.value & 0x1000)  # SE_DACL_PROTECTED
-        sids: list[str] = []
         if not dacl.value:
             # No DACL at all is everyone, full control.
             return [], protected
         count = wintypes.DWORD(0)
-        advapi32.GetAclInformation(dacl, ctypes.byref(count), ctypes.sizeof(count), 2)  # AclSizeInformation
+        if not advapi32.GetAclInformation(dacl, ctypes.byref(count), ctypes.sizeof(count), 2):  # AclSizeInformation
+            raise OSError(f"GetAclInformation failed for {path}")
+        sids: list[str] = []
         for index in range(count.value):
             ace = ctypes.c_void_p()
-            if not advapi32.GetAce(dacl, wintypes.DWORD(index), ctypes.byref(ace)):
+            if not advapi32.GetAce(dacl, index, ctypes.byref(ace)):
                 raise OSError(f"GetAce failed for {path} at {index}")
             allowed = ctypes.cast(ace, ctypes.POINTER(AllowedAce)).contents
             if allowed.Header.AceType not in (0, 1):  # ACCESS_ALLOWED, ACCESS_DENIED
                 continue
             sid_ptr = ctypes.cast(ctypes.byref(allowed, AllowedAce.SidStart.offset), ctypes.c_void_p)
-            as_text = ctypes.c_wchar_p()
-            if not advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(as_text)):
-                raise OSError(f"ConvertSidToStringSidW failed for {path}")
-            try:
-                sids.append(as_text.value or "")
-            finally:
-                ctypes.windll.kernel32.LocalFree(as_text)  # type: ignore[attr-defined]
+            sids.append(_windows_sid_text(advapi32, kernel32, sid_ptr))
         return sids, protected
     finally:
-        ctypes.windll.kernel32.LocalFree(sd)  # type: ignore[attr-defined]
+        kernel32.LocalFree(sd)
 
 
 def _windows_user_sid() -> str:
@@ -114,25 +177,22 @@ def _windows_user_sid() -> str:
     import ctypes
     from ctypes import wintypes
 
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    advapi32, kernel32 = _windows_api()
     token = wintypes.HANDLE()
     if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
-        raise OSError("OpenProcessToken failed")
+        code = ctypes.get_last_error()  # type: ignore[attr-defined]
+        raise OSError(f"OpenProcessToken failed (code {code})")
     try:
         size = wintypes.DWORD(0)
         advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
+        if not size.value:
+            raise OSError("GetTokenInformation reported no size for the token's user")
         buffer = ctypes.create_string_buffer(size.value)
         if not advapi32.GetTokenInformation(token, 1, buffer, size, ctypes.byref(size)):
-            raise OSError("GetTokenInformation failed")
+            code = ctypes.get_last_error()  # type: ignore[attr-defined]
+            raise OSError(f"GetTokenInformation failed (code {code})")
         sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
-        as_text = ctypes.c_wchar_p()
-        if not advapi32.ConvertSidToStringSidW(sid, ctypes.byref(as_text)):
-            raise OSError("ConvertSidToStringSidW failed")
-        try:
-            return as_text.value or ""
-        finally:
-            kernel32.LocalFree(as_text)
+        return _windows_sid_text(advapi32, kernel32, sid)
     finally:
         kernel32.CloseHandle(token)
 
