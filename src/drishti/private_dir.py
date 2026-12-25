@@ -45,6 +45,13 @@ WINDOWS_MACHINE_SIDS = ("S-1-5-18", "S-1-5-32-544")  # SYSTEM, Administrators
 # users group, authenticated users, anonymous, and the interactive logon group.
 WINDOWS_NOT_PRIVATE_SIDS = ("S-1-1-0", "S-1-5-32-545", "S-1-5-11", "S-1-5-7", "S-1-5-4")
 
+# OWNER RIGHTS: not a person. It grants whatever rights it names to the OWNER of the
+# object, whoever that is. A runner image sets it on the temp folder, so a folder this
+# program tightened kept it and every store test refused - 194 failures on the shipped
+# interpreter, none of them a folder anybody else could write to. It is read here as
+# the owner, and only when the owner is this user; on any other owner it is a stranger.
+WINDOWS_OWNER_RIGHTS = "S-1-3-4"
+
 
 def _windows_api() -> tuple[Any, Any]:
     """advapi32 and kernel32 with every signature this module uses spelled out.
@@ -115,7 +122,7 @@ def _windows_sid_text(advapi32: Any, kernel32: Any, sid: Any) -> str:
         kernel32.LocalFree(ctypes.cast(as_text, ctypes.c_void_p))
 
 
-def _windows_dacl(path: Path) -> tuple[list[str], bool]:
+def _windows_dacl(path: Path) -> tuple[list[str], bool, str]:
     """The SIDs in `path`'s DACL and whether the DACL is protected from inheritance.
 
     Raises OSError when Windows will not say, which the caller treats as "not private":
@@ -138,13 +145,14 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
         ]
 
     advapi32, kernel32 = _windows_api()
+    owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     sd = ctypes.c_void_p()
     code = advapi32.GetNamedSecurityInfoW(
         str(path),
         1,  # SE_FILE_OBJECT
-        0x00000004,  # DACL_SECURITY_INFORMATION
-        None,
+        0x00000001 | 0x00000004,  # OWNER | DACL
+        ctypes.byref(owner),
         None,
         ctypes.byref(dacl),
         None,
@@ -158,9 +166,12 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
         if not advapi32.GetSecurityDescriptorControl(sd, ctypes.byref(control), ctypes.byref(revision)):
             raise OSError(f"GetSecurityDescriptorControl failed for {path}")
         protected = bool(control.value & 0x1000)  # SE_DACL_PROTECTED
+        owner_sid = ""
+        if owner.value:
+            owner_sid = _windows_sid_text(advapi32, kernel32, owner)
         if not dacl.value:
             # No DACL at all is everyone, full control.
-            return [], protected
+            return [], protected, owner_sid
         size_information = AclSizeInformation()
         if not advapi32.GetAclInformation(
             dacl,
@@ -187,7 +198,7 @@ def _windows_dacl(path: Path) -> tuple[list[str], bool]:
                 raise OSError(f"GetAce handed back no pointer for {path} at {index}")
             sid_ptr = ctypes.c_void_p(address + 8)
             sids.append(_windows_sid_text(advapi32, kernel32, sid_ptr))
-        return sids, protected
+        return sids, protected, owner_sid
     finally:
         kernel32.LocalFree(sd)
 
@@ -220,8 +231,9 @@ def _windows_user_sid() -> str:
 def _windows_is_private(directory: Path) -> bool:
     """Does the folder's DACL grant only the person running it and the machine?"""
     try:
-        sids, protected = _windows_dacl(directory)
-        allowed = {_windows_user_sid(), *WINDOWS_MACHINE_SIDS}
+        sids, protected, owner = _windows_dacl(directory)
+        mine = _windows_user_sid()
+        allowed = {mine, *WINDOWS_MACHINE_SIDS}
     except OSError:
         return False
     if not protected:
@@ -229,7 +241,11 @@ def _windows_is_private(directory: Path) -> bool:
         return False
     if not sids:
         return False
-    return all(sid in allowed for sid in sids) and not any(sid in WINDOWS_NOT_PRIVATE_SIDS for sid in sids)
+    # OWNER RIGHTS is the owner. It is this user only when the folder's owner is this
+    # user; under any other owner it is a stranger holding the rights it names.
+    owner_rights_is_mine = WINDOWS_OWNER_RIGHTS in sids and owner == mine
+    permitted = allowed | ({WINDOWS_OWNER_RIGHTS} if owner_rights_is_mine else set())
+    return all(sid in permitted for sid in sids) and not any(sid in WINDOWS_NOT_PRIVATE_SIDS for sid in sids)
 
 
 def _windows_tighten(directory: Path) -> None:
@@ -263,8 +279,11 @@ def ensure_private(directory: Path) -> None:
             raise PermissionError(f"{directory} must be private, and it could not be made so: {exc}") from exc
         if not _windows_is_private(directory):
             try:
-                held, protected = _windows_dacl(directory)
-                detail = f"its DACL holds {sorted(held)}, inheritance {'off' if protected else 'on'}"
+                held, protected, owner = _windows_dacl(directory)
+                detail = (
+                    f"its DACL holds {sorted(held)}, owned by {owner or 'nobody readable'}, "
+                    f"inheritance {'off' if protected else 'on'}"
+                )
             except OSError as exc:
                 detail = f"its DACL could not be read: {exc}"
             raise PermissionError(
