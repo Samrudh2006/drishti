@@ -24,7 +24,7 @@ _GUIDE_RE = re.compile(
 _NOTE_RE = re.compile(
     r"^(?:(?:please\s+)?(?:make|write|create|take)\s+(?:a\s+)?(?:new\s+)?)?"
     r"note(?:\s+in\s+notepad)?(?:\s*:\s*|\s+(?:saying|that\s+reads)\s+)([\s\S]+)$"
-    r"|^(?:write|type)\s+(?:in|into)\s+notepad\s*[:,-]?\s+([\s\S]+)$",
+    r"|^(?:write|type)\s+(?:in|into)\s+notepad[\s,:-]+([\s\S]+)$",
     re.IGNORECASE,
 )
 
@@ -98,6 +98,12 @@ def parse_builtin(text: str) -> BuiltinPlan | None:
     if not clean or len(clean) > 800:
         return None
 
+    # The 800-character cap above is on `clean`, the whitespace-collapsed string, and the
+    # regexes below run on the raw text: a message of one word and a million spaces
+    # passes that cap and hands the pattern a million characters of whitespace. Bound
+    # what the patterns actually see (CodeQL py/polynomial-redos, alert #221).
+    if len(text) > MAX_RAW_CHARS:
+        return None
     m_note = _NOTE_RE.match(text.strip())
     if m_note:
         body = (m_note.group(1) or m_note.group(2) or "").strip()
@@ -177,6 +183,10 @@ def save_drishti_note(content: str, *, notes_dir: Path | None = None) -> Path:
 
 
 MAX_PLAN_STEPS = 8
+
+# What the builtin patterns are willing to read. Four times the collapsed cap, so an
+# ordinary message is untouched and a padding attack is refused before any regex runs.
+MAX_RAW_CHARS = 4_000
 
 _INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b", re.I),

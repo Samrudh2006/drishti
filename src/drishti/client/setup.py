@@ -696,6 +696,23 @@ OpenBrowser = Callable[[str], bool]
 
 MAX_BODY = 8 << 10
 
+# The characters a pill asset's name may be made of: lowercase letters, digits and the
+# hyphen. A set rather than a pattern, because the pattern was a regular expression on a
+# value that comes out of a URL and CodeQL's py/polynomial-redos flagged it (#203); the
+# set has no quantifier to backtrack over at all.
+_ASSET_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
+
+
+def asset_name_ok(name: str) -> bool:
+    """Whether a pill asset's name is one this server will serve.
+
+    A plain name and one of two kinds, decided by reading the name rather than by
+    matching it: the pattern this replaces was a regular expression over a value that
+    comes out of a URL, which is what CodeQL's py/polynomial-redos flagged (#203).
+    """
+    stem, dot, kind = name.rpartition(".")
+    return bool(dot) and kind in ("png", "jpg") and bool(stem) and set(stem) <= _ASSET_CHARS
+
 
 def _drain_body(rfile: Any, headers: Any) -> None:
     """Read a body that this reply will not use, so the close is not a reset.
@@ -2110,7 +2127,7 @@ class SetupServer:
                 here. Only a plain name of a known kind is served: this handler answers
                 on a loopback port and a path is not something it should follow.
                 """
-                if not re.fullmatch(r"[a-z0-9-]+\.(png|jpg)", name):
+                if not asset_name_ok(name):
                     self._json(HTTPStatus.NOT_FOUND, {"error": "no such asset"})
                     return
                 from importlib.resources import files
