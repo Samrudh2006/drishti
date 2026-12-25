@@ -36,7 +36,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Mapping, S
 from drishti.config import DEFAULT_MAX_TURNS
 from drishti.failures import row as failure_row
 from drishti.redact import redact
-from drishti.brain.loop import BrainConfig
+from drishti.brain.loop import NO_ACKNOWLEDGEMENT, BrainConfig
 from drishti.brain.prompt import compact_system_prompt
 from drishti.engine.types import Message
 
@@ -196,6 +196,11 @@ STATUS = {
     # A still screen that ate the turn budget: nothing changed, so nothing was asked
     # again. Unverified with a reason, not "max_turns" with none.
     "no change in the turn budget": "unverified",
+    # The line went out and no answer came back: it may have run. Not an error, because
+    # nothing is known to have failed and "error" is what a person reads as "it did not
+    # happen, do it again"; not done, because nothing verified it. The sentence in the
+    # result carries what is true and the one safe next step: look before asking again.
+    "sent, no acknowledgement": "unverified",
     "done with no verdict": "unverified",
     "done below the verifier's threshold": "unverified",
     # The wait-not-replan ending, and the read-back one beside it. Both were missing
@@ -2070,6 +2075,11 @@ class OurBrain:
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
+            if str(error) == NO_ACKNOWLEDGEMENT:
+                # Posted, and the client never answered. `sent` is the truth about this
+                # line, and `unacknowledged` is what the loop needs to stop rather than
+                # route around it: a repair or a retry here sends the line again.
+                return Outcome(False, detail=str(error), sent=True, unacknowledged=True)
             return Outcome(False, detail=str(error))
         if decision.verb in NON_ACTING_VERBS:
             # Sent, and it changes nothing on the screen: a task list note, an
@@ -2153,6 +2163,11 @@ class OurBrain:
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
+            if str(error) == NO_ACKNOWLEDGEMENT:
+                # Posted, and the client never answered. `sent` is the truth about this
+                # line, and `unacknowledged` is what the loop needs to stop rather than
+                # route around it: a repair or a retry here sends the line again.
+                return Outcome(False, detail=str(error), sent=True, unacknowledged=True)
             return Outcome(False, detail=str(error))
         return self._outcome(result, f"sent ink {shape}")
 
@@ -2189,6 +2204,11 @@ class OurBrain:
         result = _run(self.executor.execute(command, self.ring.newest()))
         error = getattr(result, "error", None)
         if error:
+            if str(error) == NO_ACKNOWLEDGEMENT:
+                # Posted, and the client never answered. `sent` is the truth about this
+                # line, and `unacknowledged` is what the loop needs to stop rather than
+                # route around it: a repair or a retry here sends the line again.
+                return Outcome(False, detail=str(error), sent=True, unacknowledged=True)
             return Outcome(False, detail=str(error))
         if before is not None:
             # The control's own state, before and after: an effect observed, not the

@@ -13,7 +13,7 @@ from drishti import draw
 from drishti import endings
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import Executor, ExecResult
-from drishti.brain.loop import STOPPED_BEFORE_SEND, Brain
+from drishti.brain.loop import NO_ACKNOWLEDGEMENT, STOPPED_BEFORE_SEND, Brain
 from drishti.clock import ActionTiming
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import (
@@ -115,7 +115,8 @@ class WireGate(SafetyGate):
         self.held = session.held
         self.desktop_app = lambda: str(
             (getattr(session, "target_app", None) if session.mode == "background" else None)
-            or session.state.get("frontmost_app") or ""
+            or session.state.get("frontmost_app")
+            or ""
         )
         if getattr(session, "tasks", None) is not None:
             self.audit_preference = lambda reason: session.tasks.audit_approval(
@@ -266,7 +267,9 @@ class WireSink(Executor):
             return res
         s.validate_mode(s.mode)
         if stale(cmd, frame, s.ring.newest(), s.clock.now()):
-            return ExecResult(cmd, error="stale_target: the screen changed between the read and the line, so it was not sent")
+            return ExecResult(
+                cmd, error="stale_target: the screen changed between the read and the line, so it was not sent"
+            )
         if cmd.verb == "inspect":
             # The rect the ink is planned at, in the numbers the client reads.
             # A run that puts ink in the wrong place is a space question - page
@@ -294,7 +297,9 @@ class WireSink(Executor):
             item["image"] = image
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
-                return ExecResult(cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run")
+                return ExecResult(
+                    cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run"
+                )
             # The client resolves #N in this table and re-reads the element. The box
             # travels with it when the brain has one, so both sinks post the same
             # message: a client that acts on a control presses the centre of the box
@@ -320,8 +325,13 @@ class WireSink(Executor):
             return ExecResult(cmd, error=ACTION_LIMIT_ERROR)
         s.sent_cmd_id = s.cmd_id
         reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
-        if not reply or reply.get("ok") is not True:
-            return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
+        if reply is None:
+            # Posted, and nothing came back: the client's answer timed out or the socket
+            # went away under it. The line may have run, and only the person can tell by
+            # looking, so this is its own outcome rather than a failure.
+            return ExecResult(cmd, error=NO_ACKNOWLEDGEMENT)
+        if reply.get("ok") is not True:
+            return ExecResult(cmd, error=reply.get("error") or "refused by the app")
         if cmd.verb in MUTATING:
             acked = s.clock.now()
             s.acted.append((acked, cmd.verb, cmd.raw))

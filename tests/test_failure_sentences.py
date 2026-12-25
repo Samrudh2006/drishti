@@ -29,6 +29,7 @@ VALUES: dict[str, dict[str, str]] = {
     "model_not_downloaded": {"model": "ollama:qwen3-vl:2b"},
     "local_model_not_running": {"model": "ollama:qwen3-vl:2b"},
     "no_answer": {"which": "the model did not start answering", "limit": "20"},
+    "line_sent_no_answer": {"line": "click Pay"},
 }
 
 
@@ -172,6 +173,16 @@ def test_a_line_that_was_left_alone_is_named_after_the_cause_and_before_the_way_
     assert lines.index("I did not run: click #4") < lines.index(found.fix)
 
 
+def test_a_line_that_was_sent_and_never_answered_says_it_may_have_run() -> None:
+    """The state that used to read as a failure: "failed" invites the same line twice."""
+    found = row("line_sent_no_answer")
+    said = found.ending(**VALUES["line_sent_no_answer"])
+    assert "may have run" in said
+    assert "click Pay" in said
+    assert "failed" not in said.lower()
+    assert "did not run" not in said.lower()
+
+
 def test_the_table_covers_exactly_the_states_the_todo_lists() -> None:
     """A row added without a test above fails here, and so does one dropped."""
     assert KEYS == (
@@ -186,6 +197,7 @@ def test_the_table_covers_exactly_the_states_the_todo_lists() -> None:
         "action_refused",
         "no_answer",
         "no_change",
+        "line_sent_no_answer",
     )
     assert set(TABLE) == set(KEYS)
 

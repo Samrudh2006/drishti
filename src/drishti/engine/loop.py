@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Protocol, Sequence
 
 from .decide import Decision, Refusal
@@ -146,6 +146,11 @@ class Outcome:
     # check, and a bare `True` invites a caller to claim one it never read. Nothing sets
     # this except a read of the control that came back and agreed.
     witness: str = ""
+    # The line reached the client and no answer came back before the bound. It may have
+    # run, so it is neither a failure to route around (routing around it sends it again)
+    # nor a step that did not happen. Upstream 6a7010af, where the same distinction is
+    # `sent_without_acknowledgement`.
+    unacknowledged: bool = False
 
     def __post_init__(self) -> None:
         # Something verified the line, so the line went out: a caller that reports an
@@ -1456,6 +1461,27 @@ class EngineLoop:
                             run.repairs += 1
                             run.said.append(outcome.note or _replan_sentence(last_line, outcome.detail))
                             break
+                        if outcome.unacknowledged:
+                            # It went out and nothing came back: the click may have
+                            # landed. Every branch below would treat that as a failure -
+                            # a replan, a repair, a retry - and each of them sends the
+                            # line again, which is how one order becomes two. The run
+                            # stops with the one sentence that is true.
+                            from drishti.failures import row as failure_row
+
+                            # The step was already recorded above, from the outcome. Its
+                            # detail is the wire's own code, which is not a sentence; the
+                            # mark stays "sent" because that is what happened.
+                            if run.steps:
+                                run.steps[-1] = replace(
+                                    run.steps[-1], detail="sent, and no answer came back, so it may have run"
+                                )
+                            run.stopped = "sent, no acknowledgement"
+                            run.detail = failure_row("line_sent_no_answer").ending(
+                                line=decision.raw or decision.summary()
+                            )
+                            run.said.append(run.detail)
+                            return run
                         verdict = self.repairs.consider(
                             _named([last_line]) if last_line else "",
                             outcome.detail,
