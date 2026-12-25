@@ -189,7 +189,10 @@ def test_a_line_whose_answer_had_no_look_after_it_says_so() -> None:
     said = found.message()
     assert "not looked at again" in said
     assert "nothing was sent" in said
-    assert "before your answer" in said
+    assert "taken before it" in said
+    # It must not read as though the person did something wrong: they answered, and the
+    # machine is what failed to look again.
+    assert not said.lower().startswith("you ")
 
 
 def test_the_table_covers_exactly_the_states_the_todo_lists() -> None:
