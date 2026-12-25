@@ -194,52 +194,6 @@ pub fn ladder(capture: RootCapture) -> screen::Ladder<Box<dyn Rung>> {
     screen::Ladder::new(vec![Box::new(capture) as Box<dyn Rung>])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bgrx_image(width: u32, height: u32, b: u8, g: u8, r: u8) -> Image {
-        let mut data = Vec::new();
-        for _ in 0..width * height {
-            data.extend_from_slice(&[b, g, r, 0]);
-        }
-        Image {
-            width,
-            height,
-            data,
-        }
-    }
-
-    #[test]
-    fn the_servers_pixel_layout_becomes_bgra() {
-        let img = bgrx_image(2, 2, 10, 20, 30);
-        let raw: Vec<u8> = (0..4).flat_map(|_| [10u8, 20, 30, 0]).collect();
-        let out = Packing::BGRX.to_image(&raw, 2, 2, 8).unwrap();
-        assert_eq!(out.data[..4], [10, 20, 30, 255], "B, G, R, opaque");
-        assert_eq!(out, img_with_alpha(&img));
-        // A 16-bit server packs five or six bits a channel: 0x07e0 is full green.
-        let p16 = Packing {
-            bits_per_pixel: 16,
-            lsb_first: true,
-            red: 0xf800,
-            green: 0x07e0,
-            blue: 0x001f,
-        };
-        let out = p16.to_image(&[0xe0, 0x07], 1, 1, 2).unwrap();
-        assert_eq!(out.data[..3], [0, 255, 0]);
-        assert!(Packing::BGRX.to_image(&[0; 4], 2, 2, 8).is_err(), "short image");
-    }
-
-    fn img_with_alpha(img: &Image) -> Image {
-        let mut out = img.clone();
-        let (px, _) = out.data.as_chunks_mut::<4>();
-        for p in px {
-            p[3] = 255;
-        }
-        out
-    }
-}
-
 // ------------------------------------------------------------- Private mode
 
 /// One app instance's own windows, read through Composite.
@@ -447,5 +401,51 @@ fn paste(dst: &mut Image, src: &Image, origin: [f64; 2]) {
             dst.data[d..d + 3].copy_from_slice(&src.data[s..s + 3]);
             dst.data[d + 3] = 255;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bgrx_image(width: u32, height: u32, b: u8, g: u8, r: u8) -> Image {
+        let mut data = Vec::new();
+        for _ in 0..width * height {
+            data.extend_from_slice(&[b, g, r, 0]);
+        }
+        Image {
+            width,
+            height,
+            data,
+        }
+    }
+
+    #[test]
+    fn the_servers_pixel_layout_becomes_bgra() {
+        let img = bgrx_image(2, 2, 10, 20, 30);
+        let raw: Vec<u8> = (0..4).flat_map(|_| [10u8, 20, 30, 0]).collect();
+        let out = Packing::BGRX.to_image(&raw, 2, 2, 8).unwrap();
+        assert_eq!(out.data[..4], [10, 20, 30, 255], "B, G, R, opaque");
+        assert_eq!(out, img_with_alpha(&img));
+        // A 16-bit server packs five or six bits a channel: 0x07e0 is full green.
+        let p16 = Packing {
+            bits_per_pixel: 16,
+            lsb_first: true,
+            red: 0xf800,
+            green: 0x07e0,
+            blue: 0x001f,
+        };
+        let out = p16.to_image(&[0xe0, 0x07], 1, 1, 2).unwrap();
+        assert_eq!(out.data[..3], [0, 255, 0]);
+        assert!(Packing::BGRX.to_image(&[0; 4], 2, 2, 8).is_err(), "short image");
+    }
+
+    fn img_with_alpha(img: &Image) -> Image {
+        let mut out = img.clone();
+        let (px, _) = out.data.as_chunks_mut::<4>();
+        for p in px {
+            p[3] = 255;
+        }
+        out
     }
 }
