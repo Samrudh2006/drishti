@@ -38,16 +38,19 @@ from drishti.server.session import Session
 
 def socket_path(port: Any) -> Any:
     directory = Path.home() / ".drishti"
-    if sys.platform == "win32":
-        directory.mkdir(parents=True, exist_ok=True)
-        return directory / f"control-{port}.json"
     # The same rule every store under this folder uses, in one place: tighten when the
     # folder is ours and only readable by others, refuse when it is not ours or writable
     # by others. The socket used to be the only caller that checked at all, which is how
     # a notes store could sit in a folder the socket would have refused.
+    #
+    # Windows is not exempt. This folder holds the port and the token a client drives the
+    # brain with, and the plain mkdir that used to be here left it with whatever DACL the
+    # profile directory handed down - never checked, never tightened.
     from drishti.private_dir import ensure_private
 
     ensure_private(directory)
+    if sys.platform == "win32":
+        return directory / f"control-{port}.json"
     return directory / f"control-{port}.sock"
 
 
