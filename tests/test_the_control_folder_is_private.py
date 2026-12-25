@@ -136,3 +136,17 @@ def test_an_inherited_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_everyone_in_the_dacl_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _verdict(monkeypatch, [_ME, "S-1-1-0", "S-1-5-18", "S-1-5-32-544"], _ME) is False
+
+
+def test_a_folder_owned_by_a_stranger_is_not_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A clean DACL is not enough: the owner can replace it whenever they like."""
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544"], _OTHER) is False
+
+
+def test_a_folder_owned_by_trusted_installer_is_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    trusted_installer = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544"], trusted_installer) is True
+
+
+def test_a_folder_whose_owner_could_not_be_read_is_not_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _verdict(monkeypatch, [_ME, "S-1-5-18", "S-1-5-32-544"], "") is False
