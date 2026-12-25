@@ -52,8 +52,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -420,7 +420,7 @@ jobs:
 
       - name: keep what the person would have seen
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: bare-start
@@ -557,7 +557,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the dead-brain check exited $LASTEXITCODE (see dead-brain/report.json)" }
       - name: keep the dead-brain report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: dead-brain-report
@@ -572,7 +572,7 @@ jobs:
         # `if-no-files-found: error` still fails the step when the build produced
         # nothing, so a green upload still means an exe existed.
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: drishti-client-exe
@@ -598,7 +598,7 @@ jobs:
           Write-Host "the exe printed its licence and notices, $($body.Length) characters"
       - name: keep the logs
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: client-exe-logs

@@ -59,8 +59,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -114,7 +114,7 @@ jobs:
           }
       - name: keep the coverage report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: windows-coverage
@@ -127,8 +127,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -164,7 +164,7 @@ jobs:
           "capture-probe exit=$LASTEXITCODE"
       - name: the captured frame
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: capture-frame
@@ -199,7 +199,7 @@ jobs:
         run: Get-Content hotkey-fallback.txt -ErrorAction SilentlyContinue
       - name: keep the fallback report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: hotkey-fallback
@@ -220,7 +220,7 @@ jobs:
         run: Get-Content ours-session.txt -ErrorAction SilentlyContinue
       - name: keep the report and the frames
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: ours-session
@@ -242,7 +242,7 @@ jobs:
         run: Get-Content ours-unreadable.txt -ErrorAction SilentlyContinue
       - name: keep the unreadable-frame report and the brain log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: ours-unreadable
@@ -276,7 +276,7 @@ jobs:
           python scripts/ci/windows_video_shot.py --out frames-video --press-play
       - name: the hero's screen, its report and its proof frames
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: hero-video
@@ -293,7 +293,7 @@ jobs:
       # can fetch without the video are uploaded as their own artifact too.
       - name: the six frames, on their own
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: ours-session-frames
@@ -320,8 +320,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -337,7 +337,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the pill's clock did not tick in a real window" }
       - name: keep the captures
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: pill-clock
@@ -361,8 +361,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -379,7 +379,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the first-run page did not photograph" }
       - name: keep the pictures
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: first-run-shots
@@ -403,8 +403,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -446,7 +446,7 @@ jobs:
           }
       - name: keep the pictures and the log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: icon-entry
@@ -459,8 +459,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           cache: pip
           cache-dependency-path: pyproject.toml
@@ -479,7 +479,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "our engine through the packaged client did not press the control the plan named" }
       - name: keep the log and the screenshot
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 7
           name: ours-through-the-client
