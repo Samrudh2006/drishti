@@ -45,6 +45,17 @@ def test_off_windows_it_refuses_instead_of_pretending() -> None:
     assert overlay.prepare_tk_window(object()) is None
 
 
+# If this test skips on a Windows runner because Tcl/Tk is not usable there, the whole
+# shard fails - not this test. `tests/conftest.py::pytest_sessionfinish` fails a Windows
+# session for any Windows-only skip that is not a stated gap, which is the rule that stops
+# a Windows job claiming credit for a test it never ran, and it is right.
+#
+# So a red shard with 0 failures and 0 errors is this: look for "Can't find a usable
+# tk.tcl" in the log. Seen on windows-shard (3) of runs 51783835726 and 51783814875,
+# where the suite reported 2324 passed / 65 skipped / 0 failures and pytest returned 1.
+# It is the runner image missing Tcl/Tk, not the tree; a rebuild on a runner that has Tk
+# passes without a change. Raising this to a stated gap would be the wrong fix - it would
+# make the job green while proving nothing about the overlay.
 @pytest.mark.windows
 @WINDOWS
 def test_a_real_window_becomes_click_through_and_uncapturable() -> None:
