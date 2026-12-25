@@ -55,6 +55,7 @@ from drishti.platforms import PLATFORM_NAMES
 
 from .base import ProviderError, StreamTiming
 from .errors import AUTH, BROKEN, CONFIG, NO_REPLY, NOT_RUNNING, REQUEST, SERVER, TIMEOUT, own_failure
+from drishti import win_signatures
 
 TOOL_NAME = "drishti_commands"
 MAX_LINES_PER_CALL = 24
@@ -281,10 +282,7 @@ def _kernel32() -> Any:
     global _KERNEL32
     if _KERNEL32 is None:
         k = _WIN_DLL("kernel32", use_last_error=True)
-        k.GetCurrentProcess.restype = _HANDLE
-        k.GetCurrentProcess.argtypes = []
-        k.CloseHandle.restype = _BOOL
-        k.CloseHandle.argtypes = [_HANDLE]
+        win_signatures.declare(k, "kernel32")
         k.LocalFree.restype = _PVOID
         k.LocalFree.argtypes = [_PVOID]
         _KERNEL32 = k
@@ -295,8 +293,7 @@ def _advapi() -> Any:
     global _ADVAPI32
     if _ADVAPI32 is None:
         a = _WIN_DLL("advapi32", use_last_error=True)
-        a.OpenProcessToken.restype = _BOOL
-        a.OpenProcessToken.argtypes = [_HANDLE, _DWORD, _PHANDLE]
+        win_signatures.declare(a, "advapi32")
         a.GetTokenInformation.restype = _BOOL
         a.GetTokenInformation.argtypes = [_HANDLE, ctypes.c_int, _PVOID, _DWORD, _PDWORD]
         a.ConvertSidToStringSidW.restype = _BOOL

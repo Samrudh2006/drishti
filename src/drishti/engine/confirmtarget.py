@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .controlguard import Control
+from drishti import win_signatures
 
 CAPABILITY = "confirm.target.windows"
 UNAVAILABLE = "confirm.unavailable"
@@ -104,8 +105,7 @@ def _read(point: tuple[int, int] | None) -> Target | None:
 
     ensure_dpi_aware()
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.GetForegroundWindow.restype = wintypes.HWND
-    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    win_signatures.declare(user32, "user32")
     hwnd = user32.GetForegroundWindow()
     pid = wintypes.DWORD()
     if not hwnd:
