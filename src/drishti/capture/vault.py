@@ -1,0 +1,103 @@
+"""The applications whose windows are never photographed, and the blackout itself.
+
+A password manager on screen is the one window a screenshot tool must not carry: the
+vault is open, the passwords are legible, and the frame goes to a model. This module
+holds the list in one place so both platforms read the same names - macOS matches a
+bundle identifier, Windows matches an executable name - and the pure function that
+blacks a rectangle out of a frame, so the mechanism can be tested anywhere.
+
+What this does NOT claim: that every vault application is on the list, or that a window
+it names was seen. A vault app that is missing from `VAULTS`, or a window the platform
+cannot enumerate, goes through. The capture path that uses this is responsible for
+saying so when it cannot answer, rather than treating silence as safety.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from PIL import Image, ImageDraw
+
+
+@dataclass(frozen=True)
+class Vault:
+    """One password manager: its name, its macOS bundle ids, its Windows executables."""
+
+    name: str
+    bundle_ids: tuple[str, ...] = ()
+    executables: tuple[str, ...] = ()
+
+
+# One line per application, both platforms in the same line, so adding a vault app is one
+# edit rather than two that can drift apart.
+VAULTS: tuple[Vault, ...] = (
+    Vault("1Password", ("com.1password.1password", "com.agilebits.onepassword7"), ("1Password.exe",)),
+    Vault("Bitwarden", ("com.bitwarden.desktop",), ("Bitwarden.exe",)),
+    Vault("KeePassXC", ("org.keepassxc.keepassxc",), ("KeePassXC.exe",)),
+    Vault("KeePass", (), ("KeePass.exe",)),
+    Vault("LastPass", ("com.lastpass.lastpass",), ("LastPass.exe",)),
+    Vault("Dashlane", ("com.dashlane.dashlane",), ("Dashlane.exe",)),
+    Vault("Keeper", ("com.keepersecurity.keeper",), ("Keeper.exe",)),
+    Vault("NordPass", ("com.nordpass.NordPass",), ("NordPass.exe",)),
+    Vault("Proton Pass", ("me.proton.pass",), ("Proton Pass.exe",)),
+    Vault("Enpass", ("in.sinew.Enpass-Desktop",), ("Enpass.exe",)),
+    # The Windows credential UI, which shows the same class of thing.
+    Vault("Windows Credential Manager", (), ("CredentialUIBroker.exe",)),
+)
+
+
+def bundle_ids() -> list[str]:
+    """Every macOS bundle identifier on the list, for a capture filter that takes them."""
+    return [bundle for vault in VAULTS for bundle in vault.bundle_ids]
+
+
+def default_excludes(explicit: list[str] | None) -> list[str]:
+    """What a capture filter should exclude: the vault apps, plus anything asked for.
+
+    A caller's own list joins this one rather than replacing it. Somebody who asks to
+    exclude one more application is not asking to stop excluding password managers.
+    """
+    return sorted(set(bundle_ids()) | set(explicit or []))
+
+
+def executable_names() -> frozenset[str]:
+    """Every Windows executable name on the list, lower-cased for comparison."""
+    return frozenset(name.lower() for vault in VAULTS for name in vault.executables)
+
+
+_SPLIT = re.compile(r"[\\/]")
+
+
+def is_vault_app(executable: str) -> bool:
+    """Is this executable one of the vault applications?
+
+    The comparison is on the last component of a path, case-insensitively, and never on
+    a substring: a folder named after a vault app is not a vault window, and a file
+    called `bitwarden-notes.txt` is not Bitwarden.
+    """
+    leaf = _SPLIT.split(executable.strip())[-1]
+    return leaf.lower() in executable_names()
+
+
+def black_out(image: Image.Image, rects: list[tuple[int, int, int, int]]) -> Image.Image:
+    """The same frame with every rectangle filled in black.
+
+    Rectangles are (left, top, right, bottom) and are clamped to the image, so a window
+    that is partly off-screen blacks out the part that is on it. The input image is not
+    modified.
+    """
+    if not rects:
+        return image
+    out = image.copy()
+    draw = ImageDraw.Draw(out)
+    width, height = out.size
+    for left, top, right, bottom in rects:
+        x0 = max(0, min(left, right, width))
+        y0 = max(0, min(top, bottom, height))
+        x1 = min(width, max(left, right))
+        y1 = min(height, max(top, bottom))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=(0, 0, 0))
+    return out

@@ -178,6 +178,11 @@ class MSSBackend:
 
 def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None) -> Any:
     errors: list[str] = []
+    if sys.platform == "darwin":
+        # Password managers are excluded by default, and an explicit list adds to them.
+        from drishti.capture import vault
+
+        exclude_bundle_ids = vault.default_excludes(exclude_bundle_ids)
     if prefer == "ladder":
         # Drishti's own Windows capture ladder (PrintWindow -> BitBlt -> DXGI ->
         # mss). Opt-in: "auto" still picks the backend that works today, so the
