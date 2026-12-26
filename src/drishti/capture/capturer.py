@@ -76,12 +76,43 @@ class Capturer:
         self._source_age_s: float | None = None
         self._thread: threading.Thread | None = None
         self.stats: dict[str, float] = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
+        # Why a password manager's window may be on screen, said out loud. Empty when
+        # the last look found every window's process, or found no vault window at all.
+        self.vault_note: list[str] = []
         self.last_error: str | None = None
+
+    def _black_out_vaults(self, img: Image.Image) -> Image.Image:
+        """The frame with any password manager's window blacked out.
+
+        `vault_note` carries what could not be answered: a window whose process could
+        not be read, or an enumeration that failed outright. That is the difference
+        between a blackout that happened and one that could not, and it is recorded
+        rather than assumed.
+        """
+        from drishti.capture import vault, vault_windows
+
+        try:
+            seen, problems = vault_windows.seen_windows()
+            rects, unreadable = vault.vault_rects(seen)
+        except Exception as exc:  # noqa: BLE001 - the note is the point
+            self.vault_note = [f"could not look for password manager windows: {exc}"]
+            return img
+        self.vault_note = [*problems, *unreadable]
+        if not rects:
+            return img
+        picture = vault.picture_rects(rects, (self.display.x, self.display.y), img.width, self.display.width_pt)
+        return vault.black_out(img, picture)
 
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
         t0 = time.monotonic()
         img: Image.Image = self.backend.grab(self.display, self.max_edge)
+        if self.mask is None:
+            # No app mask: the whole display may show, so a password manager's window
+            # would go with it. Blacked out here, before the change gate and the encoder
+            # ever see the pixels, and only here - a masked frame already shows nothing
+            # but the shared app.
+            img = self._black_out_vaults(img)
         if self.mask is not None:
             # Before anything else looks at the picture: the change gate and the
             # encoder both work on what may leave, so a masked-out window can never
