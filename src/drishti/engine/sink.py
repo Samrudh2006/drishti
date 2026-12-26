@@ -23,7 +23,7 @@ from typing import Any, Callable
 from drishti import readback
 from drishti.act.backend import DryRunBackend
 from drishti.act.executor import ExecResult, Executor
-from drishti.brain.loop import STOPPED_BEFORE_SEND
+from drishti.brain.loop import NO_ACKNOWLEDGEMENT, STOPPED_BEFORE_SEND
 from drishti.engine.loop import TYPING_VERBS
 from drishti.engine.limits import ACTION_LIMIT_ERROR, session_action_rate
 from drishti.engine.commands import API_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, POINTER
@@ -166,8 +166,10 @@ class ClientSink(Executor):
                 before="",
                 after="",
                 sent=not planned,
-                verified=not planned and (
-                    state == readback.MATCH or (state is None and bool(typed) and isinstance(shown, str) and typed in shown)
+                verified=not planned
+                and (
+                    state == readback.MATCH
+                    or (state is None and bool(typed) and isinstance(shown, str) and typed in shown)
                 ),
                 detail=detail,
                 action=action,
@@ -341,6 +343,7 @@ class ClientSink(Executor):
         if isinstance(refusals, list):
             refusals.append({"line": cmd.raw, "task": getattr(self.s, "line_task", None)})
         return f"plan_changed: {why}"
+
     async def _serve(self, cmd: Any) -> ExecResult:
         """Carry out a line a provider owns, and answer with what it observed.
 
@@ -444,7 +447,9 @@ class ClientSink(Executor):
 
         s.validate_mode(s.mode)
         if bridge.is_stale(cmd, frame, s.ring.newest(), s.clock.now()):
-            return ExecResult(cmd, error="stale_target: the screen changed between the read and the line, so it was not sent")
+            return ExecResult(
+                cmd, error="stale_target: the screen changed between the read and the line, so it was not sent"
+            )
         if cmd.verb == "inspect":
             # The rect the ink is planned at, in the numbers the client reads.
             # A run that puts ink in the wrong place is a space question - page
@@ -471,7 +476,9 @@ class ClientSink(Executor):
             item["image"] = image
         if cmd.verb in ELEMENT_REF_VERBS:
             if cmd.args.get("table") is None:
-                return ExecResult(cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run")
+                return ExecResult(
+                    cmd, error="no_element_table: this client sent no control list, so a numbered line cannot run"
+                )
             refused = self._control_moved(cmd, frame)
             if refused is not None:
                 # The control the line names is not the control that is there now.
@@ -522,13 +529,24 @@ class ClientSink(Executor):
                 # began to carry the line out. The turn is complete at the first one.
                 s.spoken.mark("executed", float(started))
                 s._spoken_finish()
-        ok = bool(reply) and reply.get("ok") is True
+        if reply is None:
+            # Posted, and nothing came back: the client's answer timed out or the socket
+            # went away under it. The line may have run, and nothing here can tell, so
+            # this is its own outcome rather than a failure. Calling it a failure is how
+            # one order becomes two: every branch that handles a failed line - a replan,
+            # a repair, a retry - sends it again.
+            if pill is not None:
+                pill.result(False)
+                if callable(painter):
+                    painter()
+            return ExecResult(cmd, error=NO_ACKNOWLEDGEMENT)
+        ok = reply.get("ok") is True
         if pill is not None:
             pill.result(ok)
             if callable(painter):
                 painter()
         if not ok:
-            return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
+            return ExecResult(cmd, error=reply.get("error") or "refused by the app")
 
         posted = getattr(s, "posted_lines", None)
         if isinstance(posted, list):
