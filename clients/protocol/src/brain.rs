@@ -426,6 +426,7 @@ mod tests {
                 decider: None,
                 routines: Some(true),
                 voice_local: None,
+                vault_apps: None,
             }),
             BrainEvent::Label(LabelUpdated {
                 label: "Working".into(),

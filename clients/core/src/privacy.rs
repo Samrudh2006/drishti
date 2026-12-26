@@ -408,7 +408,8 @@ mod tests {
             CapturePlan {
                 region: [0.0, 0.0, 1920.0, 1080.0],
                 keep: None,
-                windows: None
+                windows: None,
+                redact: Vec::new(),
             }
         );
     }
