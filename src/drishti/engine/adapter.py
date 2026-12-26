@@ -128,6 +128,11 @@ PRESS_AFTER_INTERVAL_S = 0.05
 # The shipped loop's own ceiling on a model verdict (brain/loop.py `_decide`, 8 s):
 # a decider that does not answer becomes "no verdict", which is unverified.
 VERDICT_TIMEOUT_S = 8.0
+# A verifier's call that comes back busy, 5xx or timed out is the provider's bad
+# minute, not the task's verdict. One retry inside this window, and then the run is
+# unverified with the sentence that says the check could not be made - never a guess
+# that the work was done.
+VERDICT_RETRY_S = 5.0
 
 # How long a model call may take before the task ends with a reason. The first-token
 # bound is shorter on purpose: a person watching the pill cannot tell a slow model
@@ -628,7 +633,7 @@ class OurBrain:
                 return None
             said = {"summary": summary}
 
-            async def ask() -> float | None:
+            async def ask(limit: float = VERDICT_TIMEOUT_S) -> float | None:
                 from drishti.decide import base as dq
 
                 answers = await asyncio.wait_for(
@@ -637,16 +642,27 @@ class OurBrain:
                         text=f"Task: {task}\nExpected effect: {said['summary']}",
                         images=[],
                     ),
-                    VERDICT_TIMEOUT_S,
+                    limit,
                 )
                 if not answers or getattr(answers[0], "probability", None) is None:
                     return None
                 return float(answers[0].probability)
 
+            started = time.monotonic()
             try:
                 return _run(ask())
             except Exception:
-                return None
+                # A busy reply, a 5xx or a timeout is the provider's minute, not the
+                # person's task. Ask once more inside VERDICT_RETRY_S of the first
+                # attempt; if that fails too the answer is None, and the loop says the
+                # run is unverified rather than marking work nobody checked as done.
+                left = VERDICT_RETRY_S - (time.monotonic() - started)
+                if left <= 0:
+                    return None
+                try:
+                    return _run(ask(min(VERDICT_TIMEOUT_S, left)))
+                except Exception:
+                    return None
 
         return verdict
 

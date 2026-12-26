@@ -105,6 +105,11 @@
    "id": 21,
    "title": "make me a docx about tea",
    "status": "stopped"
+  },
+  {
+   "id": 22,
+   "title": "make me a docx about tea",
+   "status": "stopped"
   }
  ],
  "notes": [
@@ -212,9 +217,14 @@
    "id": 21,
    "task_id": 21,
    "text": "stopped before it finished"
+  },
+  {
+   "id": 22,
+   "task_id": 22,
+   "text": "stopped before it finished"
   }
  ],
- "next_note_id": 22,
+ "next_note_id": 23,
  "history": [
   {
    "kind": "task_add",
@@ -530,6 +540,21 @@
    "kind": "task_stopped",
    "text": "",
    "task_id": 21
+  },
+  {
+   "kind": "task_add",
+   "text": "make me a docx about tea",
+   "task_id": 22
+  },
+  {
+   "kind": "task_running",
+   "text": "",
+   "task_id": 22
+  },
+  {
+   "kind": "task_stopped",
+   "text": "",
+   "task_id": 22
   }
  ]
 }
