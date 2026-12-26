@@ -298,9 +298,14 @@ def current_frame(*, max_edge: int = 1280, quality: int = 70) -> Frame | None:
         from drishti.capture.displays import pick_display
         from drishti.capture.gate import encode_jpeg
 
+        from drishti.capture import vault
+
         backend = make_backend("auto")
         display = pick_display(0)
         image = backend.grab(display, max_edge)
+        # This picture goes to a model, so a password manager's window is blacked out
+        # first, the same way the session's capturer does it.
+        image, _note = vault.black_out_frame(image, display)
         return Frame(
             jpeg=encode_jpeg(image, quality),
             width=image.width,

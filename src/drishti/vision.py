@@ -57,7 +57,12 @@ class ScreenSource:
     kind: str = "screen"
 
     def grab(self) -> Image.Image:
+        from drishti.capture import vault
+
         image: Image.Image = self.backend.grab(self.display, self.max_edge)
+        # The model is on the other end of this frame, so a password manager's window is
+        # blacked out before it goes. Same rule as the session's capturer.
+        image, _note = vault.black_out_frame(image, self.display)
         return image
 
     def describe(self) -> str:

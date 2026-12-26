@@ -1228,7 +1228,16 @@ class Client:
             return None
 
         def grab() -> tuple[bytes, int, int]:
+            from drishti.capture import vault
+
             image = backend.grab(display, self.CAPTURE_MAX_EDGE)
+            # These pixels leave this machine for the brain and then for a model, so a
+            # password manager's window is blacked out here, before the encoder. The
+            # session's own capturer does this; a grab that skipped it would be a frame
+            # the vault could leave by.
+            image, note = vault.black_out_frame(image, display)
+            if note:
+                print(f"[drishti] password manager window: {'; '.join(note)}", flush=True)
             return encode_jpeg(image, self.CAPTURE_JPEG_QUALITY), image.width, image.height
 
         return grab

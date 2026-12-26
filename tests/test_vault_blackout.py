@@ -151,7 +151,9 @@ def _capturer() -> object:
 def test_the_capture_path_blacks_out_a_vault_window(monkeypatch) -> None:
     from drishti.capture import vault_windows
 
-    monkeypatch.setattr(vault_windows, "seen_windows", lambda: ([vault.SeenWindow((8, 8, 16, 16), "1Password.exe")], []))
+    monkeypatch.setattr(
+        vault_windows, "seen_windows", lambda: ([vault.SeenWindow((8, 8, 16, 16), "1Password.exe")], [])
+    )
     capturer = _capturer()
     out = capturer._black_out_vaults(Image.new("RGB", (64, 48), (30, 60, 90)))
     assert out.getpixel((12, 12)) == (0, 0, 0)
@@ -179,3 +181,109 @@ def test_an_enumeration_that_fails_is_a_note_and_not_silence(monkeypatch) -> Non
     capturer = _capturer()
     capturer._black_out_vaults(Image.new("RGB", (64, 48), (30, 60, 90)))
     assert capturer.vault_note and "could not look for password manager windows" in capturer.vault_note[0]
+
+
+# -- the one function every grab that leaves the machine must come through ---------
+
+
+class _Display:
+    """What the blackout needs from a display: where it starts and how wide it is."""
+
+    x = 0
+    y = 0
+    width_pt = 1000.0
+
+
+def test_a_vault_window_is_blacked_out_in_a_frame_that_leaves_the_machine(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """`vault.black_out_frame` is the rule, and every grab path calls it."""
+    from drishti.capture import vault_windows
+
+    monkeypatch.setattr(
+        vault_windows, "seen_windows", lambda: ([vault.SeenWindow((100, 100, 200, 100), "Bitwarden.exe")], [])
+    )
+    image = Image.new("RGB", (1000, 800), (255, 255, 255))
+    out, note = vault.black_out_frame(image, _Display())
+    assert note == []
+    assert out.getpixel((150, 150)) == (0, 0, 0), "the vault window is still readable"
+    assert out.getpixel((900, 700)) == (255, 255, 255), "the rest of the frame was blacked out too"
+
+
+def test_a_window_whose_process_cannot_be_read_is_said_out_loud(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from drishti.capture import vault_windows
+
+    monkeypatch.setattr(vault_windows, "seen_windows", lambda: ([], ["window 42: AccessDenied"]))
+    image = Image.new("RGB", (100, 100), (10, 20, 30))
+    out, note = vault.black_out_frame(image, _Display())
+    assert out is image
+    assert note == ["window 42: AccessDenied"], note
+
+
+def test_the_client_grabber_blacks_out_before_it_encodes(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The Python client's screen sender is a grab that leaves the machine."""
+    from drishti.client import app as client_app
+    from drishti.capture import backends, vault, vault_windows
+
+    monkeypatch.setattr(
+        vault_windows, "seen_windows", lambda: ([vault.SeenWindow((0, 0, 400, 400), "KeePassXC.exe")], [])
+    )
+
+    class _Backend:
+        name = "fake"
+
+        def grab(self, display: object, max_edge: int) -> Image.Image:
+            return Image.new("RGB", (400, 400), (255, 255, 255))
+
+    monkeypatch.setattr(backends, "make_backend", lambda *a, **k: _Backend())
+    monkeypatch.setattr("drishti.capture.displays.pick_display", lambda n: _Display())
+
+    client = client_app.Client.__new__(client_app.Client)
+    client.capture_display = 0
+    client._capture = None
+    grab = client._screen_grabber()
+    assert grab is not None
+    jpeg, width, height = grab()
+    assert (width, height) == (400, 400)
+    picture = Image.open(__import__("io").BytesIO(jpeg))
+    assert picture.getpixel((50, 50))[0] < 20, "the vault window reached the encoder"
+
+
+def test_the_answer_to_what_is_on_my_screen_blacks_out_the_vault(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """`screenanswer.current_frame` is the other grab that goes straight to a model."""
+    from drishti.capture import backends, vault, vault_windows
+    from drishti import screenanswer
+
+    monkeypatch.setattr(
+        vault_windows, "seen_windows", lambda: ([vault.SeenWindow((0, 0, 400, 400), "1Password.exe")], [])
+    )
+
+    class _Backend:
+        name = "fake"
+
+        def grab(self, display: object, max_edge: int) -> Image.Image:
+            return Image.new("RGB", (400, 400), (255, 255, 255))
+
+    monkeypatch.setattr(backends, "make_backend", lambda *a, **k: _Backend())
+    monkeypatch.setattr("drishti.capture.displays.pick_display", lambda n: _Display())
+
+    frame = screenanswer.current_frame()
+    assert frame is not None
+    picture = Image.open(__import__("io").BytesIO(frame.jpeg))
+    assert picture.getpixel((50, 50))[0] < 20, "the vault window reached the model"
+
+
+def test_the_vision_screen_source_blacks_out_the_vault(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """`vision.ScreenSource` is documented as the frame the model is handed."""
+    from drishti.capture import vault, vault_windows
+    from drishti.vision import ScreenSource
+
+    monkeypatch.setattr(
+        vault_windows, "seen_windows", lambda: ([vault.SeenWindow((0, 0, 400, 400), "LastPass.exe")], [])
+    )
+
+    class _Backend:
+        def grab(self, display: object, max_edge: int) -> Image.Image:
+            return Image.new("RGB", (400, 400), (255, 255, 255))
+
+    source = ScreenSource(backend=_Backend(), display=_Display())
+    image = source.grab()
+    assert image.getpixel((50, 50))[0] < 20, "the vault window reached the model"
