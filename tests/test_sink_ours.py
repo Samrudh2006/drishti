@@ -285,9 +285,14 @@ def error_from(sink_cls: Any, reply: Any) -> Any:
 
 @pytest.mark.parametrize("reply", [{}, {"ok": False}])
 def test_an_answer_that_says_no_is_a_refusal(reply: dict[str, Any]) -> None:
-    """The client answered, and the answer was not ok: a refusal, not silence."""
+    """The client answered, and the answer was not ok: a refusal, not silence.
+
+    Both sinks say so now. Until this change the engine's sink folded an answer that
+    said no together with no answer at all, and the two are not the same fact: a refusal
+    means the line did not run, silence means it may have.
+    """
     assert error_from(WireSink, reply) == "refused by the app"
-    assert error_from(ClientSink, reply) == "no acknowledgement", "the vendored sink still folds the two together"
+    assert error_from(ClientSink, reply) == "refused by the app"
 
 
 def test_a_silent_client_is_unknown_not_a_refusal() -> None:
@@ -295,7 +300,10 @@ def test_a_silent_client_is_unknown_not_a_refusal() -> None:
     from drishti.brain.loop import NO_ACKNOWLEDGEMENT
 
     assert error_from(WireSink, SILENT) == NO_ACKNOWLEDGEMENT
-    assert error_from(ClientSink, SILENT) == "no acknowledgement", "the vendored sink still folds the two together"
+    # The engine's sink used to answer "no acknowledgement" here, which every caller
+    # treats as a failure - so a slow ack sent the line again. It is the same outcome as
+    # the wire sink's now.
+    assert error_from(ClientSink, SILENT) == NO_ACKNOWLEDGEMENT
 
 
 def test_an_ack_without_a_client_time_reports_none() -> None:
