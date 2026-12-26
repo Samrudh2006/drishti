@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use drishti_client_core::fakes::{self, FakeHandles};
 use drishti_client_core::media;
-use drishti_client_core::privacy::{CaptureScope, TargetBinding};
+use drishti_client_core::privacy::{AppWindow, CaptureScope, TargetBinding};
 use drishti_client_core::tree::Node;
 use drishti_client_core::protocol::*;
 use drishti_client_core::safety::{ConfirmPolicy, Decision, UserEvent, UserEventKind};
@@ -996,4 +996,50 @@ fn an_element_line_says_whether_its_effect_was_seen() {
     let tally = c.tally();
     assert_eq!((tally.attempted, tally.posted, tally.changed), (1, 1, 1));
     assert_eq!((tally.refused, tally.unchanged, tally.unobservable), (0, 0, 0));
+}
+
+#[test]
+fn a_password_manager_window_is_blacked_out_of_a_full_screen_frame() {
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
+    c.cfg.vault_apps = vec!["1Password.exe".to_string()];
+    let other = TargetBinding { pid: 7, start_time: 5 };
+    *h.apps.borrow_mut() = vec![
+        AppWindow {
+            exe: "C:\\Windows\\explorer.exe".into(),
+            rect: [0.0, 0.0, 1280.0, 800.0],
+            owner: APP,
+        },
+        AppWindow {
+            exe: "C:\\Program Files\\1Password\\1Password.exe".into(),
+            rect: [100.0, 100.0, 800.0, 500.0],
+            owner: other,
+        },
+    ];
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect(ev::FRAME_META);
+    let plans = h.plans.borrow();
+    let plan = plans.last().expect("a grab");
+    assert_eq!(
+        plan.redact,
+        vec![[100.0, 100.0, 800.0, 500.0]],
+        "the plan let a password manager's window through"
+    );
+}
+
+#[test]
+fn a_private_frame_needs_no_blackout_because_it_holds_one_app() {
+    let (mut c, mut brain, h) = session(Mode::DryRun, true);
+    c.cfg.vault_apps = vec!["1Password.exe".to_string()];
+    *h.apps.borrow_mut() = vec![AppWindow {
+        exe: "C:\\Program Files\\1Password\\1Password.exe".into(),
+        rect: [100.0, 100.0, 800.0, 500.0],
+        owner: APP,
+    }];
+    assert!(c.capture_once().unwrap());
+    brain.expect("media");
+    brain.expect(ev::FRAME_META);
+    let plans = h.plans.borrow();
+    let plan = plans.last().expect("a grab");
+    assert_eq!(plan.redact, Vec::<[f64; 4]>::new(), "a private composite is one app's own windows");
 }

@@ -87,6 +87,39 @@ pub fn crop(src: &Image, origin: [f64; 2], region: [f64; 4]) -> Result<Image, St
     })
 }
 
+/// The frame with every rectangle in `rects` (global pixels) filled with
+/// opaque black. `origin` is where the frame's first pixel sits, which is the
+/// plan's region; a rectangle outside the frame is clamped to it, so a window
+/// hanging off the edge blackens only the part on the display.
+///
+/// This is the vault blackout. It runs after the dead-frame test, because a
+/// frame that is black because everything on it was redacted is not a broken
+/// capture, and before the encoder, because the pixels must not exist.
+pub fn blackout(src: &Image, origin: [f64; 4], rects: &[[f64; 4]]) -> Image {
+    if rects.is_empty() {
+        return src.clone();
+    }
+    let mut out = src.clone();
+    let width = out.width as usize;
+    for r in rects {
+        let local = [r[0] - origin[0], r[1] - origin[1], r[2], r[3]];
+        let Some([x, y, w, h]) = clamp_rect(local, out.width, out.height) else {
+            continue;
+        };
+        for row in y..y + h {
+            let start = (row as usize * width + x as usize) * 4;
+            let end = start + w as usize * 4;
+            for px in out.data[start..end].as_chunks_mut::<4>().0 {
+                px[0] = 0;
+                px[1] = 0;
+                px[2] = 0;
+                px[3] = 255;
+            }
+        }
+    }
+    out
+}
+
 /// One captured window of the target: its pixels and where they sit
 /// (global pixels, top-left), and the parts of it the plan keeps.
 pub struct Layer<'a> {
@@ -554,5 +587,30 @@ mod tests {
         ladder.grab().unwrap(); // the top is tried first again, and works
         assert_eq!(ladder.stats().rungs[0].attempts, 2);
         assert_eq!(ladder.current(), "top");
+    }
+
+    fn pixel(img: &Image, x: u32, y: u32) -> [u8; 4] {
+        let i = (y as usize * img.width as usize + x as usize) * 4;
+        [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]
+    }
+
+    #[test]
+    fn a_blackout_paints_exactly_the_rects_it_is_given() {
+        // A 16x12 white frame whose top-left pixel is at (100, 200) on screen.
+        let img = solid(16, 12, 255, 255, 255);
+        let out = blackout(&img, [100.0, 200.0, 16.0, 12.0], &[[104.0, 204.0, 4.0, 4.0]]);
+        assert_eq!(pixel(&out, 5, 5), [0, 0, 0, 255], "inside the rect");
+        assert_eq!(pixel(&out, 4, 4), [255, 255, 255, 255], "one pixel outside it");
+        assert_eq!(pixel(&out, 8, 8), [255, 255, 255, 255], "past its far edge");
+        // Nothing to redact is the frame itself, unchanged.
+        assert_eq!(blackout(&img, [100.0, 200.0, 16.0, 12.0], &[]), img);
+        // A window hanging off the display blacks only the part on it, from
+        // either edge.
+        let past = blackout(&img, [100.0, 200.0, 16.0, 12.0], &[[110.0, 200.0, 100.0, 12.0]]);
+        assert_eq!(pixel(&past, 15, 5), [0, 0, 0, 255], "the part past the right edge");
+        assert_eq!(pixel(&past, 9, 5), [255, 255, 255, 255], "the part before it");
+        let before = blackout(&img, [100.0, 200.0, 16.0, 12.0], &[[90.0, 200.0, 15.0, 12.0]]);
+        assert_eq!(pixel(&before, 0, 0), [0, 0, 0, 255], "the part inside the left edge");
+        assert_eq!(pixel(&before, 5, 0), [255, 255, 255, 255], "the part after it");
     }
 }

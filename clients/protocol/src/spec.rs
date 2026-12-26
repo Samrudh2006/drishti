@@ -26,6 +26,7 @@ pub const CAPABILITIES: &[&str] = &[
     "routines",
     "selection.read",
     "selection.replace",
+    "vault.redact",
 ];
 pub const CLIENT_ERRORS: &[&str] = &[
     "stale_target",
@@ -1499,6 +1500,13 @@ pub const DEFS: &[Def] = &[
                 name: "session",
                 description: None,
                 schema: "{\"type\":\"string\"}",
+            },
+            Prop {
+                name: "vault_apps",
+                description: Some(
+                    "Executables the brain keeps off every frame: a top-level window of one of these is blacked out by the client before the frame is encoded, in both capture scopes. Sent only to a client whose session.create capabilities include vault.redact, so a client that does not understand the field never receives it.",
+                ),
+                schema: "{\"items\":{\"type\":\"string\"},\"type\":[\"array\",\"null\"]}",
             },
             Prop {
                 name: "voice_local",

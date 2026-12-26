@@ -22,6 +22,7 @@ fn plan() -> CapturePlan {
         region: [0.0, 0.0, 640.0, 480.0],
         keep: Some(vec![[0.0, 0.0, 640.0, 480.0]]),
         windows: Some(1),
+        redact: Vec::new(),
     }
 }
 
