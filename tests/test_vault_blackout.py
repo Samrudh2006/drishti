@@ -236,6 +236,10 @@ def test_the_client_grabber_blacks_out_before_it_encodes(monkeypatch) -> None:  
     monkeypatch.setattr(backends, "make_backend", lambda *a, **k: _Backend())
     monkeypatch.setattr("drishti.capture.displays.pick_display", lambda n: _Display())
 
+    # The packaged Windows client captures in Rust, so this Python grabber is the
+    # one an off-Windows install uses. What it does with the pixels is the same
+    # on every platform, so the assertion runs wherever the test does.
+    monkeypatch.setattr(client_app.sys, "platform", "linux")
     client = client_app.Client.__new__(client_app.Client)
     client.capture_display = 0
     client._capture = None
