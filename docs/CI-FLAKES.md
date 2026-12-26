@@ -141,3 +141,15 @@ All three of the above are a runner problem *and* leave the test's own claim
 unproven. A real failure names a test, an assertion, and a value that contradicts
 it. When in doubt: read the assertion, not the step name, and not the sentence
 beside it.
+
+## A docs-only merge to main has no ci run at all
+
+`ci.yml` ignores `docs/**` and `tests/site/snapshots/**` on push to main, on purpose: a
+docs-only push used to start the full suite on main, ci queues rather than cancels
+there, and four docs pushes in forty minutes on 19 December cost four full runs and
+every landing window in that hour. The website workflow owns docs instead.
+
+So a merge commit that touched only docs has green checks and **no ci among them**. That
+is not a pass and it is not a missing run: it is the path filter doing what its comment
+says. When reading a main merge later, check that ci actually ran for that head before
+treating the absence as anything.
