@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use drishti_client_core::backend::{Capture, Frame, Seen};
-use drishti_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{AppWindow, CapturePlan, TargetBinding, WindowInfo};
 use drishti_client_core::protocol::DisplayInfo;
 use drishti_client_core::screen::{self, Image, Layer};
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
@@ -354,6 +354,32 @@ impl Capture for WinCapture {
         probe::windows().into_iter().map(|(_, w)| w).collect()
     }
 
+    /// Visible top-level windows with the executable that owns each one.
+    ///
+    /// This is what the brain's vault list is matched against. A window whose
+    /// process cannot be opened is left out and so is not blacked out: the
+    /// blackout is a rectangle, and a rectangle needs a window the client can
+    /// see the owner of. (`probe::image_path` answers None for a process the
+    /// client may not query, which on Windows means a protected process that
+    /// is not drawing an ordinary window either.)
+    fn app_windows(&self) -> Vec<AppWindow> {
+        let mut out = Vec::new();
+        for (_, info) in probe::windows() {
+            if !info.on_screen {
+                continue;
+            }
+            let Some(exe) = probe::image_path(info.owner.pid) else {
+                continue;
+            };
+            out.push(AppWindow {
+                exe,
+                rect: info.rect,
+                owner: info.owner,
+            });
+        }
+        out
+    }
+
     fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {
         let Some(keep) = &plan.keep else {
             // Full screen: the monitor, cropped to the plan's region, and
@@ -364,6 +390,10 @@ impl Capture for WinCapture {
             if let Some(dead) = screen::dead(&img) {
                 return Err(format!("capture: {}", dead.why()));
             }
+            // After the dead-frame test: a frame that is black because a
+            // password manager filled it is not a broken capture, and the
+            // blackout has to happen before the encoder, not after.
+            let img = screen::blackout(&img, plan.region, &plan.redact);
             return self.encode(img, None);
         };
         // Private mode: only the bound instance's own windows, each from its

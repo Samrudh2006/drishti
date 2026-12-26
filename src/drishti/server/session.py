@@ -408,6 +408,21 @@ def _is_loopback(ws: Any) -> bool:
     return host in ("127.0.0.1", "::1", "localhost", "0.0.0.0", "::")
 
 
+def vault_apps_for(capabilities: set[str]) -> dict[str, list[str]]:
+    """What session.created carries about password manager windows.
+
+    The list is the brain's: one place owns which applications count, and the
+    client applies it rather than keeping a second copy that can drift. Only a
+    client that advertises `vault.redact` is sent it, because a client that does
+    not know the field would refuse the handshake it arrives in.
+    """
+    if "vault.redact" not in capabilities:
+        return {}
+    from drishti.capture import vault
+
+    return {"vault_apps": sorted(vault.executable_names())}
+
+
 class Session:
     def __init__(self, cfg: Any, ws: Any = None, controls: Any = None, *, scripted_no_confirm: bool = False) -> None:
         self.ws = ws
@@ -868,6 +883,7 @@ class Session:
             # "your voice stays on this Mac" only when its brain reports this.
             voice_local=voice_stays_local(self.cfg),
             **({"routines": True} if "routines" in self.capabilities else {}),
+            **vault_apps_for(self.capabilities),
         )
         await self.emit("computer.label.updated", label=self.status)
         if (

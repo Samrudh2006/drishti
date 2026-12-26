@@ -149,7 +149,8 @@ fn a_window_on_the_second_monitor_is_placed_by_that_monitors_origin() {
             region,
             keep: None,
             windows: None,
-        };
+            redact: Vec::new(),
+    };
         capture
             .grab_canvas(1, &plan)
             .unwrap_or_else(|e| panic!("capture of {region:?}: {e}"))

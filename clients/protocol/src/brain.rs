@@ -35,6 +35,11 @@ pub struct SessionCreated {
     /// Speech-to-text runs on this machine, so Live is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_local: Option<bool>,
+    /// The executables whose windows must not appear in a frame: the brain's
+    /// own list, sent only to a client that advertises `vault.redact`. The
+    /// client blacks those windows out and never invents the list itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault_apps: Option<Vec<String>>,
 }
 
 /// `computer.label.updated`: what the client shows while a task runs.

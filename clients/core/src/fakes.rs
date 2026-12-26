@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::backend::{Accessibility, AxAction, Backends, Capture, Frame, Input};
 use crate::effect::Observed;
 use crate::plan::{Held, PlannedEvent};
-use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use crate::privacy::{AppWindow, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::tree::Node;
 use crate::protocol::{AxElement, DisplayInfo, Mode};
 
@@ -20,6 +20,12 @@ pub const FIXTURE_SIZE: [u32; 2] = [1280, 800];
 pub struct FakeCapture {
     pub display: DisplayInfo,
     pub windows: Vec<WindowInfo>,
+    /// What `app_windows` answers: the windows with the executables that own
+    /// them, which is what the vault blackout filters.
+    pub apps: Rc<RefCell<Vec<AppWindow>>>,
+    /// Every plan a grab was given, so a test can read what the session asked
+    /// to be blacked out.
+    pub plans: Rc<RefCell<Vec<CapturePlan>>>,
     /// The owner the next frames report (Private mode). None = full screen.
     pub owner: Option<TargetBinding>,
     pub grabs: Rc<RefCell<u32>>,
@@ -36,6 +42,8 @@ impl FakeCapture {
                 origin: [0.0, 0.0],
             },
             windows: Vec::new(),
+            apps: Rc::new(RefCell::new(Vec::new())),
+            plans: Rc::new(RefCell::new(Vec::new())),
             owner: None,
             grabs: Rc::new(RefCell::new(0)),
         }
@@ -63,8 +71,12 @@ impl Capture for FakeCapture {
     fn windows(&self) -> Vec<WindowInfo> {
         self.windows.clone()
     }
+    fn app_windows(&self) -> Vec<AppWindow> {
+        self.apps.borrow().clone()
+    }
     fn grab(&mut self, _display: u32, plan: &CapturePlan) -> Result<Frame, String> {
         *self.grabs.borrow_mut() += 1;
+        self.plans.borrow_mut().push(plan.clone());
         // The fixture stands in for whatever the plan allows; Private-mode
         // frames report the owner the test set.
         let owner = if plan.keep.is_some() { self.owner } else { None };
@@ -224,6 +236,11 @@ pub struct FakeHandles {
     pub released: Rc<RefCell<Vec<Vec<String>>>>,
     pub fail_after: Rc<RefCell<Option<usize>>>,
     pub alive: Rc<RefCell<HashMap<u32, u64>>>,
+    /// The windows with the executables that own them, as `app_windows` sees
+    /// them: set this to say a password manager is on screen.
+    pub apps: Rc<RefCell<Vec<AppWindow>>>,
+    /// Every capture plan a grab was given, in order.
+    pub plans: Rc<RefCell<Vec<CapturePlan>>>,
 }
 
 /// Fake backends. `target` makes the fake capture report frames from that
@@ -253,6 +270,8 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
         released: input.released.clone(),
         fail_after: input.fail_after.clone(),
         alive: probe.alive.clone(),
+        apps: capture.apps.clone(),
+        plans: capture.plans.clone(),
     };
     (
         Backends {

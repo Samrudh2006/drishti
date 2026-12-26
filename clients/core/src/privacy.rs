@@ -47,6 +47,46 @@ impl CaptureScope {
     }
 }
 
+/// A top-level window with the executable that owns it: what the client needs
+/// to keep a password manager off a frame. The brain sends the names, the OS
+/// reports the paths, and the comparison happens in [`is_vault_exe`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppWindow {
+    pub exe: String,
+    pub rect: [f64; 4],
+    pub owner: TargetBinding,
+}
+
+/// Is this executable path one of the names the brain keeps off a frame?
+///
+/// On the last path component, case-insensitively: the brain sends names
+/// (`1Password.exe`), the OS reports full paths, and a file called
+/// `bitwarden-notes.txt` is not Bitwarden.
+pub fn is_vault_exe(path: &str, names: &[String]) -> bool {
+    let leaf = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    names.iter().any(|n| n.eq_ignore_ascii_case(leaf))
+}
+
+/// The parts of a frame that must be black before it leaves the client: every
+/// window of one of `names` that is on `region`, clipped to it.
+///
+/// Full screen only. A Private-mode frame is composited from the bound app's
+/// own windows and nothing else, so a password manager cannot be in it unless
+/// the person bound the session to that app, which is a request to share the
+/// app they chose. The scope decides which rule applies; this function is the
+/// full-screen one.
+pub fn vault_rects(windows: &[AppWindow], names: &[String], region: [f64; 4]) -> Vec<[f64; 4]> {
+    if names.is_empty() {
+        return Vec::new();
+    }
+    windows
+        .iter()
+        .filter(|w| is_vault_exe(&w.exe, names))
+        .filter_map(|w| intersect(w.rect, region))
+        .filter(|r| r[2] > 0.0 && r[3] > 0.0)
+        .collect()
+}
+
 /// A top-level window as the OS lists it, rect in global points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowInfo {
@@ -63,6 +103,11 @@ pub struct CapturePlan {
     pub keep: Option<Vec<[f64; 4]>>,
     /// Private mode: number of the target's windows in the frame.
     pub windows: Option<u32>,
+    /// Windows to black out of the frame before it is encoded (global points,
+    /// clipped to `region`): the brain's vault list, applied in both scopes.
+    /// Empty when the brain sent no list, the platform cannot name window
+    /// executables, or no such window is on the display.
+    pub redact: Vec<[f64; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +161,7 @@ pub fn plan_capture(
                 region: display_bounds,
                 keep: None,
                 windows: None,
+                redact: Vec::new(),
             });
         }
         CaptureScope::Private { binding, .. } => *binding,
@@ -139,6 +185,7 @@ pub fn plan_capture(
     let region = intersect([x1 - p, y1 - p, x2 - x1 + 2.0 * p, y2 - y1 + 2.0 * p], display_bounds)
         .ok_or(Refusal::NoTargetWindow)?;
     Ok(CapturePlan {
+        redact: Vec::new(),
         region,
         windows: Some(mine.len() as u32),
         keep: Some(mine),
@@ -426,5 +473,43 @@ mod tests {
         assert!(!g.allow(None, &alive), "unknown owner");
         let mut g = FrameGuard::new(&CaptureScope::FullScreen { display: 1 });
         assert!(g.allow(None, &Probe(None)));
+    }
+
+    fn app(exe: &str, rect: [f64; 4]) -> AppWindow {
+        AppWindow {
+            exe: exe.to_string(),
+            rect,
+            owner: OTHER,
+        }
+    }
+
+    #[test]
+    fn the_vault_list_matches_an_executable_name_not_a_substring() {
+        let names = vec!["1Password.exe".to_string(), "KeePassXC.exe".to_string()];
+        assert!(is_vault_exe("C:\\Program Files\\1Password\\1Password.exe", &names));
+        assert!(is_vault_exe("1password.EXE", &names), "case is not a difference");
+        assert!(!is_vault_exe("C:\\Users\\me\\bitwarden-notes.txt", &names));
+        assert!(!is_vault_exe("C:\\Program Files\\1Password\\helper.exe", &names));
+        assert!(!is_vault_exe("C:\\Tools\\KeePassXC.exe", &[]), "no list, no match");
+    }
+
+    #[test]
+    fn a_vault_window_on_the_display_is_the_rect_to_black_out() {
+        let names = vec!["1Password.exe".to_string()];
+        let region = [0.0, 0.0, 1920.0, 1080.0];
+        let windows = [
+            app("C:\\Windows\\explorer.exe", [0.0, 0.0, 1920.0, 1080.0]),
+            app("C:\\Program Files\\1Password\\1Password.exe", [100.0, 100.0, 800.0, 600.0]),
+        ];
+        assert_eq!(vault_rects(&windows, &names, region), vec![[100.0, 100.0, 800.0, 600.0]]);
+        // A window hanging off the display blacks out the part on it, and one
+        // entirely off it blacks out nothing.
+        let off = [app("1Password.exe", [1800.0, 1000.0, 400.0, 400.0])];
+        assert_eq!(vault_rects(&off, &names, region), vec![[1800.0, 1000.0, 120.0, 80.0]]);
+        let gone = [app("1Password.exe", [-900.0, 100.0, 400.0, 400.0])];
+        assert_eq!(vault_rects(&gone, &names, region), Vec::<[f64; 4]>::new());
+        // A second display's vault window is not in this display's frame.
+        let other = [app("1Password.exe", [1920.0, 100.0, 400.0, 400.0])];
+        assert_eq!(vault_rects(&other, &names, region), Vec::<[f64; 4]>::new());
     }
 }
