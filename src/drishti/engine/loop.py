@@ -28,6 +28,8 @@ from .gate import ChangeCheck, Frame, needs_decision
 from .repair import Repairs
 from .settle import FLOOR_MS, INTERVAL_MS, SETTLE_CAP_MS, Settled, settle, settled_after
 
+from drishti.brain import returnrule
+
 from . import naming
 
 # How long a claim is re-checked after the work was sent, before the run ends unverified.
@@ -597,6 +599,7 @@ class EngineLoop:
         decide: Decide,
         execute: Execute,
         control_of: Callable[[Any], str | None] | None = None,
+        focus_role: Callable[[], str | None] | None = None,
         min_area: float = 0.004,
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
@@ -627,6 +630,12 @@ class EngineLoop:
         # on a point rather than a control. Supplied by the adapter so the repeat guard
         # keys on the same resolution the press uses (see `repeat_key`).
         self.control_of = control_of
+        # The role of the element the client says has focus, or None when nothing can be
+        # named. Read only for a press of Return: the rule for what Return does needs to
+        # know whether the field owns its own submit (brain/returnrule.py). A caller that
+        # supplies nothing keeps the old behaviour for every line but Return, which is
+        # then treated as "nothing can be named" - the safe direction.
+        self.focus_role = focus_role
         # Whether the screen has changed since the last action, as the caller can
         # see it: True, False, or None when it cannot tell (no newer frame arrived).
         # None is not a pass and not a change - a done on an unreadable screen ends
@@ -1062,6 +1071,32 @@ class EngineLoop:
                         steps += 1
                         run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
                         continue
+                    if decision.verb == "press" and "return" in decision.keys:
+                        # What Return does is decided rather than guessed: pressed where
+                        # the focused field owns its own submit, named as a control
+                        # otherwise, and honoured as asked when the task said Return.
+                        # Refused here, before the line joins this turn's actions, because
+                        # a line that was never sent is not an action the screen can be
+                        # judged on - and `turn_lines` is left alone, so this is not a
+                        # refused turn that ends the run: the planner is told which
+                        # control to click and the task carries on by that route.
+                        role = self.focus_role() if self.focus_role is not None else None
+                        about_return = returnrule.decides(role, explicit=returnrule.says_return(task))
+                        if about_return.action == returnrule.NAME_THE_CONTROL:
+                            steps += 1
+                            run.steps.append(Step(steps, decision.summary(), False, False, about_return.reason))
+                            run.said.append(about_return.reason)
+                            if self.log is not None:
+                                self.log(f"return gated: {about_return.reason}")
+                            continue
+                        if self.log is not None:
+                            # Which of the two happened is in the trace, so a Return that
+                            # went out on the user's own words can be told from one the
+                            # field allowed.
+                            self.log(
+                                f"return {'explicit' if about_return.action == returnrule.EXPLICIT else 'allowed'}: "
+                                f"{about_return.reason}"
+                            )
                     if decision.verb != "done":
                         # Every action this turn, keyed on the line and on where it will
                         # land, so a stroke that starts somewhere else is not the same

@@ -1465,6 +1465,20 @@ class OurBrain:
         focus = reader() if callable(reader) else None
         return True, focus
 
+    def _focus_role(self) -> str | None:
+        """The role of the element the client says has focus, or None.
+
+        Read only for a press of Return, where the rule asks whether the field owns its
+        own submit (brain/returnrule.py). None means "nothing can be named", which the
+        rule treats as not a submit - the safe direction, and the one that sends the
+        planner to the button instead.
+        """
+        _reports, focus = self._reported_focus()
+        if isinstance(focus, Mapping):
+            role = focus.get("role") or focus.get("ax_role")
+            return str(role) if role else None
+        return None
+
     def _named_control(self, element: int) -> Any:
         """The control the line named, in the terms a focus report is compared on."""
         rows = self._rows()
@@ -2349,6 +2363,7 @@ class OurBrain:
             # lookup that decides the press (`_nameable_under`), so one physical press
             # cannot have two keys.
             control_of=self._control_key,
+            focus_role=self._focus_role,
             min_area=self._min_area(),
             # The mode's own cap, which the session and the CLI both put on the config
             # through `Config.turns_for`. The fallback is the product's default and not
