@@ -2,9 +2,13 @@
 
 The authorisation this tests, from the harvest lane: three ask classes, one
 ask-once class, and two refusals. The acceptance standard is a count, not a catch:
-an ordinary task prompts zero times, a task that sends one message prompts once,
-and filling a form prompts once rather than once per keystroke. A hook that fires
-often is a hook that teaches people to click Yes without reading.
+a task that sends one message prompts once, and filling a form prompts once rather
+than once per keystroke. A hook that fires often is a hook that teaches people to
+click Yes without reading.
+
+One line in an ordinary task does ask, and it is not a provenance question: an
+email address typed into a page leaves the machine (engine/pii.py, its own rule and
+its own file). The counts below say so by name rather than leaving it out.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from typing import Any
 import pytest
 
 from drishti.engine.commands import Command
-from drishti.engine.safety import PROVENANCE_CONFIRM, SafetyGate
+from drishti.engine.safety import PII_CONFIRM, PROVENANCE_CONFIRM, SafetyGate
 
 SEND = "pressing {name!r} sends what is here"
 DESTROY = "pressing {name!r} deletes or closes something that may not come back"
@@ -75,8 +79,7 @@ def ordinary_task() -> list[tuple[Command, dict[str, Any]]]:
         (Command("scroll", {"dy": 3}, "scroll 3"), {}),
         (Command("type", {"text": "quarterly report"}, 'type "quarterly report"'), {"targets": [search]}),
         (Command("press", {"keys": ["return"]}, "press return"), {"targets": [search]}),
-        (Command("el_press", {"element": button("Search", "AXButton")}, "press #9"),
-         {"targets": [button("Search")]}),
+        (Command("el_press", {"element": button("Search", "AXButton")}, "press #9"), {"targets": [button("Search")]}),
         (Command("say", {"text": "done"}, 'say "done"'), {}),
     ]
 
@@ -124,13 +127,27 @@ def test_filling_a_form_prompts_once_rather_than_once_per_keystroke() -> None:
         check(built, Command("type", {"text": text}, f'type "{text}"'), targets=[row])
         check(built, Command("press", {"keys": ["tab"]}, "press tab"), targets=[row])
     check(built, Command("press", {"keys": ["return"]}, "press return"), targets=[third])
-    assert len(asked.asked) == 1, asked.asked
+    # Two questions, and neither is a keystroke: the address being typed leaves the
+    # machine (PII, its own rule) and the Return sends the note. Seven lines, two
+    # questions, both about a whole action rather than a key.
+    assert [code for _, _, code in asked.asked] == [PII_CONFIRM, PROVENANCE_CONFIRM], asked.asked
 
 
-@pytest.mark.parametrize("name, reason", [("Close", DESTROY), ("Overwrite", DESTROY), ("Discard", DESTROY),
-                                          ("Apply", SEND), ("Comment", SEND), ("Share", SEND),
-                                          ("Book", MONEY), ("Subscribe", MONEY), ("Confirm order", MONEY),
-                                          ("Place bid", MONEY)])
+@pytest.mark.parametrize(
+    "name, reason",
+    [
+        ("Close", DESTROY),
+        ("Overwrite", DESTROY),
+        ("Discard", DESTROY),
+        ("Apply", SEND),
+        ("Comment", SEND),
+        ("Share", SEND),
+        ("Book", MONEY),
+        ("Subscribe", MONEY),
+        ("Confirm order", MONEY),
+        ("Place bid", MONEY),
+    ],
+)
 def test_each_class_asks_on_its_own_control(name: str, reason: str) -> None:
     built, asked = gate()
     check(built, click(), targets=[button(name)])
@@ -151,8 +168,11 @@ def test_a_class_asks_every_time_and_only_the_keystroke_asks_once() -> None:
 
 def test_a_password_field_is_refused_and_never_asked() -> None:
     built, asked = gate()
-    verdict = check(built, Command("type", {"text": "hunter2"}, 'type "hunter2"'),
-                    targets=[{"role": "AXTextField", "title": "Password", "is_password": True}])
+    verdict = check(
+        built,
+        Command("type", {"text": "hunter2"}, 'type "hunter2"'),
+        targets=[{"role": "AXTextField", "title": "Password", "is_password": True}],
+    )
     assert verdict.action == "deny"
     assert asked.asked == []
 
@@ -199,8 +219,9 @@ def test_the_gate_is_on_by_default_and_can_be_turned_off() -> None:
 
 def test_a_refusal_is_not_a_prompt_even_when_the_answer_would_be_yes() -> None:
     built, asked = gate(approve=True)
-    verdict = check(built, Command("type", {"text": "x"}, 'type "x"'),
-                    targets=[{"role": "AXTextField", "title": "CVV"}])
+    verdict = check(
+        built, Command("type", {"text": "x"}, 'type "x"'), targets=[{"role": "AXTextField", "title": "CVV"}]
+    )
     assert verdict.action == "deny" and "credential" in verdict.reason
     assert asked.asked == []
 
@@ -245,21 +266,24 @@ def test_the_prompt_text_names_the_control_and_the_action(monkeypatch: pytest.Mo
 
     session = Pill()
     command = Command("click", {"x": 10, "y": 10}, "click 10 10")
-    verdict = Verdict("confirm", "pressing 'Close' deletes or closes something that may not come back",
-                      code=PROVENANCE_CONFIRM)
+    verdict = Verdict(
+        "confirm", "pressing 'Close' deletes or closes something that may not come back", code=PROVENANCE_CONFIRM
+    )
     asyncio.run(confirmwire.ask(session, command, verdict, set()))
     [asked] = session.asked
     assert asked["kind"] == "confirm.request"
     assert "Close" in asked["summary"] and "deletes or closes" in asked["summary"]
 
 
-def test_a_multi_step_task_across_apps_prompts_zero_times() -> None:
+def test_a_multi_step_task_across_apps_asks_only_about_the_address() -> None:
     """The same count, on a task shaped like the ones people actually ask for.
 
     Open an app, switch windows, search, type, tab between fields, scroll, finish. None
-    of that commits anything, so none of it may ask. A `copy` in the middle of it is the
-    one line that does ask, and `test_the_copy_step_is_the_one_question_in_an_ordinary_task`
-    holds that count instead.
+    of that commits anything, and one line does ask: the email address being typed into
+    a page leaves the machine and cannot be taken back (its own rule, in
+    test_typing_personal_data_asks.py). Everything around it is silent - which is the
+    count this test exists for. A `copy` in the middle of it asks too, and
+    `test_the_copy_step_is_the_one_question_in_an_ordinary_task` holds that one.
     """
     built, asked = gate()
     search = {"n": 9, "role": "AXSearchField", "title": "Search", "x": 10, "y": 10, "w": 200, "h": 20}
@@ -282,4 +306,4 @@ def test_a_multi_step_task_across_apps_prompts_zero_times() -> None:
     ]
     for command, kwargs in steps:
         check(built, command, **kwargs)
-    assert asked.asked == [], asked.asked
+    assert [(raw, code) for raw, _, code in asked.asked] == [('type "sam@example.com"', PII_CONFIRM)], asked.asked
