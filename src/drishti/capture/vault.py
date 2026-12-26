@@ -80,6 +80,59 @@ def is_vault_app(executable: str) -> bool:
     return leaf.lower() in executable_names()
 
 
+@dataclass(frozen=True)
+class SeenWindow:
+    """A window as the platform reported it: where it is, and which executable owns it."""
+
+    rect: tuple[int, int, int, int]  # (x, y, width, height) in screen pixels
+    executable: str = ""
+
+
+def vault_rects(windows: list[SeenWindow]) -> tuple[list[tuple[int, int, int, int]], list[str]]:
+    """The rectangles of the windows that are vault applications, and what went wrong.
+
+    Returns the rects to black out and one line per window whose executable could not be
+    read. The second list is the point of the function: a window we cannot name is a
+    window we cannot rule out, and the caller says so rather than treating it as safe.
+    """
+    rects: list[tuple[int, int, int, int]] = []
+    problems: list[str] = []
+    for window in windows:
+        if not window.executable:
+            x, y, width, height = window.rect
+            problems.append(f"a window at {x},{y} {width}x{height} has no readable executable")
+            continue
+        if is_vault_app(window.executable):
+            rects.append(window.rect)
+    return rects, problems
+
+
+def picture_rects(
+    rects: list[tuple[int, int, int, int]], origin: tuple[float, float], picture_width: int, screen_width: float
+) -> list[tuple[int, int, int, int]]:
+    """Screen rectangles in the pixels of a downscaled frame.
+
+    `origin` is where the captured display starts in screen coordinates, and the frame
+    has been scaled to `picture_width` from `screen_width`. A window that is not on this
+    display lands outside the frame, which `black_out` then ignores.
+    """
+    if screen_width <= 0 or picture_width <= 0:
+        return []
+    k = picture_width / screen_width
+    ox, oy = origin
+    out: list[tuple[int, int, int, int]] = []
+    for x, y, width, height in rects:
+        out.append(
+            (
+                round((x - ox) * k),
+                round((y - oy) * k),
+                round((x - ox + width) * k),
+                round((y - oy + height) * k),
+            )
+        )
+    return out
+
+
 def black_out(image: Image.Image, rects: list[tuple[int, int, int, int]]) -> Image.Image:
     """The same frame with every rectangle filled in black.
 

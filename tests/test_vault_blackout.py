@@ -90,3 +90,92 @@ def test_an_explicit_exclusion_joins_the_vault_list() -> None:
     assert "com.example.thing" in combined
     assert set(vault.bundle_ids()) <= set(combined)
     assert vault.default_excludes(None) == sorted(set(vault.bundle_ids()))
+
+
+def test_a_vault_window_is_a_rectangle_and_an_unreadable_window_is_a_problem() -> None:
+    seen = [
+        vault.SeenWindow((10, 20, 100, 200), "C:\\Program Files\\1Password\\1Password.exe"),
+        vault.SeenWindow((300, 20, 100, 200), "notepad.exe"),
+        vault.SeenWindow((0, 0, 50, 50), ""),
+    ]
+    rects, problems = vault.vault_rects(seen)
+    assert rects == [(10, 20, 100, 200)]
+    assert len(problems) == 1 and "no readable executable" in problems[0]
+
+
+def test_screen_rectangles_become_picture_rectangles_at_the_frame_scale() -> None:
+    # A 3840-wide display captured into a 1280-wide frame: everything is a third.
+    got = vault.picture_rects([(300, 60, 300, 120)], (0.0, 0.0), 1280, 3840)
+    assert got == [(100, 20, 200, 60)]
+
+
+def test_a_display_that_starts_left_of_the_origin_maps_its_windows_correctly() -> None:
+    got = vault.picture_rects([(-1920 + 100, 50, 200, 100)], (-1920.0, 0.0), 1920, 1920)
+    assert got == [(100, 50, 300, 150)]
+
+
+def test_a_window_on_another_display_lands_outside_the_frame_and_is_ignored() -> None:
+    rects = vault.picture_rects([(5000, 50, 200, 100)], (0.0, 0.0), 1280, 3840)
+    frame = Image.new("RGB", (1280, 720), (255, 255, 255))
+    out = vault.black_out(frame, rects)
+    assert out.tobytes() == frame.tobytes()
+
+
+def test_a_zero_width_display_maps_to_nothing_rather_than_dividing_by_zero() -> None:
+    assert vault.picture_rects([(0, 0, 10, 10)], (0.0, 0.0), 1280, 0) == []
+
+
+# --- the capture path uses it -------------------------------------------------
+
+
+class _Backend:
+    name = "still"
+
+    def grab(self, display: object, max_edge: int) -> Image.Image:  # pragma: no cover - not called
+        return Image.new("RGB", (64, 48), (30, 60, 90))
+
+
+class _Clock:
+    def now(self) -> float:
+        return 1.0
+
+
+def _capturer() -> object:
+    from drishti.capture.capturer import Capturer
+    from drishti.engine.types import DisplayGeometry
+
+    display = DisplayGeometry(display_id=1, x=0.0, y=0.0, width_pt=64.0, height_pt=48.0, scale=1.0, is_main=True)
+    return Capturer(_Backend(), display, _Clock(), fps=50.0)
+
+
+def test_the_capture_path_blacks_out_a_vault_window(monkeypatch) -> None:
+    from drishti.capture import vault_windows
+
+    monkeypatch.setattr(vault_windows, "seen_windows", lambda: ([vault.SeenWindow((8, 8, 16, 16), "1Password.exe")], []))
+    capturer = _capturer()
+    out = capturer._black_out_vaults(Image.new("RGB", (64, 48), (30, 60, 90)))
+    assert out.getpixel((12, 12)) == (0, 0, 0)
+    assert out.getpixel((1, 1)) == (30, 60, 90)
+    assert capturer.vault_note == []
+
+
+def test_a_window_whose_process_could_not_be_read_is_said_out_loud(monkeypatch) -> None:
+    from drishti.capture import vault_windows
+
+    monkeypatch.setattr(vault_windows, "seen_windows", lambda: ([vault.SeenWindow((8, 8, 16, 16), "")], []))
+    capturer = _capturer()
+    out = capturer._black_out_vaults(Image.new("RGB", (64, 48), (30, 60, 90)))
+    assert out.tobytes() == Image.new("RGB", (64, 48), (30, 60, 90)).tobytes(), "nothing to black out"
+    assert any("no readable executable" in note for note in capturer.vault_note)
+
+
+def test_an_enumeration_that_fails_is_a_note_and_not_silence(monkeypatch) -> None:
+    from drishti.capture import vault_windows
+
+    def boom() -> object:
+        raise RuntimeError("the enumeration itself failed")
+
+    monkeypatch.setattr(vault_windows, "seen_windows", boom)
+    capturer = _capturer()
+    capturer._black_out_vaults(Image.new("RGB", (64, 48), (30, 60, 90)))
+    assert capturer.vault_note and "could not look for password manager windows" in capturer.vault_note[0]
