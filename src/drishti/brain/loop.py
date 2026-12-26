@@ -46,8 +46,14 @@ from drishti.engine.provider.base import Message, Provider, images_for, sees_ima
 from drishti.engine.provider.errors import ending
 from drishti.engine.provenance import Source
 from drishti.engine.safety import (
-    AUTO_APPROVAL, AX_FOCUS_FAILED, FOCUS_KEYS, MODIFIER_KEYS, SafetyGate, Verdict,
-    leaves_field_at, restrict_approved_command,
+    AUTO_APPROVAL,
+    AX_FOCUS_FAILED,
+    FOCUS_KEYS,
+    MODIFIER_KEYS,
+    SafetyGate,
+    Verdict,
+    leaves_field_at,
+    restrict_approved_command,
 )
 from drishti.killswitch import KillSwitch
 from drishti.engine.tasks import TaskStore
@@ -55,6 +61,7 @@ from drishti.telemetry import Telemetry
 from drishti.engine.token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
+from drishti.brain import returnrule
 from drishti.brain.prompt import build_context, compact_system_prompt, system_prompt
 from drishti.intelligence import brief
 
@@ -560,7 +567,9 @@ class Brain:
                     f"{cmd.as_written} refused: in Background mode keys reach only the app in front, so system "
                     f"shortcuts (app search, the app switcher) do nothing. {how} The rest of that turn was skipped."
                 )
-                self.print(f"  REFUSED {cmd.raw}: background mode keys reach only the app in front. Work inside that app, or run in Drive mode.")
+                self.print(
+                    f"  REFUSED {cmd.raw}: background mode keys reach only the app in front. Work inside that app, or run in Drive mode."
+                )
                 self._log("background_refused", line=cmd.raw)
             self._finish_timing(timing)
             return
@@ -569,7 +578,9 @@ class Brain:
             f"{cmd.as_written} refused: Guide mode never acts. Show it with point, circle or arrow "
             "and let the user do it."
         )
-        self.print(f"  REFUSED {cmd.raw}: guide mode shows and does not act. Switch to Background or Drive to let it act.")
+        self.print(
+            f"  REFUSED {cmd.raw}: guide mode shows and does not act. Switch to Background or Drive to let it act."
+        )
         self._log("guide_refused", line=cmd.raw)
         self._finish_timing(timing)
 
@@ -670,6 +681,27 @@ class Brain:
         # settled twice, a repeated pause): keep the first copy.
         if line not in self.feedback:
             self.feedback.append(line)
+
+    def _secure_field_shown(self) -> bool:
+        """Does this turn's table carry a password or one-time-code field?
+
+        Read only for a press of Return. A combo box counts as its own submit only for
+        the element the plan typed into, and not on a screen that also shows a credential
+        field: that shape is a login or a checkout, so the Return is refused there. The
+        test is `protected.credential_reason`, the tree's own definition.
+        """
+        from drishti.engine.protected import credential_reason
+
+        table = self.table
+        if table is None:
+            return False
+        rows = getattr(table, "elements", None)
+        if not isinstance(rows, dict):
+            return False
+        for row in rows.values():
+            if isinstance(row, dict) and credential_reason(row):
+                return True
+        return False
 
     def _hit(self, x: int, y: int) -> dict[str, Any] | None:
         """The smallest element of this turn's table under a point, or None."""
@@ -961,6 +993,35 @@ class Brain:
             return
         if "stroke_checked" not in timing.extra and self.skips_past_stroke_limit(cmd, timing, assessment):
             return
+        if cmd.verb == "press" and "return" in (cmd.args.get("keys") or []):
+            # What Return does is decided here rather than guessed by the model: pressed
+            # where the field owns its submit, named as a control otherwise, and honoured
+            # as asked when the user's own words named the key.
+            focus = self._focus or self.client_focus() or {}
+            decision = returnrule.decides(
+                focus.get("role"),
+                explicit=returnrule.says_return(getattr(self, "task", "") or ""),
+                secure_field=self._secure_field_shown(),
+            )
+            if decision.action == returnrule.NAME_THE_CONTROL:
+                self._not_run(cmd)
+                if assessment is not None:
+                    assessment.cancel()
+                await self.gate.finalize(cmd, Verdict("deny", "Return where the field does not submit"))
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "deny"
+                timing.extra["return_gated"] = True
+                self.feedback.append(decision.reason)
+                self.confirmed.append(f"{cmd.as_written} (not run: {decision.reason})")
+                self.print(f"  NOT RUN {cmd.raw}: {decision.reason}")
+                self._log("return_gated", line=cmd.raw, reason=decision.reason)
+                self._finish_timing(timing)
+                return
+            self._log(
+                "return_explicit" if decision.action == returnrule.EXPLICIT else "return_allowed",
+                line=cmd.raw,
+                reason=decision.reason,
+            )
         if cmd.verb in MUTATING and self._repeats(cmd):
             self._not_run(cmd)
             if assessment is not None:

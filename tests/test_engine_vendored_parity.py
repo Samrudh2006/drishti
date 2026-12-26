@@ -218,21 +218,21 @@ def test_both_loops_handle_two_turns_the_same_way() -> None:
     assert mutating(ours) == mutating(theirs) == ["click 10 20", "press ctrl+s"]
 
 
-def test_the_engine_loop_does_not_press_a_guessed_return() -> None:
-    """The shipped loop decides what Return does; the brain loop has not been taught yet.
+def test_neither_loop_presses_a_guessed_return() -> None:
+    """Both loops decide what Return does: a guess is pressed only where the field submits.
 
     A `press return` the model chose on its own is pressed only where the focused element
-    says the field owns its own submit (brain/returnrule.py). The engine loop is the one
-    `drishti run` builds, and it refuses the guess here because nothing in this harness
-    can name the focus. The brain loop still sends it: teaching it is a separate PR, and
-    when that lands this assertion becomes "neither presses".
+    says the field owns its own submit (brain/returnrule.py). Nothing in this harness can
+    name the focus, so neither loop presses it, and the trace says why. This was the one
+    press the two loops differed on while the rule was in the brain loop only; the engine
+    loop took it in #133, so the assertion is now that they agree.
     """
     turns = [["click 10 20"], ["press return", 'done "sent"']]
     theirs_status, theirs = run_vendored(turns)
     ours_status, ours = run_ours(turns)
     assert theirs_status == "done" and ours_status == "done"
     assert mutating(ours) == ["click 10 20"]
-    assert mutating(theirs) == ["click 10 20", "press return"]
+    assert mutating(theirs) == ["click 10 20"]
 
 
 def test_both_loops_stop_at_the_same_place_when_the_turn_never_ends() -> None:
