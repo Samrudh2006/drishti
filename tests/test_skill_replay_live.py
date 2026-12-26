@@ -37,8 +37,10 @@ class Frame:
 
 
 class Ring:
-    def __init__(self, frame: Frame) -> None:
+    def __init__(self, frame: Frame, *, moves: bool = True) -> None:
         self.frame = frame
+        self.moves = moves
+        self.waits = 0
 
     async def wait_first(self) -> bool:
         return True
@@ -47,6 +49,10 @@ class Ring:
         return self.frame
 
     async def wait_for(self, predicate: Any, timeout: float) -> bool:
+        self.waits += 1
+        if not self.moves:
+            # A client that stopped sending: the same frame, forever.
+            return bool(predicate(self.frame))
         # A new frame after every action, as a live client sends.
         self.frame = Frame(self.frame.seq + 1, self.frame.width, self.frame.height)
         return bool(predicate(self.frame))
@@ -57,7 +63,20 @@ class Store:
         self.table = table
 
     async def wait_for(self, seq: int, width: int, height: int) -> ElementTable | None:
-        return self.table
+        if self.table is None:
+            return None
+        # A live client reads the table out of the frame it is looking at, so the table
+        # carries that frame's sequence. Handing back the older table is the stale case
+        # the replay is supposed to refuse.
+        if self.table.frame_seq == seq:
+            return self.table
+        return ElementTable(
+            table=self.table.table,
+            frame_seq=seq,
+            width=self.table.width,
+            height=self.table.height,
+            elements=dict(self.table.elements),
+        )
 
 
 class KillSwitch:
@@ -421,9 +440,7 @@ def test_plan_says_so_and_plans_when_the_saved_step_no_longer_matches(
 # -- the steps are shown before a saved skill runs -----------------------------
 
 
-def test_the_recorded_steps_are_shown_before_the_first_run(
-    session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_recorded_steps_are_shown_before_the_first_run(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     """A recording is a transcript, so it is shown before the action - once."""
     brain = PlannerBrain()
     seen = wire(session, monkeypatch, brain)
@@ -446,9 +463,7 @@ def test_a_skill_shown_once_is_not_shown_again_in_the_same_session(
     assert len(seen["shown"]) == 1, "shown once per session, not per run"
 
 
-def test_a_person_who_does_not_approve_runs_nothing(
-    session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_person_who_does_not_approve_runs_nothing(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     brain = PlannerBrain()
     seen = wire(session, monkeypatch, brain, approve=False)
     task = session.tasks.add("save my note")
@@ -456,3 +471,53 @@ def test_a_person_who_does_not_approve_runs_nothing(
     assert seen["shown"], "the steps were shown"
     assert brain.lines == [], "and nothing ran"
     assert session.tasks.get(task.id).status == "stopped"
+
+
+# -- the frame each step acts on ------------------------------------------------
+#
+# A saved skill's second step was recorded against the screen the first one produced.
+# Both shipped replay paths (this one and server/routines.py) wait for a frame captured
+# after each action. What they do when none arrives is hand the screen to the planner
+# rather than stop: stopping would leave the person with nothing, while the planner can
+# look again. These two tests are what keeps that property from being inferred.
+
+
+def two_buttons() -> ElementTable:
+    """Save and Close on one screen, which is what a two-step recording needs."""
+    return ElementTable(
+        table="t1",
+        frame_seq=1,
+        width=800,
+        height=600,
+        elements={
+            3: {"role": "AXButton", "title": "Save", "x": 10, "y": 10, "w": 40, "h": 20},
+            4: {"role": "AXButton", "title": "Close", "x": 60, "y": 10, "w": 40, "h": 20},
+        },
+    )
+
+
+def two_clicks() -> Recording:
+    return Recording(
+        name="save-and-close",
+        steps=[
+            Step(kind="click", selector=Selector(uia="role=button name=Save")),
+            Step(kind="click", selector=Selector(uia="role=button name=Close")),
+        ],
+    )
+
+
+def test_every_step_but_the_last_waits_for_a_frame_captured_after_it() -> None:
+    brain = Brain(two_buttons())
+    attempt = asyncio.run(skillreplay.replay(brain, "save-and-close", two_clicks()))
+    assert attempt.result is not None and attempt.result.status == "done", attempt
+    assert brain.ring.waits == 1, "one gap between two steps is one wait"
+    assert len(brain.lines) == 2, brain.lines
+
+
+def test_a_screen_that_stops_moving_hands_the_task_to_the_planner_not_to_a_second_click() -> None:
+    brain = Brain(table_with("AXButton", "Save"))
+    brain.ring.moves = False
+    attempt = asyncio.run(skillreplay.replay(brain, "save-and-close", two_clicks()))
+    assert attempt.result is None, "a stopped screen is the planner's, not a stop"
+    assert len(brain.lines) == 1, f"the second step acted on the same picture: {brain.lines}"
+    assert attempt.step is not None, "the planner is handed the step the replay was on"
