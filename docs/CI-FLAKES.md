@@ -80,6 +80,61 @@ waits, so `rect.split()` gave zero values. The test drives
 adapter or the sink. Seen on main at 900456ee (run 51794598560); the same code
 passed on the previous head and on the next one.
 
+## 4. A thread is still alive when a test ends
+
+**Where:** `tests/conftest.py`'s `one_event_loop_at_a_time` fixture, reported as an
+error at teardown of whichever test it caught.
+
+**What it looks like:**
+
+```
+ERROR at teardown of test_no_beat_is_posted_when_the_box_asks_for_none
+E  AssertionError: a thread was still running an event loop when this test ended, so the
+   next test's loop would have overlapped it - which is how the Windows lane died in
+   ProactorEventLoop._poll: drishti-desktop (daemon=True)
+```
+
+**Why it is the runner:** the fixture joins every loop thread it found with a
+ten-second timeout and only then asserts. A loaded runner can take longer than ten
+seconds to unwind a desktop thread that a quiet one unwinds at once. Seen on main's ci
+for 931af244 (run 51861455485, windows-313: 9764 passed, one error) and not on the
+same tree's other run minutes later, nor on main's ci for ff3353cb (run 51871414374,
+windows-313 success).
+
+## 5. Answering a request leaves a reader thread behind
+
+**Where:** `tests/test_client_setup.py::test_answering_a_request_does_not_make_a_thread`.
+
+**What it looks like:**
+
+```
+AssertionError: answering a request made a thread: ['Thread-166 (_readerthread)']
+```
+
+**Why it is the runner:** the test asserts that a request left no thread behind, and
+an `_readerthread` is a socket reader that has been started and not yet reaped. The
+clearest evidence is one head with two runs that disagree: PR #128's head 395da9cb
+failed this on its push run (51871621335, windows-313) and passed on its pull_request
+run (51871630760, windows-313), on a change that adds a capture module and a list of
+application names and touches nothing on the client setup path.
+
+## The limit of this note
+
+**A flake record is a note about the runner, not permission to ignore the guard.**
+Both of the thread entries above are our own assertions doing their job - the
+event-loop fixture exists because an overlapping loop killed the Windows lane, and the
+reader-thread test exists because a leaked socket reader is a real leak. So:
+
+* If #4 fires on a head that touches the capture loop or the desktop thread, it is a
+  real failure until proven otherwise.
+* If #5 fires on a head that touches the client setup path, the request handling or
+  the bridge, it is a real failure until proven otherwise.
+* If either fires twice on the same head, re-running is not the answer; read the test.
+
+The same rule applies to the three entries above it. A re-run is what you do when the
+failure is one of these and the head does not touch its subject. Anything else is the
+tree.
+
 ## What a real failure looks like, for contrast
 
 All three of the above are a runner problem *and* leave the test's own claim
