@@ -499,28 +499,28 @@ mod tests {
         };
         let owned = vec![
             Owned {
-                win: win(1, 10, [100, 100, 400, 300], true, false),
+                win: win(1, Some(10), [100, 100, 400, 300], true, false),
                 owner: TargetBinding {
                     pid: 10,
                     start_time: 1,
                 },
             },
             Owned {
-                win: win(2, 11, [0, 0, 100, 100], false, false),
+                win: win(2, Some(11), [0, 0, 100, 100], false, false),
                 owner: TargetBinding {
                     pid: 11,
                     start_time: 1,
                 },
             },
             Owned {
-                win: win(3, 12, [0, 0, 100, 100], true, true),
+                win: win(3, Some(12), [0, 0, 100, 100], true, true),
                 owner: TargetBinding {
                     pid: 12,
                     start_time: 1,
                 },
             },
             Owned {
-                win: win(4, 13, [50, 50, 100, 100], true, false),
+                win: win(4, Some(13), [50, 50, 100, 100], true, false),
                 owner: TargetBinding {
                     pid: 13,
                     start_time: 1,
