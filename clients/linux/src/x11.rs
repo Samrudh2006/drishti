@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use drishti_client_core::backend::{Capture, Frame, Input};
 use drishti_client_core::plan::PlannedEvent;
-use drishti_client_core::privacy::{CapturePlan, FrameGuard, ProcessProbe, TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{AppWindow, CapturePlan, FrameGuard, ProcessProbe, TargetBinding, WindowInfo};
 use drishti_client_core::protocol::{DisplayInfo, Mode};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
@@ -32,7 +32,7 @@ use crate::input::{self, Op};
 use crate::keysyms;
 use crate::monitor;
 use crate::pixels::{self, Canvas, PixelFormat};
-use crate::proc::ProcProbe;
+use crate::proc::{self, ProcProbe};
 use crate::target::Candidate;
 use crate::windows::{self, Owned, PaintTracker, X11Window};
 
@@ -441,11 +441,16 @@ impl X11Capture {
         let rgb = self
             .x
             .image(self.x.root, root_visual, x as i16, y as i16, w as u16, h as u16)?;
-        Ok(Canvas {
+        let mut canvas = Canvas {
             width: w as u32,
             height: h as u32,
             rgb,
-        })
+        };
+        // What the brain keeps off every frame, painted out before the canvas is
+        // scaled or encoded. Full screen only: a Private-mode canvas is built
+        // from the bound app's own windows.
+        canvas.blackout(plan.region, &plan.redact);
+        Ok(canvas)
     }
 
     /// Paste only the target's own window pixmaps onto a black canvas.
@@ -605,6 +610,14 @@ impl Capture for X11Capture {
         });
         let paint = self.paint.borrow();
         windows::private_infos(&owned, self.target, |frame| tracked && paint.painted(frame))
+    }
+
+    fn names_window_executables(&self) -> bool {
+        true
+    }
+
+    fn app_windows(&self) -> Vec<AppWindow> {
+        windows::app_windows(&self.owned(), proc::exe_path)
     }
 
     fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {

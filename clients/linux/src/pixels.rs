@@ -147,6 +147,34 @@ impl Canvas {
     }
 
     /// Box-average down by an integer factor so the width is at most `max_w`.
+    /// Fill the parts of this canvas covered by `rects` (global points) with
+    /// black. `region` is what the canvas shows, so it is where the canvas's
+    /// first pixel sits; a rect outside the canvas is clamped to it.
+    ///
+    /// This is the vault blackout on X11: the same rule as `screen::blackout`
+    /// on the core's packed frames, for this canvas's RGB rows.
+    pub fn blackout(&mut self, region: [f64; 4], rects: &[[f64; 4]]) {
+        if rects.is_empty() {
+            return;
+        }
+        let size = [self.width, self.height];
+        for r in rects {
+            let [x, y, w, h] = to_canvas(*r, region, size);
+            let x0 = x.clamp(0, self.width as i64);
+            let y0 = y.clamp(0, self.height as i64);
+            let x1 = (x + w).clamp(0, self.width as i64);
+            let y1 = (y + h).clamp(0, self.height as i64);
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            for row in y0..y1 {
+                let start = (row as usize * self.width as usize + x0 as usize) * 3;
+                let end = (row as usize * self.width as usize + x1 as usize) * 3;
+                self.rgb[start..end].fill(0);
+            }
+        }
+    }
+
     pub fn fit_width(self, max_w: u32) -> Canvas {
         if self.width <= max_w || max_w == 0 {
             return self;
@@ -336,5 +364,40 @@ mod tests {
             to_canvas([110.0, 120.0, 50.0, 40.0], [100.0, 100.0, 200.0, 100.0], [400, 200]),
             [20, 40, 100, 80]
         );
+    }
+
+    fn px(c: &Canvas, x: u32, y: u32) -> u8 {
+        c.rgb[(y as usize * c.width as usize + x as usize) * 3]
+    }
+
+    #[test]
+    fn a_blackout_paints_the_rects_it_is_given_and_nothing_else() {
+        let mut c = Canvas {
+            width: 16,
+            height: 12,
+            rgb: vec![255; 16 * 12 * 3],
+        };
+        c.blackout([100.0, 200.0, 16.0, 12.0], &[[104.0, 204.0, 4.0, 4.0]]);
+        assert_eq!(px(&c, 4, 4), 0, "its first pixel");
+        assert_eq!(px(&c, 7, 7), 0, "its last pixel");
+        assert_eq!(px(&c, 3, 3), 255, "one pixel before it");
+        assert_eq!(px(&c, 8, 8), 255, "one pixel past its far edge");
+        // A rect running past the canvas is clamped to it, and one entirely
+        // outside paints nothing.
+        let mut edge = Canvas {
+            width: 16,
+            height: 12,
+            rgb: vec![255; 16 * 12 * 3],
+        };
+        edge.blackout([100.0, 200.0, 16.0, 12.0], &[[110.0, 200.0, 100.0, 12.0]]);
+        assert_eq!(px(&edge, 15, 5), 0, "up to the right edge");
+        assert_eq!(px(&edge, 9, 5), 255, "and no further left than the rect");
+        let mut gone = Canvas {
+            width: 16,
+            height: 12,
+            rgb: vec![255; 16 * 12 * 3],
+        };
+        gone.blackout([100.0, 200.0, 16.0, 12.0], &[[400.0, 400.0, 10.0, 10.0]]);
+        assert_eq!(gone.rgb, vec![255; 16 * 12 * 3], "nothing to paint");
     }
 }

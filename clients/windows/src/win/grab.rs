@@ -362,6 +362,10 @@ impl Capture for WinCapture {
     /// see the owner of. (`probe::image_path` answers None for a process the
     /// client may not query, which on Windows means a protected process that
     /// is not drawing an ordinary window either.)
+    fn names_window_executables(&self) -> bool {
+        true
+    }
+
     fn app_windows(&self) -> Vec<AppWindow> {
         let mut out = Vec::new();
         for (_, info) in probe::windows() {

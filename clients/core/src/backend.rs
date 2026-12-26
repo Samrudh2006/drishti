@@ -49,6 +49,12 @@ pub trait Capture {
     fn app_windows(&self) -> Vec<AppWindow> {
         Vec::new()
     }
+    /// Whether `app_windows` answers at all. The session advertises
+    /// `vault.redact` only for a backend that says yes, so the brain never sends
+    /// a list a client cannot apply.
+    fn names_window_executables(&self) -> bool {
+        false
+    }
     /// Capture what `plan` allows: its region, masked to `plan.keep` when set.
     /// Windows: Windows.Graphics.Capture (per window in Private mode).
     /// Linux: X11 per-window capture, or the ScreenCast portal on Wayland.
