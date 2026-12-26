@@ -195,6 +195,13 @@ CALLBACKS: tuple[dict[str, str], ...] = (
         "shape": "collect",
     },
     {
+        "file": "src/drishti/capture/vault_windows.py",
+        "in": "seen_windows",
+        "name": "collect",
+        "native": "EnumWindows, to find a password manager's window",
+        "shape": "collect",
+    },
+    {
         "file": "src/drishti/actor.py",
         "in": "_visible_titles",
         "name": "collect",
