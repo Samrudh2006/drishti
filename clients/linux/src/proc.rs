@@ -12,6 +12,18 @@ pub fn start_time_from_stat(stat: &str) -> Option<u64> {
     rest.split_whitespace().nth(19)?.parse().ok()
 }
 
+/// The executable a pid is running, from `/proc/<pid>/exe`.
+///
+/// A path, not a name: the client matches its last component, because the brain
+/// sends names and the kernel reports where the binary lives. A process whose
+/// entry this client may not read, or one that has exited, answers None and so
+/// is not blacked out - the same rule as Windows, where a window whose owner
+/// cannot be read is left alone rather than guessed at.
+pub fn exe_path(pid: u32) -> Option<String> {
+    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
 /// Field 3 (state) of /proc/<pid>/stat: 'R' running, 'S' sleeping, 'Z' a
 /// zombie waiting to be reaped, 'X' dead. Parsed the same way as the start
 /// time, after the last ')'.

@@ -57,14 +57,27 @@ pub struct AppWindow {
     pub owner: TargetBinding,
 }
 
+/// The comparable form of an executable name: the last path component, lower
+/// case, without a `.exe` suffix, and without the spaces, hyphens and
+/// underscores a package name may carry.
+///
+/// One list covers every platform that way. The same application is
+/// `1Password.exe` on Windows, `1Password` on macOS and `proton-pass` on Linux,
+/// and the brain should not have to keep three lists to say one thing.
+fn comparable(path: &str) -> String {
+    let leaf = path.rsplit(['\\', '/']).next().unwrap_or(path).to_lowercase();
+    let stem = leaf.strip_suffix(".exe").unwrap_or(&leaf);
+    stem.chars().filter(|c| !matches!(c, ' ' | '-' | '_')).collect()
+}
+
 /// Is this executable path one of the names the brain keeps off a frame?
 ///
-/// On the last path component, case-insensitively: the brain sends names
+/// On the last path component, in [`comparable`] form: the brain sends names
 /// (`1Password.exe`), the OS reports full paths, and a file called
 /// `bitwarden-notes.txt` is not Bitwarden.
 pub fn is_vault_exe(path: &str, names: &[String]) -> bool {
-    let leaf = path.rsplit(['\\', '/']).next().unwrap_or(path);
-    names.iter().any(|n| n.eq_ignore_ascii_case(leaf))
+    let leaf = comparable(path);
+    !leaf.is_empty() && names.iter().any(|n| comparable(n) == leaf)
 }
 
 /// The parts of a frame that must be black before it leaves the client: every
@@ -492,6 +505,20 @@ mod tests {
         assert!(!is_vault_exe("C:\\Users\\me\\bitwarden-notes.txt", &names));
         assert!(!is_vault_exe("C:\\Program Files\\1Password\\helper.exe", &names));
         assert!(!is_vault_exe("C:\\Tools\\KeePassXC.exe", &[]), "no list, no match");
+        assert!(!is_vault_exe("", &names), "an empty path names nothing");
+    }
+
+    #[test]
+    fn one_list_covers_the_name_the_same_app_has_on_each_platform() {
+        // The brain sends the Windows names; the same application is
+        // `1Password` on macOS and `proton-pass` on Linux.
+        let names = vec!["1Password.exe".to_string(), "Proton Pass.exe".to_string()];
+        assert!(is_vault_exe("/opt/1Password/1Password", &names));
+        assert!(is_vault_exe("/usr/lib/proton-pass/proton-pass", &names));
+        assert!(is_vault_exe("/app/bin/proton_pass", &names), "an underscore is the same word");
+        // And a different application whose name only starts the same way is not.
+        assert!(!is_vault_exe("/usr/bin/1password-helper", &names));
+        assert!(!is_vault_exe("/usr/bin/proton-pass-cli", &names));
     }
 
     #[test]

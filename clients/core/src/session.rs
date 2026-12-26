@@ -166,10 +166,10 @@ impl<T: Transport> Client<T> {
         if target_app.is_some() {
             capabilities.push(CAPABILITIES[1].to_string()); // element tables need a bound target
         }
-        if cfg!(target_os = "windows") {
-            // The Windows client blacks a password manager's window out of a
-            // frame, so it is the one that says it can. A client that does not
-            // advertise this is never sent the list.
+        if self.b.capture.names_window_executables() {
+            // This client blacks a password manager's window out of a frame, so
+            // it is the one that says it can. A client that does not advertise
+            // this is never sent the list.
             capabilities.push(VAULT_REDACT.to_string());
         }
         // The brain uses the first display until the frame metadata arrives.

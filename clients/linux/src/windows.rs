@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use drishti_client_core::privacy::{ProcessProbe, TargetBinding, WindowInfo};
+use drishti_client_core::privacy::{AppWindow, ProcessProbe, TargetBinding, WindowInfo};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct X11Window {
@@ -41,6 +41,28 @@ pub fn owned(windows: &[X11Window], probe: &dyn ProcessProbe) -> Vec<Owned> {
             Some(Owned {
                 win: w.clone(),
                 owner: TargetBinding { pid, start_time },
+            })
+        })
+        .collect()
+}
+
+/// The windows the vault blackout looks at: every visible top-level window with
+/// the executable behind its pid.
+///
+/// `exe_of` is `/proc/<pid>/exe` in the client and a table in the tests, so the
+/// rule can be held without an X server. A window whose process cannot be read
+/// is left out and so is not blacked out: a blackout is a rectangle, and a
+/// rectangle needs an owner the client can name.
+pub fn app_windows(owned: &[Owned], exe_of: impl Fn(u32) -> Option<String>) -> Vec<AppWindow> {
+    owned
+        .iter()
+        .filter(|o| o.win.viewable && !o.win.hidden)
+        .filter_map(|o| {
+            let exe = exe_of(o.owner.pid)?;
+            Some(AppWindow {
+                exe,
+                rect: o.win.rect.map(|v| v as f64),
+                owner: o.owner,
             })
         })
         .collect()
@@ -462,5 +484,59 @@ mod tests {
         };
         assert!(private_sources(&owned, reused, &keep[..1], display).is_err());
         assert!(private_sources(&owned, target, &[], display).is_err());
+    }
+
+    #[test]
+    fn the_vault_windows_are_the_visible_ones_whose_executable_is_known() {
+        let win = |id, pid, rect, viewable, hidden| X11Window {
+            id,
+            frame: id,
+            pid,
+            rect,
+            offset: [0, 0],
+            viewable,
+            hidden,
+        };
+        let owned = vec![
+            Owned {
+                win: win(1, 10, [100, 100, 400, 300], true, false),
+                owner: TargetBinding {
+                    pid: 10,
+                    start_time: 1,
+                },
+            },
+            Owned {
+                win: win(2, 11, [0, 0, 100, 100], false, false),
+                owner: TargetBinding {
+                    pid: 11,
+                    start_time: 1,
+                },
+            },
+            Owned {
+                win: win(3, 12, [0, 0, 100, 100], true, true),
+                owner: TargetBinding {
+                    pid: 12,
+                    start_time: 1,
+                },
+            },
+            Owned {
+                win: win(4, 13, [50, 50, 100, 100], true, false),
+                owner: TargetBinding {
+                    pid: 13,
+                    start_time: 1,
+                },
+            },
+        ];
+        let exe = |pid: u32| match pid {
+            10 => Some("/opt/1Password/1Password".to_string()),
+            11 => Some("/usr/bin/keepassxc".to_string()),
+            12 => Some("/usr/bin/bitwarden".to_string()),
+            _ => None, // a process this client may not read
+        };
+        let windows = app_windows(&owned, exe);
+        assert_eq!(windows.len(), 1, "only the one that is visible and readable");
+        assert_eq!(windows[0].exe, "/opt/1Password/1Password");
+        assert_eq!(windows[0].rect, [100.0, 100.0, 400.0, 300.0]);
+        assert_eq!(windows[0].owner.pid, 10);
     }
 }
