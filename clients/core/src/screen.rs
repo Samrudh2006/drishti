@@ -599,9 +599,10 @@ mod tests {
         // A 16x12 white frame whose top-left pixel is at (100, 200) on screen.
         let img = solid(16, 12, 255, 255, 255);
         let out = blackout(&img, [100.0, 200.0, 16.0, 12.0], &[[104.0, 204.0, 4.0, 4.0]]);
-        assert_eq!(pixel(&out, 5, 5), [0, 0, 0, 255], "inside the rect");
-        assert_eq!(pixel(&out, 4, 4), [255, 255, 255, 255], "one pixel outside it");
-        assert_eq!(pixel(&out, 8, 8), [255, 255, 255, 255], "past its far edge");
+        assert_eq!(pixel(&out, 4, 4), [0, 0, 0, 255], "its first pixel, at local 4,4");
+        assert_eq!(pixel(&out, 7, 7), [0, 0, 0, 255], "its last pixel, at local 7,7");
+        assert_eq!(pixel(&out, 3, 3), [255, 255, 255, 255], "one pixel before it");
+        assert_eq!(pixel(&out, 8, 8), [255, 255, 255, 255], "one pixel past its far edge");
         // Nothing to redact is the frame itself, unchanged.
         assert_eq!(blackout(&img, [100.0, 200.0, 16.0, 12.0], &[]), img);
         // A window hanging off the display blacks only the part on it, from
