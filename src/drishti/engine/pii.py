@@ -126,6 +126,33 @@ def _listed(kinds: tuple[str, ...]) -> str:
     return ", ".join(nouns[:-1]) + " and " + nouns[-1]
 
 
+# A six-digit number typed into a page is a one-time code when the line says so, or when
+# it is the whole line. "how do I fix error 123456 in python" is a search, and asking
+# about it every time is how a question stops being read.
+_CODE_NAMED = re.compile(r"\b(?:code|otp|pin|passcode|verification|2fa|two[\s-]?factor)\b", re.I)
+
+
+def typed(text: str) -> tuple[str, ...]:
+    """The kinds that make a typed line a question.
+
+    The same four the model gate knows, with the six-digit number narrowed: typing is a
+    send, but a search that happens to hold a number is not a secret, and the words the
+    person reads have to be worth reading.
+    """
+    found = inspect(text).kinds
+    if CODE not in found:
+        return found
+    rest = _CODE.sub(" ", text)
+    if _CODE_NAMED.search(text) or not _visible_text(rest):
+        return found
+    return tuple(kind for kind in found if kind != CODE)
+
+
+def spoken(kinds: tuple[str, ...]) -> str:
+    """The kinds in the words a sentence uses: "an email address and a six-digit code"."""
+    return _listed(tuple(kinds))
+
+
 def _visible_text(text: str) -> bool:
     """Whether anything but the marks is left: `[code withheld]` alone is not a task."""
     stripped = text
