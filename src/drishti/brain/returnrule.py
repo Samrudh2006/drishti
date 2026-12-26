@@ -24,6 +24,11 @@ from dataclasses import dataclass
 SUBMIT_ROLES = frozenset(
     {
         "AXSearchField",
+        # A browser's search box and URL bar are combo boxes, and Return in one runs the
+        # search. This is the shape the engine's own search fixtures carry, so a rule
+        # that refused it would refuse the product's commonest task.
+        "AXComboBox",
+        "combobox",
         "AXTextField-submit",  # a text field the client marked as submitting
         "search",
         "searchbox",

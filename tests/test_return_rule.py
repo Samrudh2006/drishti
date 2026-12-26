@@ -14,7 +14,7 @@ def test_a_search_field_presses_return() -> None:
     assert "submits its own form" in decision.reason
 
 
-@pytest.mark.parametrize("role", ["AXTextArea", "field", "AXComboBox", "edit", "button", None, ""])
+@pytest.mark.parametrize("role", ["AXTextArea", "field", "edit", "button", "AXSecureTextField", None, ""])
 def test_anything_else_names_the_control_instead(role: str | None) -> None:
     decision = rule.decides(role, explicit=False)
     assert decision.action == rule.NAME_THE_CONTROL
