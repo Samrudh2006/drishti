@@ -55,6 +55,11 @@ WINDOWS_NOT_PRIVATE_SIDS = ("S-1-1-0", "S-1-5-32-545", "S-1-5-11", "S-1-5-7", "S
 # stranger holding the rights it names, and the folder is refused.
 WINDOWS_OWNER_RIGHTS = "S-1-3-4"
 
+# TrustedInstaller, the account Windows gives the system's own files to. A folder this
+# program made is never owned by it, but a folder it is asked to take over might be, and
+# refusing those would be the same false refusal in a different costume.
+WINDOWS_TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+
 
 def _windows_api() -> tuple[Any, Any]:
     """advapi32 and kernel32 with every signature this module uses spelled out.
@@ -234,13 +239,19 @@ def _windows_is_private(directory: Path) -> bool:
     try:
         sids, protected, owner = _windows_dacl(directory)
         mine = _windows_user_sid()
-        allowed = {mine, *WINDOWS_MACHINE_SIDS}
+        allowed = {mine, *WINDOWS_MACHINE_SIDS, WINDOWS_TRUSTED_INSTALLER}
     except OSError:
         return False
     if not protected:
         # An inherited grant is not one this program made, and it can change under it.
         return False
     if not sids:
+        return False
+    # The owner is part of "private", not beside it. A folder owned by somebody else is
+    # theirs to re-ACL whenever they like, whatever its DACL says today, so the token in
+    # it is not ours to trust. This is the same rule engine/provider/chatgpt.py's
+    # judge_acl already applies to the credential store.
+    if owner not in allowed:
         return False
     # OWNER RIGHTS is the owner. That grants nothing new when the owner is already an
     # account this folder may grant (this user, SYSTEM, Administrators - the runner's
@@ -288,6 +299,12 @@ def ensure_private(directory: Path) -> None:
                 )
             except OSError as exc:
                 detail = f"its DACL could not be read: {exc}"
+            if owner and owner not in {_windows_user_sid(), *WINDOWS_MACHINE_SIDS, WINDOWS_TRUSTED_INSTALLER}:
+                raise PermissionError(
+                    f"{directory} must be private, and it is not: it belongs to {owner}, who can "
+                    f"change its permissions at any time ({detail}). Take ownership of the folder, "
+                    f"or move the data."
+                )
             raise PermissionError(
                 f"{directory} must be private, and it is not: only this account may read it "
                 f"({detail}). Move the data, or set the folder's permissions by hand."
