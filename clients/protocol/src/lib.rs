@@ -71,6 +71,11 @@ pub type DisplayInfo = Display;
 /// What this crate's own clients implement. `live` and `voice.out` come later.
 pub const CAPABILITIES: [&str; 2] = ["ax.query", "ax.elements"];
 
+/// The capability a client advertises when it blacks the brain's vault list out
+/// of its frames: `vault.redact`. The Windows client does; the Linux client
+/// cannot name a window's executable yet and so does not claim it.
+pub const VAULT_REDACT: &str = "vault.redact";
+
 /// The platforms of [`Platform`], as the document lists them.
 pub const PLATFORMS: [&str; 3] = [
     Platform::Macos.as_str(),

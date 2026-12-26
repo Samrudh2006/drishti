@@ -81,6 +81,7 @@ fn a_sixteen_bit_screen_keeps_its_colours_through_the_pixel_path() {
         region: b,
         keep: None,
         windows: None,
+        redact: Vec::new(),
     };
     let (canvas, owner) = capture.grab_canvas(1, &plan).expect("the frame the server can give");
     assert!(owner.is_none(), "a full frame is not attributed to a target");

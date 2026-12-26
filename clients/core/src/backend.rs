@@ -3,7 +3,7 @@
 
 use crate::effect::Observed;
 use crate::plan::PlannedEvent;
-use crate::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use crate::privacy::{AppWindow, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::tree::Node;
 use crate::protocol::{AxElement, DisplayInfo, Mode};
 
@@ -42,6 +42,13 @@ pub trait Capture {
     fn display_bounds(&self, display: u32) -> Option<[f64; 4]>;
     /// Top-level windows with their owning process (for Private mode).
     fn windows(&self) -> Vec<WindowInfo>;
+    /// Top-level windows with the executable that owns them, for the blackout
+    /// the brain's vault list asks for. Empty where the platform cannot name
+    /// the owning executable: the Linux backend cannot today, so its frames
+    /// carry no blackout and the brain says so rather than pretending.
+    fn app_windows(&self) -> Vec<AppWindow> {
+        Vec::new()
+    }
     /// Capture what `plan` allows: its region, masked to `plan.keep` when set.
     /// Windows: Windows.Graphics.Capture (per window in Private mode).
     /// Linux: X11 per-window capture, or the ScreenCast portal on Wayland.

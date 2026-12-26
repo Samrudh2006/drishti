@@ -2610,6 +2610,16 @@
         "session": {
           "type": "string"
         },
+        "vault_apps": {
+          "description": "Executables the brain keeps off every frame: a top-level window of one of these is blacked out by the client before the frame is encoded, in both capture scopes. Sent only to a client whose session.create capabilities include vault.redact, so a client that does not understand the field never receives it.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "voice_local": {
           "description": "Speech-to-text runs on this machine, so Live is refused.",
           "type": "boolean"
@@ -2855,7 +2865,8 @@
     "draw.visible",
     "routines",
     "selection.read",
-    "selection.replace"
+    "selection.replace",
+    "vault.redact"
   ],
   "x-client-errors": [
     "stale_target",

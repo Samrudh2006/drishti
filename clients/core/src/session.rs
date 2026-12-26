@@ -33,6 +33,11 @@ pub struct ClientConfig {
     /// `platform` in session.create (macos, windows, linux): the brain plans
     /// ctrl shortcuts on Windows and Linux. From the client name by default.
     pub platform: Option<String>,
+    /// The executables the brain keeps off every frame, from session.created.
+    /// The brain owns the list; the client applies it and never invents one.
+    /// Empty when the brain sent none (a client that does not advertise
+    /// `vault.redact` is never sent it).
+    pub vault_apps: Vec<String>,
 }
 
 impl ClientConfig {
@@ -44,6 +49,7 @@ impl ClientConfig {
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
             platform: platform_of(client_name).map(|p| p.as_str().to_string()),
+            vault_apps: Vec::new(),
         }
     }
 }
@@ -160,6 +166,12 @@ impl<T: Transport> Client<T> {
         if target_app.is_some() {
             capabilities.push(CAPABILITIES[1].to_string()); // element tables need a bound target
         }
+        if cfg!(target_os = "windows") {
+            // The Windows client blacks a password manager's window out of a
+            // frame, so it is the one that says it can. A client that does not
+            // advertise this is never sent the list.
+            capabilities.push(VAULT_REDACT.to_string());
+        }
         // The brain uses the first display until the frame metadata arrives.
         let mut displays = self.b.capture.displays();
         if self.cfg.platform.as_deref() == Some("windows")
@@ -193,6 +205,8 @@ impl<T: Transport> Client<T> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
             if let Some(BrainEvent::SessionCreated(c)) = self.pump(deadline - Instant::now())? {
+                // The list arrives with the session and lasts as long as it does.
+                self.cfg.vault_apps = c.vault_apps.clone().unwrap_or_default();
                 return Ok(c);
             }
         }
@@ -212,13 +226,26 @@ impl<T: Transport> Client<T> {
         let display = self.cfg.scope.display();
         let bounds = self.b.capture.display_bounds(display).ok_or("unknown display")?;
         let windows = self.b.capture.windows();
-        let plan = match privacy::plan_capture(&self.cfg.scope, bounds, &windows) {
+        let mut plan = match privacy::plan_capture(&self.cfg.scope, bounds, &windows) {
             Ok(p) => p,
             Err(why) => {
                 self.log.push(format!("no frame: {why:?}"));
                 return Ok(false);
             }
         };
+        // What the brain keeps off every frame, applied to this one before the
+        // encoder sees it. Full screen only: a Private-mode frame is built from
+        // the bound app's own windows, so the only password manager it can hold
+        // is the one the person chose to share.
+        if !self.cfg.vault_apps.is_empty() && plan.keep.is_none() {
+            plan.redact = privacy::vault_rects(&self.b.capture.app_windows(), &self.cfg.vault_apps, plan.region);
+            if !plan.redact.is_empty() {
+                self.log.push(format!(
+                    "frame: {} password manager window(s) blacked out",
+                    plan.redact.len()
+                ));
+            }
+        }
         // Commands run in this same loop, so every input acknowledged so far
         // was posted before this instant and none during the grab.
         let captured = self.now();
