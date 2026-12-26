@@ -1491,6 +1491,38 @@ class OurBrain:
                 return str(role)
         return None
 
+    def _secure_field_shown(self) -> bool:
+        """Does the table this turn was shown carry a credential field?
+
+        Read only for a press of Return. A combo box counts as its own submit only for
+        the element our own type line wrote into, and not at all on a screen that also
+        shows a password or one-time-code field: that shape is a login or a checkout, and
+        the Return is refused there so the planner clicks the button instead. The test is
+        `protected.credential_reason`, the tree's own definition of a credential field.
+        """
+        from drishti.engine.protected import credential_reason
+
+        table = self._rows()
+        if table is None:
+            return False
+        items = table.values() if isinstance(table, Mapping) else table
+        for item in items:
+            row: dict[str, Any]
+            if isinstance(item, Mapping):
+                row = dict(item)
+            else:
+                row = {
+                    "role": getattr(item, "role", ""),
+                    "name": getattr(item, "name", "") or getattr(item, "title", ""),
+                    "is_password": getattr(item, "is_password", False),
+                }
+            try:
+                if credential_reason(row):
+                    return True
+            except Exception:  # a row we cannot read is not a credential field
+                continue
+        return False
+
     def _named_control(self, element: int) -> Any:
         """The control the line named, in the terms a focus report is compared on."""
         rows = self._rows()
@@ -2382,6 +2414,7 @@ class OurBrain:
             # cannot have two keys.
             control_of=self._control_key,
             focus_role=self._focus_role,
+            secure_field=self._secure_field_shown,
             min_area=self._min_area(),
             # The mode's own cap, which the session and the CLI both put on the config
             # through `Config.turns_for`. The fallback is the product's default and not

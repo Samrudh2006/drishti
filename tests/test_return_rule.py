@@ -46,3 +46,20 @@ def test_an_unnameable_focus_is_not_a_submit() -> None:
 def test_an_explicit_return_still_wins_over_a_role_that_would_press_anyway() -> None:
     # The trace should say the user asked, not that the role happened to allow it.
     assert rule.decides("AXSearchField", explicit=True).action == rule.EXPLICIT
+
+
+def test_a_combo_box_does_not_submit_itself_on_a_screen_with_a_credential_field() -> None:
+    """A login autocomplete is a combo box too: there the Return is refused."""
+    for role in ("AXComboBox", "combobox"):
+        decision = rule.decides(role, explicit=False, secure_field=True)
+        assert decision.action == rule.NAME_THE_CONTROL, decision
+        assert "could sign in or pay" in decision.reason
+
+
+def test_a_search_field_still_submits_on_a_screen_with_a_credential_field() -> None:
+    """The combo box is the one held back: a field that declares itself a search still submits."""
+    assert rule.decides("AXSearchField", explicit=False, secure_field=True).action == rule.PRESS
+
+
+def test_the_users_own_words_are_honoured_even_on_a_screen_with_a_credential_field() -> None:
+    assert rule.decides("AXComboBox", explicit=True, secure_field=True).action == rule.EXPLICIT

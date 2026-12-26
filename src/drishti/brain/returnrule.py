@@ -19,6 +19,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+# A combo box is a text field with a list: a browser's URL bar and search box, and also
+# an autocomplete field in a login form. It submits on Return, so it counts - but only for
+# the element our own type line just wrote into, and never on a screen that also shows a
+# credential field, because that shape is a form that could sign in or pay.
+COMBO_ROLES = frozenset({"AXComboBox", "combobox"})
+
 # Roles whose element submits its own form when Return is pressed in it. A search field
 # is the clear case; the rest are the spellings the macOS and Rust clients report.
 SUBMIT_ROLES = frozenset(
@@ -65,15 +71,26 @@ def says_return(words: str) -> bool:
     return bool(_EXPLICIT.search(words or ""))
 
 
-def decides(role: str | None, *, explicit: bool) -> Decision:
+def decides(role: str | None, *, explicit: bool, secure_field: bool = False) -> Decision:
     """Whether a Return press goes out, and why.
 
     `role` is the role of the element that has focus, or None when nothing can be named.
     A role that cannot be named is not a submit: the guess is refused, and the planner
     is told to click the control that submits.
+
+    `secure_field` says whether the screen this turn was shown carries a password or
+    one-time-code field. A combo box there is an autocomplete in a form that signs in or
+    pays, so it does not count as its own submit and the Return is refused.
     """
     if explicit:
         return Decision(EXPLICIT, "the task asked for Return, so Return is pressed")
+    if role and role in COMBO_ROLES and secure_field:
+        return Decision(
+            NAME_THE_CONTROL,
+            f"Return was not pressed: {role} is a combo box and the screen also shows a password or "
+            "one-time-code field, so this is a form that could sign in or pay. Click the button that "
+            "submits the field instead.",
+        )
     if role and role in SUBMIT_ROLES:
         return Decision(PRESS, f"{role} submits its own form, so Return is pressed")
     where = f"{role} does not submit" if role else "nothing with focus can be named"

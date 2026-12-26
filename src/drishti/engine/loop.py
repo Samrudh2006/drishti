@@ -600,6 +600,7 @@ class EngineLoop:
         execute: Execute,
         control_of: Callable[[Any], str | None] | None = None,
         focus_role: Callable[[], str | None] | None = None,
+        secure_field: Callable[[], bool] | None = None,
         min_area: float = 0.004,
         max_steps: int = MAX_STEPS,
         max_refusals: int = MAX_REFUSALS,
@@ -636,6 +637,10 @@ class EngineLoop:
         # supplies nothing keeps the old behaviour for every line but Return, which is
         # then treated as "nothing can be named" - the safe direction.
         self.focus_role = focus_role
+        # Whether the screen this turn was shown carries a password or one-time-code
+        # field. Read only for a press of Return: a combo box on such a screen is an
+        # autocomplete in a form that signs in or pays, and does not count as a submit.
+        self.secure_field = secure_field
         # Whether the screen has changed since the last action, as the caller can
         # see it: True, False, or None when it cannot tell (no newer frame arrived).
         # None is not a pass and not a change - a done on an unreadable screen ends
@@ -1081,7 +1086,11 @@ class EngineLoop:
                         # refused turn that ends the run: the planner is told which
                         # control to click and the task carries on by that route.
                         role = self.focus_role() if self.focus_role is not None else None
-                        about_return = returnrule.decides(role, explicit=returnrule.says_return(task))
+                        about_return = returnrule.decides(
+                            role,
+                            explicit=returnrule.says_return(task),
+                            secure_field=bool(self.secure_field()) if self.secure_field is not None else False,
+                        )
                         if about_return.action == returnrule.NAME_THE_CONTROL:
                             steps += 1
                             run.steps.append(Step(steps, decision.summary(), False, False, about_return.reason))

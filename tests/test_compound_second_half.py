@@ -194,6 +194,46 @@ def test_a_return_after_typing_into_a_field_that_does_not_submit_is_not_pressed(
     assert [cmd.verb for cmd in sink.commands] == ["el_type"], sink.commands
 
 
+def table_with_a_password_field() -> Any:
+    """The search screen with a sign-in form beside it: a combo box and a password field."""
+    return parse_table(
+        {
+            "table": TABLE_ID,
+            "frame_seq": 7,
+            "frame": [320, 200],
+            "elements": [
+                {
+                    "n": 1,
+                    "role": "AXComboBox",
+                    "title": "Search or ask a question",
+                    "x": 10,
+                    "y": 10,
+                    "w": 200,
+                    "h": 24,
+                },
+                {"n": 2, "role": "AXSecureTextField", "title": "Password", "x": 10, "y": 40, "w": 200, "h": 24},
+            ],
+        }
+    )
+
+
+def test_a_return_after_typing_into_a_password_field_is_not_pressed() -> None:
+    """A secure field does not submit itself, and nothing about it is guessed."""
+    sink = StrictSink()
+    lines = ['type #1 "telugu melody songs"', "press return", 'done "Searched."']
+    asyncio.run(brain_for(lines, sink, table_with_a_password_field()).run("search for telugu melody songs"))
+    assert [cmd.verb for cmd in sink.commands] == ["el_type"], sink.commands
+
+
+def test_a_combo_box_does_not_submit_where_the_same_form_shows_a_password_field() -> None:
+    """The combo box is a submit only for the element our own type line wrote into, and not
+    on a screen that also carries a password field: that shape is a login, so no press."""
+    sink = StrictSink()
+    lines = ['type #1 "telugu melody songs"', "press return", 'done "Searched."']
+    asyncio.run(brain_for(lines, sink, table_with_a_password_field()).run("search for telugu melody songs"))
+    assert not [cmd for cmd in sink.commands if cmd.verb == "press"], sink.commands
+
+
 # -- press #N is the element, never a literal key ---------------------------
 
 

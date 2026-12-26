@@ -40,7 +40,17 @@ def decision(line: str):  # type: ignore[no-untyped-def]
     return parsed
 
 
-def loop(script, *, frames=None, verify=True, max_steps=10, max_refusals=3, focus_role="AXSearchField", log=None):  # type: ignore[no-untyped-def]
+def loop(
+    script,
+    *,
+    frames=None,
+    verify=True,
+    max_steps=10,
+    max_refusals=3,
+    focus_role="AXSearchField",
+    log=None,
+    secure_field=None,
+):  # type: ignore[no-untyped-def]
     """A loop whose decider reads one scripted turn after another."""
     turns = list(script)
     executed: list[str] = []
@@ -64,6 +74,7 @@ def loop(script, *, frames=None, verify=True, max_steps=10, max_refusals=3, focu
         # failures, budgets - would be tested through a different path. A test that is
         # about the rule itself passes `focus_role=None` and reads what it did.
         focus_role=lambda: focus_role,
+        secure_field=secure_field,
         log=log,
     )
     return engine, executed
@@ -1096,3 +1107,25 @@ def test_a_refused_return_ends_as_nothing_sent_not_as_a_failed_step() -> None:
     assert executed == []
     assert run.stopped == "nothing sent"
     assert "Return was not pressed" in run.detail
+
+
+def test_a_combo_box_is_not_a_submit_on_a_screen_that_also_shows_a_password_field() -> None:
+    """The combo box counts only where the screen is not a form that signs in or pays."""
+    engine, executed = loop(
+        [[decision('type #1 "telugu melody songs"')], [decision("press return")], [decision('done "searched"')]],
+        focus_role="AXComboBox",
+        secure_field=lambda: True,
+    )
+    run = engine.run("search for telugu melody songs")
+    assert "press return" not in executed
+    assert any("a form that could sign in or pay" in step.detail for step in run.steps)
+
+
+def test_the_same_combo_box_is_a_submit_where_there_is_no_credential_field() -> None:
+    engine, executed = loop(
+        [[decision("press return"), decision('done "searched"')]],
+        focus_role="AXComboBox",
+        secure_field=lambda: False,
+    )
+    engine.run("search for telugu melody songs")
+    assert executed == ["press return"]
