@@ -297,6 +297,14 @@ def _replan_sentence(line: str, detail: str) -> str:
 # lands: the same `press return` after a click somewhere else is a different
 # action, and a guard that read the line alone called that a repeat.
 POINTING_VERBS = frozenset({"click", "double", "move", "drag", "scroll"})
+
+# How many times one reply may write the same pointer line before the rest of that reply
+# is refused. A reply is one model call, so the same click eight times inside it is not a
+# retry across turns - it is a burst that will press one control eight times on a screen
+# that has not moved. Keys and typing are exempt: their effect can be invisible, and a
+# line of text typed twice is how a field is corrected.
+SAME_LINE_LIMIT = 8
+BURST_VERBS = POINTING_VERBS | {"el_press", "open"}
 PRESSING_VERBS = frozenset({"press", "hold", "release", "type", "el_type", "el_press"})
 
 
@@ -318,6 +326,24 @@ def action_key(decision: Any, pointer: tuple[int, int] | None) -> str:
         raw = summary() if callable(summary) else ""
     land = landing_of(decision, pointer)
     return raw if land is None else f"{raw} @{land[0]},{land[1]}"
+
+
+def _named_line(decision: Any, control_of: Callable[[Any], str | None] | None) -> str:
+    """The line as the next turn is told about it: what it said, and what it acted on.
+
+    "press #5" alone tells the model nothing about which control that was, so a second
+    turn cannot tell a repeat of the same press from a press on the button beside it.
+    The control is resolved by the same lookup the adapter presses with, so the history
+    and the press cannot disagree. When nothing can name it, the line stands alone.
+    """
+    line = str(decision.raw or decision.summary())
+    if control_of is None:
+        return line
+    try:
+        control = str(control_of(decision) or "")
+    except Exception:  # a lookup that cannot answer does not cost the history its line
+        return line
+    return f"{line} ({control})" if control else line
 
 
 def repeat_key(decision: Any, pointer: tuple[int, int] | None, control: str | None) -> str:
@@ -1067,6 +1093,10 @@ class EngineLoop:
             # spent writing lines nothing would carry out.
             turn_lines = 0
             turn_refused = 0
+            # How many times this reply has written each pointer line, and how many of
+            # them were refused past the limit. Per reply, not per run: a new turn is a
+            # new look at the screen.
+            burst_keys: dict[str, list[int]] = {}
             try:
                 for decision in decisions:
                     taken += 1
@@ -1076,6 +1106,26 @@ class EngineLoop:
                         steps += 1
                         run.steps.append(Step(steps, decision.summary(), False, False, decision.reason))
                         continue
+                    if decision.verb in BURST_VERBS:
+                        # Inside one reply the same action is written the same way, so the
+                        # line itself is the key here; the cross-turn guard is the one that
+                        # has to see through a click becoming a named press (repeat_key).
+                        burst_key = decision.raw or decision.summary()
+                        burst = burst_keys.get(burst_key)
+                        if burst is None:
+                            burst = burst_keys[burst_key] = [0, 0]
+                        burst[0] += 1
+                        if burst[0] > SAME_LINE_LIMIT:
+                            burst[1] += 1
+                            reason = (
+                                f"the same action was already written {SAME_LINE_LIMIT} times in this reply "
+                                f"({decision.summary()}), so the rest of it was refused: the screen has not "
+                                "moved, and a ninth press is not a retry"
+                            )
+                            steps += 1
+                            run.steps.append(Step(steps, decision.summary(), False, False, reason))
+                            run.said.append(reason)
+                            continue
                     if decision.verb == "press" and "return" in decision.keys:
                         # What Return does is decided rather than guessed: pressed where
                         # the focused field owns its own submit, named as a control
@@ -1375,7 +1425,7 @@ class EngineLoop:
                         # Kept for the next turn's first frame: that is where the wait for
                         # this app belongs, because the next turn is decided there.
                         self._opened = decision.text or ""
-                    run.confirmed.append(decision.raw or decision.summary())
+                    run.confirmed.append(_named_line(decision, self.control_of))
                     last_line = decision.raw or decision.summary()
                     last_sent = bool(outcome.sent)
                     acted_last_turn = True
