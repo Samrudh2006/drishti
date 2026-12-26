@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from PIL import Image, ImageDraw
 
@@ -50,6 +51,34 @@ VAULTS: tuple[Vault, ...] = (
 def bundle_ids() -> list[str]:
     """Every macOS bundle identifier on the list, for a capture filter that takes them."""
     return [bundle for vault in VAULTS for bundle in vault.bundle_ids]
+
+
+def black_out_frame(img: Any, display: Any) -> tuple[Any, list[str]]:
+    """The frame with any vault window blacked out, and what could not be answered.
+
+    One function for every path that turns a screen into pixels somebody else sees,
+    because the rule is about the picture, not about who took it. `Capturer` uses it,
+    and so does any plain grab that hands a frame to a model: the client's screen
+    sender and the answer to "what is on my screen". A path that grabs and does not
+    come through here is a path a password manager's window can leave by.
+
+    Off Windows there are no window rectangles to read (`vault_windows.seen_windows`
+    returns nothing), so this is a no-op there and the macOS exclusion list does the
+    work instead. The second half of the return is the note: a window whose process
+    could not be read is said out loud rather than skipped quietly.
+    """
+    from drishti.capture import vault_windows
+
+    try:
+        seen, problems = vault_windows.seen_windows()
+        rects, unreadable = vault_rects(seen)
+    except Exception as exc:  # noqa: BLE001 - the note is the point
+        return img, [f"could not look for password manager windows: {exc}"]
+    note = [*problems, *unreadable]
+    if not rects:
+        return img, note
+    picture = picture_rects(rects, (display.x, display.y), img.width, display.width_pt)
+    return black_out(img, picture), note
 
 
 def default_excludes(explicit: list[str] | None) -> list[str]:

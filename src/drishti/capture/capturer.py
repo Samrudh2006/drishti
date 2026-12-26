@@ -84,24 +84,17 @@ class Capturer:
     def _black_out_vaults(self, img: Image.Image) -> Image.Image:
         """The frame with any password manager's window blacked out.
 
-        `vault_note` carries what could not be answered: a window whose process could
-        not be read, or an enumeration that failed outright. That is the difference
-        between a blackout that happened and one that could not, and it is recorded
-        rather than assumed.
+        The rule lives in `vault.black_out_frame` so every path that turns a screen into
+        pixels somebody else sees applies the same one. What stays here is the note: a
+        window whose process could not be read, or an enumeration that failed outright,
+        is recorded rather than assumed.
         """
-        from drishti.capture import vault, vault_windows
+        from drishti.capture import vault
 
-        try:
-            seen, problems = vault_windows.seen_windows()
-            rects, unreadable = vault.vault_rects(seen)
-        except Exception as exc:  # noqa: BLE001 - the note is the point
-            self.vault_note = [f"could not look for password manager windows: {exc}"]
-            return img
-        self.vault_note = [*problems, *unreadable]
-        if not rects:
-            return img
-        picture = vault.picture_rects(rects, (self.display.x, self.display.y), img.width, self.display.width_pt)
-        return vault.black_out(img, picture)
+        picture, note = vault.black_out_frame(img, self.display)
+        self.vault_note = note
+        out: Image.Image = picture
+        return out
 
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
