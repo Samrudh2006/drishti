@@ -331,6 +331,9 @@ class OurBrain:
     _work_steps: list[dict[str, Any]] = field(default_factory=list)
     # The model whose call failed, when one did: the ending names it.
     _failed_model: str = ""
+    # The element the last line typed into, cleared by any other line: a Return that
+    # follows a `type #N` commits that text, and this is the field it commits.
+    _typed_element: int | None = None
     _output_budget: TaskOutputBudget = field(init=False)
 
     def __post_init__(self) -> None:
@@ -1465,6 +1468,61 @@ class OurBrain:
         focus = reader() if callable(reader) else None
         return True, focus
 
+    def _focus_role(self) -> str | None:
+        """The role of the element that has focus, or None.
+
+        Read only for a press of Return, where the rule asks whether the field owns its
+        own submit (brain/returnrule.py). Two sources, in order: what the client says has
+        focus, and - when it says nothing nameable - the element the plan just typed into,
+        because a Return straight after a `type #N` commits that text and #N is the field
+        it commits. None means "nothing can be named", which the rule treats as not a
+        submit: the safe direction, and the one that sends the planner to the button.
+        """
+        _reports, focus = self._reported_focus()
+        if isinstance(focus, Mapping):
+            role = focus.get("role") or focus.get("ax_role")
+            if role:
+                return str(role)
+        typed = self._typed_element
+        if typed is not None:
+            payload = self._element_payload(typed)
+            role = payload.get("role") if isinstance(payload, Mapping) else None
+            if role:
+                return str(role)
+        return None
+
+    def _secure_field_shown(self) -> bool:
+        """Does the table this turn was shown carry a credential field?
+
+        Read only for a press of Return. A combo box counts as its own submit only for
+        the element our own type line wrote into, and not at all on a screen that also
+        shows a password or one-time-code field: that shape is a login or a checkout, and
+        the Return is refused there so the planner clicks the button instead. The test is
+        `protected.credential_reason`, the tree's own definition of a credential field.
+        """
+        from drishti.engine.protected import credential_reason
+
+        table = self._rows()
+        if table is None:
+            return False
+        items = table.values() if isinstance(table, Mapping) else table
+        for item in items:
+            row: dict[str, Any]
+            if isinstance(item, Mapping):
+                row = dict(item)
+            else:
+                row = {
+                    "role": getattr(item, "role", ""),
+                    "name": getattr(item, "name", "") or getattr(item, "title", ""),
+                    "is_password": getattr(item, "is_password", False),
+                }
+            try:
+                if credential_reason(row):
+                    return True
+            except Exception:  # a row we cannot read is not a credential field
+                continue
+        return False
+
     def _named_control(self, element: int) -> Any:
         """The control the line named, in the terms a focus report is compared on."""
         rows = self._rows()
@@ -1789,6 +1847,12 @@ class OurBrain:
 
     def _execute(self, decision: Decision) -> Outcome:
         _trace(f"line handed to the sink: verb={decision.verb} line={decision.raw!r}")
+        # Which element the text went into, kept for the next line: a Return that follows
+        # a `type #N` is a commit of that text, and the field it commits is #N. The safety
+        # gate already rules that way ("type #1 ..., press return is one job"), and the
+        # Return rule reads the same fact to know what the field is. Any other line clears
+        # it, so a click in between means the focus is unknown again.
+        self._typed_element = decision.element if decision.verb == "type" and decision.on_element else None
         try:
             outcome = self._execute_traced(decision)
         except BaseException as exc:
@@ -2349,6 +2413,8 @@ class OurBrain:
             # lookup that decides the press (`_nameable_under`), so one physical press
             # cannot have two keys.
             control_of=self._control_key,
+            focus_role=self._focus_role,
+            secure_field=self._secure_field_shown,
             min_area=self._min_area(),
             # The mode's own cap, which the session and the CLI both put on the config
             # through `Config.turns_for`. The fallback is the product's default and not

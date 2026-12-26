@@ -40,7 +40,17 @@ def decision(line: str):  # type: ignore[no-untyped-def]
     return parsed
 
 
-def loop(script, *, frames=None, verify=True, max_steps=10, max_refusals=3):  # type: ignore[no-untyped-def]
+def loop(
+    script,
+    *,
+    frames=None,
+    verify=True,
+    max_steps=10,
+    max_refusals=3,
+    focus_role="AXSearchField",
+    log=None,
+    secure_field=None,
+):  # type: ignore[no-untyped-def]
     """A loop whose decider reads one scripted turn after another."""
     turns = list(script)
     executed: list[str] = []
@@ -58,6 +68,14 @@ def loop(script, *, frames=None, verify=True, max_steps=10, max_refusals=3):  # 
         execute=execute,
         max_steps=max_steps,
         max_refusals=max_refusals,
+        # These scripts press Return and are about something else, so the client says
+        # the field owns its own submit and the Return rule lets it through. Without
+        # this the rule would refuse every Return here and the subject - repeats,
+        # failures, budgets - would be tested through a different path. A test that is
+        # about the rule itself passes `focus_role=None` and reads what it did.
+        focus_role=lambda: focus_role,
+        secure_field=secure_field,
+        log=log,
     )
     return engine, executed
 
@@ -440,6 +458,7 @@ def loop_where(script, *, fail: dict[str, tuple[str, bool, int]], **kwargs):  # 
             return Outcome(True, verified=True)
         return Outcome(False, detail=detail, safety=safety)
 
+    kwargs.setdefault("focus_role", lambda: "AXSearchField")
     engine = EngineLoop(
         capture=Frames([changed()] * 40),
         decide=decide,
@@ -593,6 +612,7 @@ def guard_loop(script, *, frames, fail=None, **kwargs):  # type: ignore[no-untyp
     # The re-check window is real time, so the suite sets it small unless a test is about
     # the window itself: six seconds of sleeping per refused claim is not a test.
     kwargs.setdefault("verify_window_s", 0.05)
+    kwargs.setdefault("focus_role", lambda: "AXSearchField")
     engine = EngineLoop(capture=Frames(frames), decide=decide, execute=execute, **kwargs)
     return engine, executed
 
@@ -1034,3 +1054,78 @@ def test_a_page_that_never_loads_ends_unverified_and_the_line_is_not_sent_again(
     assert "does not show it yet" in run.detail, run.detail
     opens = [line for line in executed if line.startswith("open")]
     assert len(opens) == 1, f"the open line was sent {len(opens)} times: {executed}"
+
+
+# -- what Return does -------------------------------------------------------
+
+
+def test_a_guessed_return_is_not_pressed_where_nothing_can_be_named() -> None:
+    """The field does not submit, so the press is not sent and the planner is told the route."""
+    engine, executed = loop(
+        [[decision("press return")], [decision("click 10 20"), decision('done "searched"')]],
+        focus_role=None,
+    )
+    run = engine.run("find the invoice")
+    assert executed == ["click 10 20"]
+    assert run.finished
+    assert "Return was not pressed" in run.steps[0].detail
+    assert "Click the Search or Submit button" in run.said[0]
+
+
+def test_a_guessed_return_is_pressed_where_the_field_owns_its_submit() -> None:
+    engine, executed = loop([[decision("press return"), decision('done "searched"')]])
+    run = engine.run("find the invoice")
+    assert executed == ["press return"]
+    assert run.finished
+
+
+def test_the_users_own_words_are_honoured_and_the_trace_says_which_happened() -> None:
+    logged: list[str] = []
+    engine, executed = loop(
+        [[decision("press return"), decision('done "searched"')]],
+        focus_role=None,
+        log=logged.append,
+    )
+    run = engine.run("press return to search")
+    assert executed == ["press return"]
+    assert run.finished
+    assert any(line.startswith("return explicit") for line in logged)
+
+
+def test_a_return_the_field_allowed_is_in_the_trace_as_allowed() -> None:
+    logged: list[str] = []
+    engine, _ = loop([[decision("press return"), decision('done "searched"')]], log=logged.append)
+    engine.run("find the invoice")
+    assert any(line.startswith("return allowed") for line in logged)
+    assert not any(line.startswith("return explicit") for line in logged)
+
+
+def test_a_refused_return_ends_as_nothing_sent_not_as_a_failed_step() -> None:
+    """The fallback is a route, not a refusal that abandons the task."""
+    engine, executed = loop([[decision("press return")], [decision('done "nothing to do"')]], focus_role=None)
+    run = engine.run("find the invoice")
+    assert executed == []
+    assert run.stopped == "nothing sent"
+    assert "Return was not pressed" in run.detail
+
+
+def test_a_combo_box_is_not_a_submit_on_a_screen_that_also_shows_a_password_field() -> None:
+    """The combo box counts only where the screen is not a form that signs in or pays."""
+    engine, executed = loop(
+        [[decision('type #1 "telugu melody songs"')], [decision("press return")], [decision('done "searched"')]],
+        focus_role="AXComboBox",
+        secure_field=lambda: True,
+    )
+    run = engine.run("search for telugu melody songs")
+    assert "press return" not in executed
+    assert any("a form that could sign in or pay" in step.detail for step in run.steps)
+
+
+def test_the_same_combo_box_is_a_submit_where_there_is_no_credential_field() -> None:
+    engine, executed = loop(
+        [[decision("press return"), decision('done "searched"')]],
+        focus_role="AXComboBox",
+        secure_field=lambda: False,
+    )
+    engine.run("search for telugu melody songs")
+    assert executed == ["press return"]

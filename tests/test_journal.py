@@ -125,6 +125,9 @@ def test_the_loop_writes_one_line_per_action_it_ran(tmp_path: Path) -> None:
         decide=decide,
         execute=execute,
         journal=written.append,
+        # This is about the journal, not about Return: the client says the field owns its
+        # submit, so the press runs and is written like any other line.
+        focus_role=lambda: "AXSearchField",
     )
     engine.run("send the form")
     assert [entry["line"] for entry in written] == ["click 10 20", "press return"]
