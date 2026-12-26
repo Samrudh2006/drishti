@@ -55,6 +55,7 @@ from drishti.telemetry import Telemetry
 from drishti.engine.token_budget import OutputBudgetExhausted, TASK_OUTPUT_TOKENS, TaskOutputBudget
 from drishti.engine.types import Frame
 from drishti.platforms import resolve_platform
+from drishti.brain import returnrule
 from drishti.brain.prompt import build_context, compact_system_prompt, system_prompt
 from drishti.intelligence import brief
 
@@ -961,6 +962,33 @@ class Brain:
             return
         if "stroke_checked" not in timing.extra and self.skips_past_stroke_limit(cmd, timing, assessment):
             return
+        if cmd.verb == "press" and "return" in (cmd.args.get("keys") or []):
+            # What Return does is decided here rather than guessed by the model: pressed
+            # where the field owns its submit, named as a control otherwise, and honoured
+            # as asked when the user's own words named the key.
+            focus = self._focus or self.client_focus() or {}
+            decision = returnrule.decides(
+                focus.get("role"), explicit=returnrule.says_return(getattr(self, "task", "") or "")
+            )
+            if decision.action == returnrule.NAME_THE_CONTROL:
+                self._not_run(cmd)
+                if assessment is not None:
+                    assessment.cancel()
+                await self.gate.finalize(cmd, Verdict("deny", "Return where the field does not submit"))
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "deny"
+                timing.extra["return_gated"] = True
+                self.feedback.append(decision.reason)
+                self.confirmed.append(f"{cmd.as_written} (not run: {decision.reason})")
+                self.print(f"  NOT RUN {cmd.raw}: {decision.reason}")
+                self._log("return_gated", line=cmd.raw, reason=decision.reason)
+                self._finish_timing(timing)
+                return
+            self._log(
+                "return_explicit" if decision.action == returnrule.EXPLICIT else "return_allowed",
+                line=cmd.raw,
+                reason=decision.reason,
+            )
         if cmd.verb in MUTATING and self._repeats(cmd):
             self._not_run(cmd)
             if assessment is not None:
