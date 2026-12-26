@@ -99,8 +99,28 @@ requires zero prompts. The question a person reads names the control and what
 pressing it does ("pressing 'Close' deletes or closes something that may not come
 back"), not "confirm action", and a test compares the text the pill is sent. A client
 that cannot show a required question refuses the action instead of running it.
-Three limits belong with it. Only the send class has field evidence behind it; the
-destroy and money classes rest on harm reasoning, not on user reports. The
+Three limits belong with it. Only the send class has field evidence behind it - a run on
+a real machine where the question was put before the message went out. The destroy and
+money classes rest on harm reasoning, not on user reports, and for money the reason there
+is no evidence yet is specific rather than vague:
+
+* **What blocks it.** A money-class question can only be observed on a real checkout, in a
+  session signed in to a shop. This box has no desktop and no such session, and the CI
+  runners have none either - `windows-session`'s own jobs say so in their own words
+  (`icon-entry (cannot pass on a hosted runner: it needs a real desktop)`, and `first-run`
+  printing "this is a missing measurement, not a product fault: the page never rendered").
+  A test fixture cannot stand in: a fixture proves the rule, not the field, and this file
+  would be claiming evidence it does not have.
+* **What would unblock it, without spending anything.** The question is put *before* the
+  submit, so the evidence does not require a purchase. One `drishti do` run on the
+  person's own machine, on a checkout page he is already on, answered **No**, produces it:
+  the pill shows the question, the journal records `provenance_confirm` with the sentence
+  naming the control ("pressing 'Place order' spends money or accepts an obligation"), and
+  the order is never submitted. That journal line, with the run's own id and the pill's
+  text, is the same kind of evidence the send class has.
+* **What would not count.** A synthetic run against a fake shop, a screenshot of a test
+  window, or a fixture in `tests/`: each of those tests the rule, which is already tested,
+  and none of them is a person's screen. The
 security-dialog and control-name rules are word lists, so a dialog or a button an app
 words differently is not caught, and a control named in another language is caught
 only if it is in the list. And a test that shows a credential field prompting is a
