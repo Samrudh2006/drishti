@@ -80,6 +80,17 @@ _RISKY_WORDS = (
     "отправка|удаление|стереть|оплата|пароль|войти|вход|отписаться|заказать|оформить заказ|"
     "отправки|отправляю|отправлять|отправляет|отправьте|удаления|удаляю|удалять|удаляет|удалите|оплаты|"
     "оплачиваю|оплатите|покупка|покупки|купите|пароли|пароля|паролем|войдите|отпишитесь|отписка|"  # ru
+    # Hinglish: Hindi typed in Latin letters, the other language this person writes in.
+    # The don't-forms are excluded with fixed-width lookarounds because Python's `re` has
+    # no variable-width lookbehind: "mat bhejo" and "bhejo mat" are both "don't send", and
+    # a risk word that fires on them teaches the person to click through the question.
+    # "manga" is left out on purpose - it is a book genre as often as it is "order it".
+    "(?<!\\bmat )(?<!\\bnahi )(?<!\\bna )(?<!\\bmatlab )"
+    "(?:bhejo|bhej|bhejna|bhejdo|bhejde|bhejdena|patha|pathao|pathana|pathado|"
+    "hatao|hataana|mitao|mitana|mitado|kharido|kharidna|khareedo|khareedna|"
+    "bharo|bharna|bhardo|mangao|mangwana|jama|jamaa|jamaa karo)"
+    "(?! mat\\b)(?! nahi\\b)(?! na\\b)"
+    "|"
     # Tenglish: the Telugu a person types in Latin letters. Whole words only, so
     # "konchem" (a little) is not "konu" (buy) and "theesukellu" is not "theeseyu".
     "pampu|pampandi|pampinchu|pampinchandi|pampadam|"
