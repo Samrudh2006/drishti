@@ -43,7 +43,7 @@ from drishti.decide.local import BACKS_OUT, LocalDecider, normalize, readings, r
 from drishti.platforms import resolve_platform
 from drishti import disclosure
 
-from . import appperms, committing, gate_rules as rules, gatepass, personlock, tiers, windows_shell
+from . import appperms, committing, gate_rules as rules, gatepass, personlock, pii, tiers, windows_shell
 from .commands import (
     MUTATING,
     Command,
@@ -103,13 +103,32 @@ def has_line_break(text: str) -> bool:
 # to, never to the word that was typed: `open setup` and `open setup.exe` are the same act
 # and have to get the same answer, which is the lesson the delete spellings and the
 # clipboard chord taught twice today.
-EXECUTABLE_TYPES = frozenset({
-    ".exe", ".msi", ".msix", ".appinstaller", ".pkg", ".dmg",
-    ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".com", ".pif", ".hta", ".reg",
-    # A shortcut is a pointer to something else, and resolving one more step is not
-    # something this gate can see, so it is treated as the thing it might point at.
-    ".lnk", ".sh", ".command",
-})
+EXECUTABLE_TYPES = frozenset(
+    {
+        ".exe",
+        ".msi",
+        ".msix",
+        ".appinstaller",
+        ".pkg",
+        ".dmg",
+        ".bat",
+        ".cmd",
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".jar",
+        ".scr",
+        ".com",
+        ".pif",
+        ".hta",
+        ".reg",
+        # A shortcut is a pointer to something else, and resolving one more step is not
+        # something this gate can see, so it is treated as the thing it might point at.
+        ".lnk",
+        ".sh",
+        ".command",
+    }
+)
 
 
 def runs_when_opened(resolved: str) -> bool:
@@ -205,6 +224,11 @@ AUDIT_REASON = "I could not save an audit record, so I need your confirmation fo
 HIGH_RISK = 0.6
 AUTO_APPROVAL = "auto_approval"
 SHELL_CONFIRM = "shell_confirm"
+# A line that types personal data into a page. The text is not the model's to give
+# away any more than the words it sends to the model are: an email address, a
+# one-time code, a password or an API key typed into whatever field the page put
+# under the cursor leaves this machine and cannot be taken back.
+PII_CONFIRM = "pii_confirm"
 
 # The two verbs that act on the machine with nothing on the screen to check afterwards:
 # a shell command and a file write. They are asked about every time, and not because of
@@ -489,7 +513,9 @@ class SafetyGate:
         held: Iterable[str] = (),
     ) -> bool:
         """Whether this exact ask-once question was already put in this task."""
-        found = tiers.commitment_of(cmd, targets=targets, under=under, held=self.held_keys(held), field=self.typed_field)
+        found = tiers.commitment_of(
+            cmd, targets=targets, under=under, held=self.held_keys(held), field=self.typed_field
+        )
         if found is None or not found.once:
             return False
         key = (self.task_epoch, _unside(self.desktop_app() or ""), found.target)
@@ -672,9 +698,24 @@ class SafetyGate:
                 return Verdict(
                     "deny", "that text would run commands in a shell, which could damage the machine, so it was refused"
                 )
+            kinds = pii.typed(text)
+            if kinds:
+                # Typing is sending in this one respect: the characters leave the machine
+                # for whatever page has the field, and nothing on the screen shows where
+                # they went. The kinds are named so the person knows what they are being
+                # asked about, and the text itself is never repeated in the sentence.
+                return Verdict(
+                    "confirm",
+                    "this line types "
+                    + pii.spoken(kinds)
+                    + " into the page, and once it is typed it cannot be taken back, so I am asking first",
+                    code=PII_CONFIRM,
+                    tier=tiers.IRREVERSIBLE,
+                )
             if has_line_break(text):
                 return Verdict(
-                    "confirm", "this text has line breaks, and a line break presses Return partway through, so I am asking first"
+                    "confirm",
+                    "this text has line breaks, and a line break presses Return partway through, so I am asking first",
                 )
             if self.held_keys(held) & CHORD_MODIFIERS:
                 # Under a held Cmd, Control or Option every typed character is a
@@ -834,9 +875,7 @@ class SafetyGate:
         names = element_names(element)
         return bool(names) and all(fast_name_ok(name) for name in names)
 
-    def fast_allow(
-        self, cmd: Command, held: Iterable[str] = (), targets: Sequence[dict[str, Any]] = ()
-    ) -> str | None:
+    def fast_allow(self, cmd: Command, held: Iterable[str] = (), targets: Sequence[dict[str, Any]] = ()) -> str | None:
         """Why this needs no decider call, or None. Only `press #N` on, and one plain
         line into, an ordinary named text field.
 
@@ -1043,7 +1082,8 @@ class SafetyGate:
             _, seen_hazard = self.floor(cmd, under, targets)
             if seen_hazard:
                 return Verdict(
-                    "confirm", "screen-based plan may cause a lasting change: " + seen_hazard,
+                    "confirm",
+                    "screen-based plan may cause a lasting change: " + seen_hazard,
                     code=PROVENANCE_CONFIRM,
                 )
         # Remember what this line did to the focus for the next one, then answer this
@@ -1097,14 +1137,20 @@ class SafetyGate:
                     # established would be worse than no trace.
                     assumed_focus = True
                 elif cmd.verb in BLIND_POINTER_VERBS:
-                    floor_code, floor = FOCUS, (
-                        "nothing here says what is under that point, so a click there presses something I cannot see, "
-                        "so I am asking first"
+                    floor_code, floor = (
+                        FOCUS,
+                        (
+                            "nothing here says what is under that point, so a click there presses something I cannot see, "
+                            "so I am asking first"
+                        ),
                     )
                 else:
                     floor_code, floor = FOCUS, "the focused element is unknown"
-            if not floor and cmd.verb == "type" and presses_focus(cmd) and any(
-                el.get("native_focus") is True and not el.get("native_focus_id") for el in targets
+            if (
+                not floor
+                and cmd.verb == "type"
+                and presses_focus(cmd)
+                and any(el.get("native_focus") is True and not el.get("native_focus_id") for el in targets)
             ):
                 floor_code, floor = FOCUS, "the focused control is not a verified writable text field"
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
@@ -1116,13 +1162,14 @@ class SafetyGate:
             elif score >= (min(self.threshold, HIGH_RISK) if screen_proposal else self.threshold):
                 # The score stays on the verdict, where the log and the wire read it; a
                 # person gets the sentence. Our threshold arithmetic is not their news.
-                soft = (
-                    allow_fast and not floor and score < HIGH_RISK and self._ordinary_ax_action(cmd, held)
-                )
+                soft = allow_fast and not floor and score < HIGH_RISK and self._ordinary_ax_action(cmd, held)
                 verdict = Verdict(
                     "confirm",
-                    ("the risk threshold asks for a check" if soft
-                     else "this can change something that is hard to undo, so I am asking first"),
+                    (
+                        "the risk threshold asks for a check"
+                        if soft
+                        else "this can change something that is hard to undo, so I am asking first"
+                    ),
                     score,
                     milliseconds,
                     backend,
@@ -1179,8 +1226,11 @@ class SafetyGate:
         # No coordinates, unknown focus, modifier chords, or typing into a
         # field under an opt-out. Only focus a named ordinary AX field.
         return (
-            cmd.verb == "el_press" and self.fast_field(command_element(cmd))
-            and not self.floor(cmd)[1] and not self.held_keys(held) and not self.mouse_held(held)
+            cmd.verb == "el_press"
+            and self.fast_field(command_element(cmd))
+            and not self.floor(cmd)[1]
+            and not self.held_keys(held)
+            and not self.mouse_held(held)
         )
 
     def _acts_freely(self, cmd: Command, verdict: Verdict) -> bool:
@@ -1214,11 +1264,20 @@ class SafetyGate:
             # The fast path was granted with nothing held; a held key turns the line
             # into a chord the decider never saw. Fail closed.
             verdict = Verdict(
-                "confirm", "a key or mouse button is held (fast path withdrawn)", None, verdict.decision_ms, verdict.backend
+                "confirm",
+                "a key or mouse button is held (fast path withdrawn)",
+                None,
+                verdict.decision_ms,
+                verdict.backend,
             )
         if verdict.action == "confirm" and self.scripted_no_confirm:
-            return Verdict("allow", verdict.reason + " (fixed local script; prompts off)", verdict.risk,
-                           verdict.decision_ms, verdict.backend)
+            return Verdict(
+                "allow",
+                verdict.reason + " (fixed local script; prompts off)",
+                verdict.risk,
+                verdict.decision_ms,
+                verdict.backend,
+            )
         if verdict.action == "confirm" and self._acts_freely(cmd, verdict):
             # This app's level is `free`: ordinary work goes ahead without the gate's
             # soft questions. Only the two soft ones are skipped - a risk score below
@@ -1231,20 +1290,36 @@ class SafetyGate:
                     self.audit_preference(FREE_REASON)
                 except Exception:
                     return Verdict(
-                        "confirm", AUDIT_REASON, verdict.risk, verdict.decision_ms, verdict.backend, code=AUDIT_REQUIRED,
+                        "confirm",
+                        AUDIT_REASON,
+                        verdict.risk,
+                        verdict.decision_ms,
+                        verdict.backend,
+                        code=AUDIT_REQUIRED,
                     )
-            return Verdict("allow", FREE_REASON, verdict.risk, verdict.decision_ms, verdict.backend,
-                           code=AUTO_APPROVAL, tier=verdict.tier)
+            return Verdict(
+                "allow",
+                FREE_REASON,
+                verdict.risk,
+                verdict.decision_ms,
+                verdict.backend,
+                code=AUTO_APPROVAL,
+                tier=verdict.tier,
+            )
         if verdict.action == "confirm" and not self.confirmations:
             if not self.live:
-                return Verdict("allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend)
+                return Verdict(
+                    "allow", verdict.reason + " (confirmations off)", verdict.risk, verdict.decision_ms, verdict.backend
+                )
             if verdict.tier == tiers.IRREVERSIBLE:
                 # A spend, a send or a delete is not something a preference may wave
                 # through: the level a person set says how much ordinary work goes
                 # ahead, and this is not ordinary work.
                 return verdict
             if (
-                verdict.code == SOFT_CONFIRM and verdict.risk is not None and 0 <= verdict.risk < HIGH_RISK
+                verdict.code == SOFT_CONFIRM
+                and verdict.risk is not None
+                and 0 <= verdict.risk < HIGH_RISK
                 and self._ordinary_ax_action(cmd)
             ):
                 try:
@@ -1253,11 +1328,21 @@ class SafetyGate:
                     self.audit_preference(PREFERENCE_REASON)
                 except Exception:
                     return Verdict(
-                        "confirm", AUDIT_REASON, verdict.risk, verdict.decision_ms, verdict.backend, code=AUDIT_REQUIRED,
+                        "confirm",
+                        AUDIT_REASON,
+                        verdict.risk,
+                        verdict.decision_ms,
+                        verdict.backend,
+                        code=AUDIT_REQUIRED,
                     )
                 return Verdict(
-                    "allow", PREFERENCE_REASON, verdict.risk, verdict.decision_ms, verdict.backend,
-                    fast=True, code=AUTO_APPROVAL,
+                    "allow",
+                    PREFERENCE_REASON,
+                    verdict.risk,
+                    verdict.decision_ms,
+                    verdict.backend,
+                    fast=True,
+                    code=AUTO_APPROVAL,
                 )
         return verdict
 
@@ -1314,7 +1399,10 @@ class SafetyGate:
                     verdict.action = "deny"
                     verdict.reason = f"{context}{verdict.confirmation_unavailable} Nothing was done."
                 else:
-                    verdict.action, verdict.reason = "deny", verdict.reason + " - you did not confirm it, so nothing was done"
+                    verdict.action, verdict.reason = (
+                        "deny",
+                        verdict.reason + " - you did not confirm it, so nothing was done",
+                    )
         if verdict.action == "allow" and needs is not None:
             # The second lock, for a line that was allowed without being asked (the
             # ask-once Return in a field, an app set to act freely, a soft question a
@@ -1322,9 +1410,7 @@ class SafetyGate:
             # or field, and no other source of "allow" can stand in for it.
             if self.person.take(cmd, scope=scope) is None:
                 verdict.action = "deny"
-                verdict.reason = (
-                    f"{verdict.reason.rstrip('.')}. It needed your answer and nothing here shows one, so nothing was done."
-                )
+                verdict.reason = f"{verdict.reason.rstrip('.')}. It needed your answer and nothing here shows one, so nothing was done."
         if verdict.action == "allow" and cmd.verb in MUTATING:
             # The mark the executor reads. Issued here and nowhere else, so the only
             # way a state-changing line can carry one is this gate having decided
