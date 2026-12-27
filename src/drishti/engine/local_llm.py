@@ -15,9 +15,12 @@ Three jobs, and none of them installs anything:
   instead of failing quietly or stalling. When there is no usable provider behind
   it - no key for the hosted vendor, and nothing local to fall back to - the local
   model is used as it is, with no budget at all.
+- a hosted key that is present and refused is treated as no key: the `401` is
+  recorded for the run, and the model on this machine answers the turn instead of the
+  task ending on "model failed".
 - `choose()` also names a model the person did not: the one this machine can run
-  when the named provider has no key (`local_when_no_key`) and when the machine is
-  offline with `local_llm` empty. Both are the cases where the alternative is no
+  when the named provider has no key (`local_when_no_key`), when its key was refused,
+  and when the machine is offline with `local_llm` empty. Both are the cases where the alternative is no
   answer at all, both say which model and why in one sentence, and `local_llm`
   overrides either. A provider that can answer is never replaced.
 
@@ -57,11 +60,18 @@ __all__ = [
     "Suggestion",
     "Tier",
     "choose",
+    "clear_refusals",
     "device",
     "handover",
     "hosted_usable",
+    "is_refusal",
+    "machine_model",
+    "mark_refused",
     "pair",
     "probe",
+    "RefusedKeyFallback",
+    "refused",
+    "refused_handover",
     "report",
     "suggest",
     "tier_for",
@@ -277,6 +287,64 @@ def _hosted_key(config: Config, spec: str) -> bool:
     return vendor is None or vendor not in config.key_envs or bool(config.api_key(vendor))
 
 
+# A key the server refused: present, so `_hosted_key` says yes, and dead, so the first
+# call comes back 401. Remembered for the rest of the session, because a provider that
+# answered 401 answers 401 on the next turn too, and the model on this machine should
+# not stay parked behind it while turn after turn ends on the same refusal. A new
+# session starts with nothing refused, so replacing the key is enough.
+_REFUSED: set[str] = set()
+
+
+def _vendor(name: str) -> str:
+    """The vendor part of a spec: `openrouter:google/gemini-3.1-flash-lite` -> openrouter."""
+    return str(name or "").split(":", 1)[0]
+
+
+def refused(name: str) -> bool:
+    """Whether this provider's key was refused during this run.
+
+    Compared by vendor, because the same provider arrives here in two shapes: an
+    adapter's own name (`openrouter`) from `LocalFirst`, and the configured spec
+    (`openrouter:google/gemini-3.1-flash-lite`) from `choose()`. One refusal has to
+    cover both, or the two halves of this fix disagree about the same key.
+    """
+    vendor = _vendor(name)
+    if not vendor:
+        return False
+    return any(_vendor(entry) == vendor for entry in _REFUSED)
+
+
+def mark_refused(name: str) -> None:
+    """Record a refused key, so the local model stops waiting behind that provider."""
+    if name:
+        _REFUSED.add(name)
+
+
+def clear_refusals() -> None:
+    """Forget every refusal: for a test, and for a key that has just been replaced."""
+    _REFUSED.clear()
+
+
+def is_refusal(exc: BaseException) -> bool:
+    """Whether a provider failure is the key being refused, not the model failing.
+
+    Read from the failure the adapters already build - kind `auth`, or a 401/403 - and
+    from the sentence when an adapter raised without one, because the difference
+    decides whether the person is told to replace a key or to try again.
+    """
+    failure = getattr(exc, "failure", None)
+    if failure is not None:
+        if str(getattr(failure, "kind", "")) == "auth":
+            return True
+        if getattr(failure, "status", None) in (401, 403):
+            return True
+    text = str(exc).lower()
+    return any(
+        phrase in text
+        for phrase in ("invalid api key", "incorrect api key", "unauthorized", "authentication", " 401")
+    )
+
+
 def answers_alone(config: Config | None = None) -> bool:
     """Whether the planner that answers this turn is the local model with nothing behind it.
 
@@ -297,7 +365,8 @@ def answers_alone(config: Config | None = None) -> bool:
 
     if offline.on(config):
         return True
-    if _hosted_key(config, str(getattr(config, "provider", "") or "")):
+    hosted = str(getattr(config, "provider", "") or "")
+    if _hosted_key(config, hosted) and not refused(hosted):
         return False
     # No usable hosted provider: the only thing that can answer is the local model,
     # named in config or the one already running here (`local_when_no_key`).
@@ -352,15 +421,26 @@ def choose(
     spec = str(getattr(config, "local_llm", "") or "").strip()
     if not spec and offline.on(config):
         spec = offline.spec_for(config)[0]
-    if not spec and getattr(config, "local_when_no_key", True) and not _hosted_key(config, hosted):
+    has_key = _hosted_key(config, hosted)
+    dead_key = refused(hosted)
+    if not spec and getattr(config, "local_when_no_key", True) and (not has_key or dead_key):
         # A local server is only asked when the named provider cannot answer: this
-        # never overrides a provider that has a key.
+        # never overrides a provider that has a key and answers with it. A key that was
+        # refused this run counts as not answering - it is present, so `_hosted_key`
+        # says yes, and it is dead, so every turn would end on a 401 while the model on
+        # this machine was never asked.
         suggested = suggest(config)
         found = state if state is not None else ask(suggested.spec, config)
         if found.server == "ready":
             picked = model_on_machine(config, found, suggested.spec)
             if picked:
                 vendor, model = split_spec(picked)
+                if dead_key:
+                    sentence = (
+                        f"{split_spec(hosted)[0]} refused its key, and {model} is on this machine; "
+                        "using it. Replace the key to use the hosted model again."
+                    )
+                    return Choice(picked, True, "key_refused", sentence)
                 sentence = (
                     f"No key for {split_spec(hosted)[0]}, and {model} is on this machine; using it. "
                     "Set local_llm to make that choice yours."
@@ -411,7 +491,9 @@ def hosted_usable(config: Config, provider: Provider) -> bool:
     person's own `codex` - is a real fallback and keeps the budget.
     """
     name = str(getattr(provider, "name", "") or "")
-    return not name or _hosted_key(config, name)
+    # A refused key is not a fallback either: it raises at the first call, which is the
+    # case this function exists to keep out from behind the local model.
+    return not name or (_hosted_key(config, name) and not refused(name))
 
 
 _WHY = {
@@ -432,6 +514,18 @@ def handover(local: str, reason: str, hosted: str) -> str:
     if not hosted:
         return f"Local model {local} {what}, and there is no hosted provider behind it."
     return f"Local model {local} {what}; answering with {hosted} instead."
+
+
+def refused_handover(hosted: str, local: str) -> str:
+    """One sentence for the moment a hosted key is refused and the local model answers.
+
+    A person reads this instead of "model failed": what happened, what answered
+    instead, and the one action that puts the hosted model back.
+    """
+    return (
+        f"{hosted} refused its key; answering with {local} instead. "
+        f"Replace the key to use {hosted} again."
+    )
 
 
 def _timing_of(provider: Provider, fallback: StreamTiming) -> StreamTiming:
@@ -592,9 +686,181 @@ class LocalFirst:
             await self.tell(handover(self.local.name, reason, self.hosted.name))
         self.answering = self.hosted
         stream = attempt(self.hosted)
+        head: str | None = None
         try:
+            head = await anext(stream)
+        except StopAsyncIteration:
+            head = None
+        except (ProviderError, httpx.HTTPError, OSError) as exc:
+            close = getattr(stream, "aclose", None)
+            if close is not None:
+                await close()
+            if not is_refusal(exc):
+                raise
+            # The key was refused. Remember it for the rest of the run, so the next turn
+            # does not spend itself on the same 401, and answer with the model on this
+            # machine rather than ending the task on a key the person can replace.
+            mark_refused(self.hosted.name)
+            self.last_reason = "refused"
+            if self.tell is not None:
+                await self.tell(refused_handover(self.hosted.name, self.local.name))
+            self.answering = self.local
+            local_stream = attempt(self.local)
+            try:
+                async for text in local_stream:
+                    yield text
+            finally:
+                close = getattr(local_stream, "aclose", None)
+                if close is not None:
+                    await close()
+            return
+        try:
+            if head is not None:
+                yield head
+                async for text in stream:
+                    yield text
+        finally:
+            close = getattr(stream, "aclose", None)
+            if close is not None:
+                await close()
+
+
+def machine_model(config: Config | None = None) -> Provider | None:
+    """The model on this machine, or None, asked before any key has been refused.
+
+    `choose()` cannot answer this while a key is present: a key that has not been tried
+    yet looks usable. This asks the other question - is there a model here that could
+    answer - so the provider is only wrapped in a fallback when a fallback exists.
+    Nothing is started or downloaded by asking.
+    """
+    config = config or Config()
+    if not getattr(config, "local_when_no_key", True):
+        return None
+    spec = str(getattr(config, "local_llm", "") or "").strip()
+    if spec and split_spec(spec)[0] not in LOCAL_VENDORS:
+        return None
+    suggested = suggest(config)
+    found = probe(spec or suggested.spec, config)
+    if found.server != "ready":
+        return None
+    picked = model_on_machine(config, found, spec or suggested.spec)
+    if not picked:
+        return None
+    try:
+        return get_provider(picked, config)
+    except ValueError:
+        return None
+
+
+class RefusedKeyFallback:
+    """A hosted provider that hands a refused key back to the model on this machine.
+
+    Invisible until the server refuses the key: until then every call goes straight
+    through and the wrapper adds nothing to the turn. On a refusal it records it, so the
+    next turn does not spend itself on the same 401, and answers this turn with the model
+    already running here. With nothing local to answer it raises the refusal exactly as
+    the bare provider would, because a missing local model is not a reason to pretend an
+    answer exists.
+
+    This is the case `choose()` cannot see coming: a key in the environment makes the
+    hosted provider look usable, and the refusal only arrives on the first call.
+
+    The model on this machine is looked for only when a key has actually been refused.
+    Asking before that would be a local probe on every session start, and a live hosted
+    key must never cost that: it is the rule `test_serve_local_model.py` holds, and it is
+    also the reason nothing here is discovered until it is needed.
+    """
+
+    def __init__(
+        self,
+        hosted: Provider,
+        config: Config,
+        local: Provider | None = None,
+        *,
+        tell: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        self.hosted = hosted
+        self.config = config
+        self.local = local
+        self.tell = tell
+        self.name = hosted.name
+        self.supports_images = bool(getattr(hosted, "supports_images", True))
+        self.supports_audio_in = bool(getattr(hosted, "supports_audio_in", False))
+        self.answering: Provider | None = hosted
+        self._timing = StreamTiming()
+
+    @property
+    def timing(self) -> StreamTiming:
+        """The answering provider's own marks, read live, as `LocalFirst` does."""
+        answerer = self.answering
+        return self._timing if answerer is None else _timing_of(answerer, self._timing)
+
+    async def stream(
+        self,
+        messages: list[Message],
+        *,
+        images: Sequence[Frame] = (),
+        tools: Sequence[ToolSpec] = (),
+        max_tokens: int = 800,
+    ) -> AsyncIterator[str]:
+        async with aclosing(self._stream(messages, images=images, tools=tools, max_tokens=max_tokens)) as stream:
             async for text in stream:
                 yield text
+
+    async def stream_budgeted(
+        self, messages: list[Message], *, images: Sequence[Frame], max_tokens: int, output_budget: TaskOutputBudget,
+    ) -> AsyncIterator[str]:
+        async with aclosing(self._stream(
+            messages, images=images, tools=(), max_tokens=max_tokens, output_budget=output_budget,
+        )) as stream:
+            async for text in stream:
+                yield text
+
+    async def _stream(
+        self, messages: list[Message], *, images: Sequence[Frame], tools: Sequence[ToolSpec], max_tokens: int,
+        output_budget: TaskOutputBudget | None = None,
+    ) -> AsyncGenerator[str, None]:
+        def attempt(provider: Provider) -> AsyncIterator[str]:
+            if output_budget is not None:
+                return output_budget.backend_stream(provider, messages, images=images, tools=tools, max_tokens=max_tokens)
+            return provider.stream(messages, images=images, tools=tools, max_tokens=max_tokens)
+
+        stream = attempt(self.hosted)
+        head: str | None = None
+        try:
+            head = await anext(stream)
+        except StopAsyncIteration:
+            head = None
+        except (ProviderError, httpx.HTTPError, OSError) as exc:
+            close = getattr(stream, "aclose", None)
+            if close is not None:
+                await close()
+            if not is_refusal(exc):
+                raise
+            mark_refused(self.hosted.name)
+            local = self.local or machine_model(self.config)
+            if local is None:
+                # Nothing on this machine to answer: the refusal stands, exactly as
+                # the bare provider would have raised it.
+                raise
+            self.local = local
+            if self.tell is not None:
+                await self.tell(refused_handover(self.hosted.name, local.name))
+            self.answering = local
+            local_stream = attempt(local)
+            try:
+                async for text in local_stream:
+                    yield text
+            finally:
+                close = getattr(local_stream, "aclose", None)
+                if close is not None:
+                    await close()
+            return
+        try:
+            if head is not None:
+                yield head
+                async for text in stream:
+                    yield text
         finally:
             close = getattr(stream, "aclose", None)
             if close is not None:
@@ -619,7 +885,12 @@ def pair(
     """
     choice = choose(config, state=state)
     if not choice.local:
-        return hosted
+        # No local model is chosen ahead of the hosted one, so nothing here can see a
+        # refused key until the first call. The wrapper watches for exactly that, and it
+        # looks for a model on this machine only once a key has been refused: asking now
+        # would be a local probe while a hosted key looks live, which a live key must not
+        # cost. With nothing local at that point, the refusal is raised as before.
+        return RefusedKeyFallback(hosted, config, tell=tell)
     local = get_provider(choice.spec, config)
     from drishti import offline
 

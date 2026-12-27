@@ -466,3 +466,21 @@ def the_client_lock_is_given_back() -> Any:
         yield
     finally:
         instance.release()
+
+
+@pytest.fixture(autouse=True)
+def _no_refused_hosted_key() -> Any:
+    """Forget any refused key between tests.
+
+    A refused key is remembered for the life of the process, because a provider that
+    answered 401 answers 401 on the next turn too. A test run is one process and many
+    separate situations, so a refusal left behind would make the next test behave as if
+    a live key were dead - the opposite of what it is testing.
+    """
+    from drishti.engine import local_llm
+
+    local_llm.clear_refusals()
+    try:
+        yield
+    finally:
+        local_llm.clear_refusals()

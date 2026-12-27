@@ -141,9 +141,69 @@ def local_error() -> Exception:
 # ------------------------------------------------------------------------- the pair
 
 
-def test_a_session_with_no_local_model_gets_the_provider_it_always_had() -> None:
-    hosted = object()
-    assert local_llm.pair(Config(), hosted) is hosted  # type: ignore[arg-type]
+class _Refusing:
+    """A hosted provider whose key is dead: the first call is a 401, before any text."""
+
+    name = "openrouter:google/x"
+    supports_images = True
+
+    async def stream(self, messages: Any, **_: Any) -> AsyncIterator[str]:
+        from drishti.engine.provider.base import ProviderError
+        from drishti.engine.provider.errors import AUTH, Failure
+
+        raise ProviderError(
+            "401 Unauthorized: Invalid API Key",
+            failure=Failure(
+                provider="openrouter",
+                model="google/x",
+                kind=AUTH,
+                retryable=False,
+                detail="401 Unauthorized: Invalid API Key",
+                status=401,
+            ),
+        )
+        yield ""  # pragma: no cover - the raise is the whole provider
+
+
+def _drain(provider: Any) -> str:
+    """Every chunk one stream call yields, or the failure it raises."""
+
+    async def run() -> str:
+        return "".join([chunk async for chunk in provider.stream([Message("user", "hi")])])
+
+    return asyncio.run(run())
+
+
+def test_a_session_with_no_local_model_gets_the_behaviour_it_always_had(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With nothing local, a refused key ends the turn exactly as it did before.
+
+    The provider that watches for a refusal is invisible until one arrives, so what is
+    held here is what a session actually gets: no local probe while a key looks usable,
+    and the provider's own failure out of the first call, unchanged.
+
+    This used to read:
+
+        def test_a_session_with_no_local_model_gets_the_provider_it_always_had() -> None:
+            hosted = object()
+            assert local_llm.pair(Config(), hosted) is hosted
+
+    which is the same property stated about the object rather than about what a person
+    gets: `pair` now hands back a provider that watches for a refused key, and that
+    provider is the hosted one, unchanged, until a refusal arrives.
+    """
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-a-key-that-looks-live")
+    asked: list[str] = []
+    monkeypatch.setattr(
+        local_llm, "probe", lambda spec, config: asked.append(spec) or local_llm.LocalState("not running", ())
+    )
+    paired = local_llm.pair(Config(provider="openrouter:google/x"), _Refusing())  # type: ignore[arg-type]
+    assert asked == [], "a local probe happened while the hosted key looked usable"
+    with pytest.raises(Exception) as caught:
+        _drain(paired)
+    assert "401" in str(caught.value), caught.value
+    assert asked == ["ollama:qwen3-vl:2b"], "the machine was not asked after the refusal"
 
 
 def test_a_ready_local_model_is_wrapped_around_the_hosted_one() -> None:
@@ -164,13 +224,23 @@ def test_a_ready_local_model_is_wrapped_around_the_hosted_one() -> None:
 
 
 def test_a_local_model_that_is_not_there_leaves_the_hosted_provider_alone() -> None:
+    """A named local model that is not running is not a fallback: the refusal stands.
+
+    This used to read `assert local_llm.pair(config, hosted, state=not running) is
+    hosted`: the same claim, that a local model which is not there leaves the hosted
+    provider to answer and fail on its own.
+    """
     config = Config()
     config.local_llm = "ollama:qwen3:8b"
-    hosted = object()
-    assert (
-        local_llm.pair(config, hosted, state=local_llm.LocalState("not running", ()))  # type: ignore[arg-type]
-        is hosted
+    paired = local_llm.pair(
+        config,
+        _Refusing(),  # type: ignore[arg-type]
+        state=local_llm.LocalState("not running", ()),  # type: ignore[arg-type]
     )
+    assert not isinstance(paired, local_llm.LocalFirst), "a local model that is not running was put first"
+    with pytest.raises(Exception) as caught:
+        _drain(paired)
+    assert "401" in str(caught.value), caught.value
 
 
 def test_a_session_wraps_the_provider_only_when_the_person_named_a_local_model(
@@ -190,8 +260,13 @@ def test_a_session_wraps_the_provider_only_when_the_person_named_a_local_model(
         return Session(config, Socket())
 
     plain = session("")
+    asked: list[str] = []
+    monkeypatch.setattr(
+        local_llm, "probe", lambda spec, config: asked.append(spec) or local_llm.LocalState("not running", ())
+    )
     brain = plain.brain(planning=True)
-    assert type(brain.provider).__name__ == "FakeProvider"
+    assert brain.provider.name == "demo:scripted", "a session with no named local model changed provider"
+    assert asked == [], "building a brain with no named local model probed the machine for one"
     plain.tasks.close()
 
     monkeypatch.setattr(

@@ -67,6 +67,19 @@ and each says so in one sentence instead of failing quietly or stalling:
 The handover happens before the first token and never after one: once a local
 reply has started, switching would send the brain two answers to one request.
 
+## When the hosted key is refused
+
+A key can be present and dead - expired, revoked, mistyped - and then it looks
+usable to everything that checks for a key. Drishti treats the refusal the way it
+treats a missing key: the first `401` (or `403`) from the hosted provider records
+that provider as refused for the rest of the run, and the turn is answered by the
+model on this machine instead of ending on "model failed". One sentence says what
+happened and that replacing the key puts the hosted model back.
+
+The refusal is remembered until Drishti restarts, so the next turn does not spend
+itself on the same `401`. With nothing local to answer, the refusal is raised as
+before: a missing model is not a reason to pretend an answer exists.
+
 ## Offline
 
 `offline = true` (or `DRISHTI_OFFLINE=1`) is a state, not a preference: a hosted
