@@ -24,7 +24,6 @@ from typing import AsyncIterator, Sequence
 
 import pytest
 
-from drishti.config import Config
 from drishti.engine import local_llm
 from drishti.engine.local_llm import (
     LocalFirst,
