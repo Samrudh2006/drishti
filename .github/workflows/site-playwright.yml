@@ -6,8 +6,15 @@ name: website
 # minutes of the check being required: #71 and #73 were blocked with every job green because
 # no site run existed for their heads. The job is a minute of runner; a gate that cannot say
 # yes is worse than one that costs a minute.
+# On push it runs on main only. A branch push with no pull request open is a head
+# nobody has asked to judge yet, and the pull request is where this check is required
+# to speak - `pull_request:` below still carries no filter, so every pull request
+# still gets its verdict. Measured on 24 December: one batch of 135 branch pushes in
+# eleven minutes asked this workflow for 55 runs at once, every one of them on a
+# branch with no pull request open, and they queued in front of the run main needed.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +23,10 @@ permissions:
 
 concurrency:
   group: website-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main. A cancelled run is not a verdict, and this check is required there:
+  # the same lesson ci.yml records from 20 December, when cancelling on main is what
+  # made four required checks silent.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   playwright:

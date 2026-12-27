@@ -43,7 +43,9 @@ permissions:
 
 concurrency:
   group: platform-desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main, for the reason ci.yml records: a cancelled run is not a verdict, and
+  # cancelling on main is what made required checks silent on 20 December.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   linux-real-task:

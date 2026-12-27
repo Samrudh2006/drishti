@@ -9,6 +9,12 @@ name: app
 
 on:
   push:
+    # main only, for the reason the website check records: a branch push with no pull
+    # request open is a head nobody has asked to judge. Pull requests still get this
+    # check unfiltered by branch, and the path list below still decides which of them
+    # can change what it proves. On 24 December a single batch push asked this workflow
+    # for 52 runs at once across 135 branches.
+    branches: [main]
     paths:
       - "src/drishti/client/**"
       - "src/drishti/structure/**"
@@ -27,7 +33,9 @@ permissions:
 
 concurrency:
   group: app-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main: a cancelled run is not a verdict, and a required check that never
+  # reports blocks every pull request behind it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   playwright:
