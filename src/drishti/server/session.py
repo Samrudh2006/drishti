@@ -431,6 +431,13 @@ class Session:
         from drishti.controls import ControlFile
 
         self.controls = controls if controls is not None else ControlFile()
+        # A refused hosted key is remembered for one session, not for the life of the
+        # app: a person who replaces the key and starts again must get the hosted model
+        # back without restarting Drishti. Within a session it stays refused, so turn
+        # after turn does not pay for the same 401.
+        from drishti.engine import local_llm as local_llm_module
+
+        local_llm_module.clear_refusals()
         # Set by the Hub: a revoke has to reach every session, not only the one
         # the phone happened to talk to.
         self.revoke_hook: Any = None
@@ -1532,7 +1539,11 @@ class Session:
             chosen = pair(cfg, hosted, tell=say) if wanted and not demo else hosted
             # No separate local probe before choosing: it can disagree with the
             # planner and used to reject tasks before the local fallback could run.
-            if check_key and chosen is hosted:
+            # `pair` may hand back a wrapper that is the hosted provider until a key is
+            # refused; the key check is about a key that is missing altogether, so it
+            # applies to that wrapper as well as to the bare provider. A local model
+            # chosen ahead of the hosted one is a different answer and is not checked.
+            if check_key and (chosen is hosted or isinstance(chosen, local_llm_module.RefusedKeyFallback)):
                 self.require_key(spec)
         # The client's capture, when this brain runs next to one: asked for a fresh
         # look before a coordinate line goes out, so the picture the coordinates

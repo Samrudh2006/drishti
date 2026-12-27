@@ -526,7 +526,22 @@ def test_a_hosted_provider_that_needs_no_key_keeps_the_budget() -> None:
 
 
 def test_off_still_returns_the_hosted_provider_untouched(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With nothing local to answer, a refused key comes back exactly as it was raised.
+
+    This used to read:
+
+        assert local_llm.pair(config, hosted) is hosted
+
+    which is the same property said about a mechanism: what a person gets with no local
+    model is the hosted provider's own failure, not a retry, not a second attempt, not a
+    sentence that hides it. The provider is watched instead, and it is called once.
+    """
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     config = Config()
-    hosted = FakeProvider("openrouter:google/gemini-3.1-flash-lite")
-    assert local_llm.pair(config, hosted) is hosted
+    hosted = FakeProvider("openrouter:google/gemini-3.1-flash-lite", error="401 Unauthorized: Invalid API Key")
+    paired = local_llm.pair(config, hosted)
+    with pytest.raises(ProviderError) as caught:
+        collect(paired)
+    assert "401 Unauthorized" in str(caught.value), caught.value
+    assert hosted.streams == 1, f"the hosted provider was called {hosted.streams} times, not once"
+    assert not isinstance(paired, local_llm.LocalFirst), "nothing local was put in front of it"
