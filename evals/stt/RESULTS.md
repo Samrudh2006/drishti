@@ -146,55 +146,77 @@ Hindi speaker waits once.
 - **A microphone.** This is files through the model, not the audio path.
 
 
-## Streaming, 22 December 2026
+## Streaming, 27 December 2026
 
-The question this section answers: what does it cost to transcribe while a person
-is still talking, on the fine-tuned Telugu Whisper checkpoint, on a CPU with no
-GPU. Measured with `stream_bench.py` on the same 24 of the 30 pinned FLEURS
-Telugu clips (291.7 s of audio, 1315 reference words), so both rows below are the
-same audio and the same model.
+The question: what does it cost to transcribe while a person is still talking, on
+the Telugu Whisper fine-tune, on a CPU with no GPU. `stream_bench.py` measures
+both paths on the same 30 pinned FLEURS Telugu clips (349.1 s of audio, 1545
+reference words), so the two rows below are the same audio and the same weights.
 
-The model is his own cycle1 fine-tune (`voice-te-ft-cycle1`, `model-final` on
-Kaggle: whisper-small, FLEURS Telugu train, validation WER 0.5763, held-out
-0.6131 on his 100-clip eval), converted to CTranslate2 int8. The machine is one
-vCPU (AMD EPYC 9655), 2 GB RAM, no GPU, one thread, `compute_type=int8`,
-`beam_size=1`, `temperature=0`, language forced to `te`.
+**Which recognizer this is.** The cycle1 fine-tune - Kaggle kernel
+`dwivedulasamrudh/voice-te-ft-cycle1`, `model-final`: whisper-small trained on
+FLEURS Telugu train, his own `results.json` reporting validation 0.5763 and
+held-out 0.6131. It is measured because it is the only recognizer of his whose
+weights can be fetched: the later checkpoints (cycle3, cycle4, Option A) live in
+Google Drive behind a 25 MB download cap, and the newest run (`te-codemix-ft`,
+20 December, which reports BAR WER 0.5845 strict / 0.6601 script-normalised on
+605 held-out clips) saved no weights into its kernel output at all. **The newest
+fine-tune is not measured here and nothing in this section is about it.**
+
+**The machine and the method.** One vCPU (AMD EPYC 9655), 2 GB RAM, no GPU,
+CTranslate2 int8, one thread, `beam_size=1`, `temperature=0`, language forced to
+`te`, no VAD. Batch is one decode per clip. Streaming decodes a 4.0 s chunk at a
+time, holds 1.0 s of audio back so the last decode of an utterance is never a
+fragment, and hands the published text to the next chunk as its prompt. Audio is
+fed in 20 ms frames on the wall clock while a second thread decodes, so a machine
+that cannot keep up shows it as lag rather than as a number nobody can see.
+Latency is wall clock: time to first partial is measured from the first frame of
+audio, and end-of-speech to final from the arrival of the last frame.
 
 | Path | Chunk | WER | RTF | Time to first partial | End of speech to final |
 | --- | --- | --- | --- | --- | --- |
-| Batch (one decode per clip) | - | 0.3506 | 0.38 | - | median 4.78 s, p90 4.93 s |
-| Streaming | 4.0 s | 0.7262 | 0.93 | median 6.97 s, p90 7.51 s | median 4.25 s, p90 6.98 s |
+| Batch, one decode per clip | - | 0.3495 | 0.39 | - | median 4.78 s, p90 4.96 s |
+| Streaming | 4.0 s | 0.5178 | 0.83 | median 7.78 s, p90 8.71 s (range 7.32-9.98 s) | median 4.15 s, p90 6.60 s |
 
-Both rows: 24 clips, 291.7 s of audio, corpus-level WER (sum of edits over sum of
-reference words), one thread. Streaming was fed at the speed it was spoken, in
-20 ms frames on the wall clock, while a second thread decoded; the wall clock
-over the whole run was 402 s for 292 s of audio, so the streaming path fell
-behind real time by 38% on this machine.
+All rows: 30 clips, 349.1 s of audio, corpus-level WER (sum of edits over sum of
+reference words), one thread. The streaming run took 479.4 s of wall clock for
+349.1 s of audio, a wall-clock real-time factor of 1.37: on this machine the
+streaming path falls 37% behind real time, so its lag grows with the length of
+the utterance even though its compute alone (RTF 0.83) would fit.
 
-**What the numbers say.** Chunked streaming more than doubles the word error rate
-of this checkpoint (0.3506 -> 0.7262) and buys almost nothing in the one latency
-that matters at the end of an utterance: 4.25 s against 4.78 s. It is worse than
-batch on both counts, because a 4 s chunk is not what the model was fine-tuned
-on: it hears a sentence fragment with no audio before it and, with the previous
-text as its prompt, sometimes keeps generating that fragment instead of stopping
-(it repeats words: see the 1.68-2.51 WER clips). A 2.0 s chunk was tried first
-and was worse still: one clip decoded to a repeating loop and scored WER 1.27.
+**Decode loops, and what was done about them.** Five of the 30 clips produced a
+word repeated four times or more in a row, which is Whisper looping on a chunk cut
+mid-sentence; six runs in total were collapsed to one word each (`collapse_loops`
+in `streaming_asr.py`). Without
+that repair the same run scores WER 0.6764 instead of 0.5178, so the repair is
+worth 15.9 WER points and is reported rather than hidden. It is a repair of a
+known failure, not a quality claim: the words either side of a loop are kept.
 
-**Why the chunk is not smaller and the overlap is not audio.** Two costs are
-measured here rather than assumed. A decode of a 4 s window costs 2.6 s on this
-CPU, and a 2 s window 1.8 s: Whisper runs a 30 s mel frame whatever the audio
-length, so short chunks are cheap only relative to long ones, and a decode every
-second is 1.8 s of compute per second of audio before anything else. Word-level
-timestamps, which is what a re-decoded audio overlap needs to cut the replayed
-words off the new hypothesis, cost 3-4x a plain decode (4 s window: 2.6 s ->
-10.1 s). So the streaming path overlaps text - the published text is the next
-chunk's prompt - and not audio.
+**Where the streamed transcript differs from the batch one.** On all 30 clips the
+streamed transcript differs from the batch transcript on the same audio: 0 of 30
+are identical after normalisation. Scored against the batch text as if it were a
+reference, the streamed text carries WER 0.7384 (median per clip 0.594). The
+differences are of three kinds:
 
-**What is not measured, and what would change the answer.** These numbers are one
-thread on one vCPU. A laptop with 4-8 cores runs the same decode several times
-faster, which moves RTF and time-to-first-partial, and would make a smaller chunk
-affordable; that has not been measured here and is not claimed. A real streaming
-decoder (a model trained for it, or a conformer/CTC path with real partial
-alignment) is a different build, not a tuning change to this one. And this is read
-speech from FLEURS; commands, the register the product actually hears, are not
-measured.
+* Boundary words. A word split across a chunk boundary is heard differently on
+  each side ("శురక్షితం" against "స్రొక్షితం", `te_in-1733`).
+* Loops at the end of a chunk, partly collapsed but not always ("అందుక్
+  అందుకుంగా అం...", `te_in-1790`).
+* Nothing at all, on 25 of 30 clips: the streamed text is the batch text with
+  small spelling drift, which is what the 0.5178 against 0.3495 difference is.
+
+**What this means.** Streaming more than doubles this checkpoint's word error rate
+(0.3495 -> 0.5178) and saves about six tenths of a second at the end of an
+utterance (4.78 s -> 4.15 s median), while costing seven and a half seconds before
+the first word appears. It is worse than batch on both quality and, for a short
+utterance, on total time to the final transcript. The cause is not tuning: this
+model was fine-tuned on whole utterances, and a 4 s fragment with the previous
+text in front of it is a different input than it was trained on.
+
+**What is not measured.** One thread on one vCPU: a 4-8 core laptop runs the same
+decode several times faster, which would move RTF and time-to-first-partial, but
+that has not been measured here and is not claimed. Read speech from FLEURS, not
+commands - the register the product hears is not measured. And a model built for
+streaming (a conformer or CTC path with real partial alignment, or a Whisper
+checkpoint fine-tuned on chunked audio) is a different build, not a tuning change
+to this one.

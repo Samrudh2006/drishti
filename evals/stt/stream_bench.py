@@ -147,6 +147,7 @@ def stream_clip(transcriber, audio: np.ndarray) -> dict:
         "wall_seconds": final_at - stream_start,
         "compute_seconds": final.decode_seconds,
         "partials": partials,
+        "loops": final.loops,
     }
 
 

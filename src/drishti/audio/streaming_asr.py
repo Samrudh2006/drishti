@@ -35,6 +35,11 @@ from typing import Any, Callable
 import numpy as np
 
 SAMPLE_RATE = 16000
+# A word said this many times in a row is a decode loop, not speech. Whisper
+# loops when a chunk is a fragment cut mid-sentence, and the loop is the loudest
+# failure in the streaming measurements (`RESULTS.md`): the text after it is
+# usually more loop. Runs this long are collapsed to one word.
+LOOP_REPEATS = 4
 
 
 @dataclass
@@ -52,6 +57,13 @@ class StreamingConfig:
     language: str = "te"
     chunk_seconds: float = 2.0
     max_chunk_seconds: float = 20.0
+    # Audio held back so the last decode of an utterance is never a fragment.
+    # A chunk of a second or less, decoded alone with a prompt in front of it, is
+    # where this model loops ("word word word ..."); the measurements in
+    # `RESULTS.md` show it on the end of several clips. The carry is decoded with
+    # the audio after it instead, which costs at most this much extra latency at
+    # the end of an utterance and nothing during it.
+    carry_seconds: float = 1.0
     compute_type: str = "int8"
     cpu_threads: int = 1
     beam_size: int = 1
@@ -75,6 +87,32 @@ class Partial:
     audio_seconds: float
     decode_seconds: float
     decodes: int
+    # How many runs of a repeated word were collapsed in this partial's chunk.
+    loops: int = 0
+
+
+def collapse_loops(text: str) -> tuple[str, int]:
+    """Collapse a word repeated `LOOP_REPEATS` times or more into one, and say how many runs went.
+
+    This repairs a known decode failure, not a quality trick: the words either
+    side of the run are kept, so a clip whose stream looped still scores the words
+    it did hear. A count of zero means the decode did not loop.
+    """
+    words = text.split()
+    kept: list[str] = []
+    collapsed = 0
+    index = 0
+    while index < len(words):
+        run = 1
+        while index + run < len(words) and words[index + run] == words[index]:
+            run += 1
+        if run >= LOOP_REPEATS:
+            kept.append(words[index])
+            collapsed += 1
+        else:
+            kept.extend(words[index:index + run])
+        index += run
+    return " ".join(kept), collapsed
 
 
 class StreamingTranscriber:
@@ -94,6 +132,7 @@ class StreamingTranscriber:
         self._text = ""
         self._decodes = 0
         self._decode_seconds = 0.0
+        self._loops = 0
 
     # -- audio in ---------------------------------------------------------
 
@@ -121,7 +160,8 @@ class StreamingTranscriber:
     def ready(self) -> bool:
         """True when enough new audio has arrived to be worth another decode."""
         pending = self._buffer.size / self.config.sample_rate
-        return pending >= self.config.chunk_seconds or pending >= self.config.max_chunk_seconds
+        return (pending >= self.config.chunk_seconds + self.config.carry_seconds
+                or pending >= self.config.max_chunk_seconds)
 
     # -- text out ---------------------------------------------------------
 
@@ -142,13 +182,15 @@ class StreamingTranscriber:
         return self._decode(final=True)
 
     def _decode(self, final: bool) -> Partial:
-        window = self._buffer
+        carry = 0 if final else int(self.config.carry_seconds * self.config.sample_rate)
+        window = self._buffer[: self._buffer.size - carry] if carry else self._buffer
         text, seconds = self._run(window)
         self._decodes += 1
         self._decode_seconds += seconds
         self._decoded_until = self._received_seconds
-        self._buffer = np.zeros(0, dtype=np.float32)
-        chunk = text.strip()
+        self._buffer = self._buffer[self._buffer.size - carry:] if carry else np.zeros(0, dtype=np.float32)
+        chunk, loops = collapse_loops(text.strip())
+        self._loops += loops
         if chunk:
             self._text = f"{self._text} {chunk}".strip() if self._text else chunk
         return self._emit(final=final)
@@ -160,6 +202,7 @@ class StreamingTranscriber:
             audio_seconds=self._received_seconds,
             decode_seconds=self._decode_seconds,
             decodes=self._decodes,
+            loops=self._loops,
         )
 
     def _run(self, window: np.ndarray) -> tuple[str, float]:

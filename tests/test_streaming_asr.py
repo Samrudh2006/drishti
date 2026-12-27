@@ -29,7 +29,8 @@ def make(script: list[str], chunk_seconds: float = 2.0) -> tuple[StreamingTransc
         prompts.append(prompt)
         return answers.pop(0), 0.5
 
-    return StreamingTranscriber(StreamingConfig(model="unused", chunk_seconds=chunk_seconds, transcribe=transcribe)), prompts
+    config = StreamingConfig(model="unused", chunk_seconds=chunk_seconds, carry_seconds=0.0, transcribe=transcribe)
+    return StreamingTranscriber(config), prompts
 
 
 def test_nothing_is_decoded_before_a_chunk_of_audio():
@@ -90,9 +91,46 @@ def test_finish_on_an_empty_stream_is_harmless():
     assert partial.is_final is True
 
 
+def test_audio_is_held_back_so_the_last_decode_is_not_a_fragment():
+    """The carry: one second stays undecoded, and the finish still publishes it."""
+    seen: list[float] = []
+    answers = ["first", "second"]
+
+    def transcribe(window, _prompt):
+        seen.append(len(window) / RATE)
+        return answers.pop(0), 0.5
+
+    transcriber = StreamingTranscriber(
+        StreamingConfig(model="unused", chunk_seconds=2.0, carry_seconds=1.0, transcribe=transcribe)
+    )
+    transcriber.push(chunk(3.0))
+    assert transcriber.ready() is True
+    transcriber.decode()
+    assert seen == [2.0]  # the second of audio stayed in the buffer
+    assert transcriber.finish().text == "first second"
+
+
 def test_a_long_chunk_is_decoded_before_it_reaches_the_cap():
     """`max_chunk_seconds` keeps a buffer from growing without bound."""
     transcriber, _prompts = make(["a", "b"], chunk_seconds=2.0)
     transcriber.config.max_chunk_seconds = 2.5
     transcriber.push(chunk(2.6))
     assert transcriber.ready() is True
+
+
+def test_a_decode_loop_is_collapsed_to_one_word():
+    """The measured failure: a chunk cut mid-sentence makes the model repeat a word."""
+    from drishti.audio.streaming_asr import collapse_loops
+
+    text, runs = collapse_loops("మీరు మి మీ మీ మీ మీ మీ స్వంతం")
+    assert text == "మీరు మి మీ స్వంతం"
+    assert runs == 1
+
+
+def test_ordinary_repetition_survives():
+    """A word said twice, or three times, is speech and stays."""
+    from drishti.audio.streaming_asr import collapse_loops
+
+    text, runs = collapse_loops("చాలా చాలా బాగుంది")
+    assert text == "చాలా చాలా బాగుంది"
+    assert runs == 0
