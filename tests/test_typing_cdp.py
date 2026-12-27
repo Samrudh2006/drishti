@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from drishti.browser.cdp import available, open_page
+from drishti.browser.cdp import BrowserUnavailable, available, open_page
 
 PAGE = "data:text/html,<input id=q placeholder=Search><textarea id=notes></textarea>"
 SENTENCE = "open the downloads folder and sort it by date"
@@ -31,9 +31,26 @@ def clear(page) -> None:  # type: ignore[no-untyped-def]
     page.evaluate("(() => { document.querySelector('#q').value = ''; })()")
 
 
+def open_once_more_if_chrome_was_slow():  # type: ignore[no-untyped-def]
+    """Open the browser, once more if it could not start at all.
+
+    `docs/CI-FLAKES.md` entry 1: on a loaded runner Chrome can miss the five seconds
+    `browser/cdp.py` allows for `chrome.exe --version`, and the browser is declared
+    unavailable before it ever opens a window. Seen on windows-shard (2) of run
+    52103849356, where the other two parametrisations of this same test passed in the
+    same run - so it is the start of the browser, not the typing. Retried rather than
+    skipped, and the five-second bound is not raised: nothing here asserts how fast
+    Chrome starts, so a larger bound would only move the flake to a slower day.
+    """
+    try:
+        return open_page("about:blank", headless=True)
+    except BrowserUnavailable:
+        return open_page("about:blank", headless=True)
+
+
 @pytest.fixture()
 def page():  # type: ignore[no-untyped-def]
-    chrome, opened = open_page("about:blank", headless=True)
+    chrome, opened = open_once_more_if_chrome_was_slow()
     try:
         opened.navigate(PAGE)
         yield opened

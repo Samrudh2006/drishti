@@ -235,6 +235,26 @@ def death_record(evidence: Path, exit_code: int) -> dict[str, Any]:
     return said
 
 
+def emit(text: str) -> None:
+    """Write one piece of a child's output without ever raising on its characters.
+
+    A test id can hold any character, and the Windows console is cp1252: printing
+    `done 👍` to it raises UnicodeEncodeError, and that is what killed
+    windows-shard (2) of run 52103849356 - not the failing test, the supervisor
+    reporting it. The bytes go to the stream's own buffer as UTF-8, so the console's
+    code page never sees them. A stream with no buffer (a capture object in a test)
+    takes the text with its unencodable characters replaced, which also cannot raise.
+    """
+    sys.stdout.flush()
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        buffer.write(text.encode("utf-8", errors="replace"))
+        buffer.flush()
+        return
+    sys.stdout.write(text.encode("ascii", errors="replace").decode("ascii"))
+    sys.stdout.flush()
+
+
 def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str], timeout_s: float = 1500) -> int:
     evidence = evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
@@ -276,7 +296,7 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
                 child.kill()
                 break
             if piece := current.read(64 * 1024):
-                print(decoder.decode(piece), end="", flush=True)
+                emit(decoder.decode(piece))
             else:
                 time.sleep(0.05)
         actual = child.wait()
@@ -285,8 +305,8 @@ def supervise(evidence: Path, *, shard: int | None, chunks: int, args: list[str]
             piece = current.read(min(64 * 1024, end - current.tell()))
             if not piece:
                 break
-            print(decoder.decode(piece), end="", flush=True)
-        print(decoder.decode(b"", final=True), end="", flush=True)
+            emit(decoder.decode(piece))
+        emit(decoder.decode(b"", final=True))
     events, issues = _read_events(journal)
     returns = [e for e in events if e["event"] == "pytest_returned"]
     declared = returns[0]["exit_code"] if len(returns) == 1 and events[-1] is returns[0] else None

@@ -31,6 +31,13 @@ window. Seen on windows-shard (3) of run 51779482869, while the push run
 **Do not** raise the bound. Nothing in those tests asserts how fast Chrome starts,
 so a larger bound only moves the flake to a slower day.
 
+The same start-up flake reaches `tests/test_typing_cdp.py`, whose fixture opens the
+browser for three parametrisations of one test: on windows-shard (2) of run 52103849356
+one of the three failed while the other two passed in the same run, which is the browser
+starting slowly and not the typing. That fixture now opens the browser once more when
+`BrowserUnavailable` is raised, for the reason above: the test is about what the routes
+carry, never about how fast Chrome is.
+
 ## 2. A Windows shard reports 0 failures and exits 1
 
 **Where:** any Windows shard. The log's last lines are the ones that matter.
