@@ -234,3 +234,54 @@ def test_the_aggregate_accepts_only_an_abort_the_allowance_recorded(tmp_path: Pa
     write(2, second, outcome="primary_abort", primary_aborts=1, pytest_returned=None, passed_native=[],
           failures=[{"nodeid": second, "phase": "call", "outcome": "failed"}])
     assert shard.aggregate(manifest, shards, 2, [shard.DEFAULT_PROOF]) == 1, "a failure record blocks even with a record"
+
+
+class _Cp1252Console:
+    """A stdout like the Windows console: cp1252, and it raises on anything else."""
+
+    encoding = "cp1252"
+
+    def __init__(self) -> None:
+        self.written = bytearray()
+        self.buffer = self
+
+    def write(self, data: Any) -> int:
+        if isinstance(data, str):
+            data.encode("cp1252")  # what cp1252.py does: UnicodeEncodeError
+            self.written += data.encode("cp1252")
+            return len(data)
+        self.written += data
+        return len(data)
+
+    def flush(self) -> None:
+        pass
+
+
+def test_a_test_id_with_an_emoji_prints_without_killing_the_supervisor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """windows-shard (2) of run 52103849356 died printing this line, not running it."""
+    console = _Cp1252Console()
+    monkeypatch.setattr(shard.sys, "stdout", console)
+    shard.emit("tests/test_typing_cdp.py::test_telugu_and_emoji_survive_both_routes[done \U0001F44D] FAILED\n")
+    assert "done \U0001F44D".encode() in bytes(console.written), "the id did not reach the log intact"
+
+
+def test_a_stream_with_no_buffer_replaces_what_it_cannot_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A capture object has no buffer: it must take the line rather than raise."""
+
+    class NoBuffer:
+        def __init__(self) -> None:
+            self.text = ""
+
+        def write(self, data: str) -> int:
+            data.encode("ascii")  # the strictest console there is
+            self.text += data
+            return len(data)
+
+        def flush(self) -> None:
+            pass
+
+    console = NoBuffer()
+    monkeypatch.setattr(shard.sys, "stdout", console)
+    shard.emit("a line with \U0001F44D in it\n")
+    assert "a line with" in console.text
+    assert "\U0001F44D" not in console.text, "the character it cannot write was replaced"
